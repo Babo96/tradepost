@@ -19,19 +19,31 @@ local DEFAULTS = {
   -- set pve/pvp/rp/rp-pvp/hc if a custom client hides its realm name.
   rulesetOverride = "auto",
   -- Browse-based backup full scan that runs next to the replicate scan.
-  backupScan = true,
+  -- Opt-in: it replaces the auction house browse results while it crawls.
+  backupScan = false,
   -- Advanced/admin only. Collects full item tooltip metadata. Off by default
   -- because the SavedVariables payload can be large.
   adminFullSync = false,
 }
 
+-- Bumped when a default must be migrated for existing SavedVariables.
+--   2: backupScan became opt-in (0.2.24). 0.2.23 shipped it on, so a config
+--      that still has the old default is switched off once.
+local CONFIG_VERSION = 2
+
 function TP:InitConfig()
   TRADEPOST_CONFIG = TRADEPOST_CONFIG or {}
+  local version = tonumber(TRADEPOST_CONFIG.configVersion) or 1
+  if version < 2 and TRADEPOST_CONFIG.backupScan == true then
+    TRADEPOST_CONFIG.backupScan = false
+  end
+
   for key, value in pairs(DEFAULTS) do
     if TRADEPOST_CONFIG[key] == nil then
       TRADEPOST_CONFIG[key] = value
     end
   end
+  TRADEPOST_CONFIG.configVersion = CONFIG_VERSION
   self.config = TRADEPOST_CONFIG
 end
 

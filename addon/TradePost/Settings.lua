@@ -177,8 +177,8 @@ local function createPanel()
   sliderLabel:SetText("Ring slots")
   settings.sliderLabel = sliderLabel
   settings.controls.backupScan = createCheckbox(panel, 320, y, "Backup full scan", "backupScan",
-    "Crawl the auction house through browse pages in parallel with the normal scan " ..
-    "(the Auctioneer-style incremental method). Only stored when the normal scan fails.",
+    "Opt-in (off by default): crawl the auction house through browse pages in parallel " ..
+    "with the normal scan. Only stored when the normal scan fails.",
     nil, "/tradepost backup on|off")
 
   y = y - 22
