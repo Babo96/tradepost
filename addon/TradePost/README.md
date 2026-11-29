@@ -35,11 +35,24 @@ Horde/Alliance and PvP/PvE alts are supported.
 /tradepost            open settings
 /tradepost browse     open the item browser
 /tradepost scan       scan the auction house
+/tradepost backup     backup scan (on|off|scan)
 /tradepost login      request a website login code (companion)
 /tradepost watch ...  local watchlist
 /tradepost meta ...   metadata backfill (companion, admin)
 /tradepost help
 ```
+
+## Scanning
+
+The primary scan uses the client's full replicate list
+(`C_AuctionHouse.ReplicateItems`), which the server throttles and which
+sometimes returns no data. A second, browse-based scan runs in parallel: it
+pages through the AH with `C_AuctionHouse.SendBrowseQuery` +
+`RequestMoreBrowseResults` (the Auctioneer/Auctionator incremental technique),
+aggregates `minPrice`/`totalQuantity`/`totalNumAuctions` per item key, and
+commits only if the replicate scan did not succeed. `/tradepost status` shows
+which source produced the last scan. Disable the parallel crawl with
+`/tradepost backup off`; run it on demand with `/tradepost backup scan`.
 
 ## Metadata
 

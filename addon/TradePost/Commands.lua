@@ -24,14 +24,16 @@ function TP:PrintStatus()
   self:Print("local prices: " .. localCount .. " items, last scan " .. ageText(db.lastScan))
   if db.lastAuctions then
     self:Print(string.format(
-      "last scan: %d auctions, %d items, %d missing info, %d ms",
-      db.lastAuctions, db.lastUnique or 0, db.lastMissing or 0, db.lastDuration or 0
+      "last scan: %d auctions, %d items, %d missing info, %d ms (%s)",
+      db.lastAuctions, db.lastUnique or 0, db.lastMissing or 0, db.lastDuration or 0,
+      db.lastScanSource or "replicate"
     ))
   end
   self:Print("central data: " .. self:CentralLabel())
   self:RingStatus()
   self:BridgeStatus()
   self:Print("next client replicate: " .. math.ceil(self:NextReplicateSeconds() / 60) .. " min")
+  self:Print("backup scan: " .. self:BackupScanStatus())
 end
 
 function TP:PrintMarket()
@@ -66,6 +68,7 @@ function TP:PrintHelp()
   self:Print("  /tradepost age on/off       show price age")
   self:Print("  /tradepost supply on/off    show total supply")
   self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
+  self:Print("  /tradepost backup [on/off/scan]  browse-based backup full scan")
   self:Print("  /tradepost browse           open the auction data browser")
   self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
   self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
@@ -106,6 +109,21 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:UpdateMarket()
     TP:Print("house override: " .. tostring(TP.config.houseOverride or "auto") ..
       " -> " .. TP:MarketKey())
+  elseif command == "backup" then
+    if rest == "on" then
+      TP:SetConfig("backupScan", true)
+      TP:Print("backup scan on")
+    elseif rest == "off" then
+      TP:SetConfig("backupScan", false)
+      TP:Print("backup scan off")
+    elseif rest == "scan" or rest == "now" then
+      if not TP:StartBackupScan(TP.scan.attemptId or 0, "manual") then
+        TP:Print("backup scan did not start")
+      end
+    else
+      TP:Print("backup scan: " .. TP:BackupScanStatus())
+      TP:Print("usage: /tradepost backup on|off|scan")
+    end
   elseif command == "ruleset" then
     local value = rest ~= "" and rest or "auto"
     if not TP:SetRulesetOverride(value) then

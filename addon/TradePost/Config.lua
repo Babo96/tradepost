@@ -18,6 +18,8 @@ local DEFAULTS = {
   -- Market ruleset detection. "auto" reads the realm name (with fallbacks);
   -- set pve/pvp/rp/rp-pvp/hc if a custom client hides its realm name.
   rulesetOverride = "auto",
+  -- Browse-based backup full scan that runs next to the replicate scan.
+  backupScan = true,
   -- Advanced/admin only. Collects full item tooltip metadata. Off by default
   -- because the SavedVariables payload can be large.
   adminFullSync = false,

@@ -1,6 +1,6 @@
 local ADDON, TP = ...
 TP.name = ADDON
-TP.version = "0.2.21"
+TP.version = "0.2.22"
 TP.atAuctionHouse = false
 
 function TP:Print(...)
@@ -151,6 +151,9 @@ function TP:OnAuctionHouseFailure()
     self.scan.waiting = false
     self.scan.suppressUntil = time() + 60
   end
+  if self.browse and self.browse.state and self.browse.state.running then
+    self:AbortBackupScan("auction house error")
+  end
   local now = time()
   if not self.lastAhError or now - self.lastAhError >= 60 then
     self.lastAhError = now
@@ -163,6 +166,9 @@ function TP:OnAuctionHouseClosed()
   self:UpdateMarket()
   if self.scan then
     self.scan.waiting = false
+  end
+  if self.browse and self.browse.state and self.browse.state.running then
+    self:AbortBackupScan("auction house closed")
   end
 end
 
@@ -213,7 +219,8 @@ function TP:CountLocal()
   return count
 end
 
-function TP:DispatchEvent(event, arg1)
+function TP:DispatchEvent(event, ...)
+  local arg1 = ...
   if event == "ADDON_LOADED" then
     if arg1 == ADDON then
       TP:OnLoad()
@@ -228,6 +235,12 @@ function TP:DispatchEvent(event, arg1)
     TP:OnAuctionHouseClosed()
   elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
     TP:OnAuctionHouseFailure()
+  elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+    TP:OnBrowseResultsAdded(arg1)
+  elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+    TP:OnBrowseResultsUpdated()
+  elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
+    TP:OnAuctionThrottleReady()
   elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
     TP:OnReplicateUpdate()
   end
@@ -239,9 +252,12 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("AUCTION_HOUSE_SHOW")
 frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 frame:RegisterEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+frame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+frame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+frame:RegisterEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
 frame:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
-frame:SetScript("OnEvent", function(_, event, arg1)
-  local ok, err = pcall(TP.DispatchEvent, TP, event, arg1)
+frame:SetScript("OnEvent", function(_, event, ...)
+  local ok, err = pcall(TP.DispatchEvent, TP, event, ...)
   if not ok then
     TP:ReportError(event, err)
   end

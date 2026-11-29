@@ -37,6 +37,11 @@ function TP:TryScan(force)
     return
   end
 
+  -- One id per scan attempt. A parallel backup crawl only commits if this
+  -- attempt did not already complete successfully.
+  local attempt = (self.scan.attemptId or 0) + 1
+  self.scan.attemptId = attempt
+
   local count = (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems()) or 0
   local now = time()
   local db = self:LocalDB()
@@ -64,6 +69,7 @@ function TP:TryScan(force)
   if force and (not count or count == 0) and replicateAge < THROTTLE then
     self:Print("cached list is empty after restart; client throttle: " ..
       remaining(THROTTLE - replicateAge))
+    self:MaybeStartBackupScan(attempt, "replicate throttled")
     return
   end
 
@@ -92,6 +98,7 @@ function TP:TryScan(force)
       self:Print("client throttle active; next replicate in " ..
         remaining(THROTTLE - replicateAge))
     end
+    self:MaybeStartBackupScan(attempt, "replicate throttled")
     return
   end
 
@@ -105,16 +112,28 @@ function TP:TryScan(force)
   local ok, err = pcall(C_AuctionHouse.ReplicateItems)
   if not ok then
     self:Print("could not request a scan: " .. tostring(err))
+    self:MaybeStartBackupScan(attempt, "replicate request failed")
     return
   end
 
   self.scan.waiting = true
   self:Print("scan requested; waiting for auction data...")
 
+  -- Run the browse crawl next to the replicate request. It uses a separate
+  -- throttle, so it still completes when the replicate list never arrives.
+  C_Timer.After(4, function()
+    if TP.scan.attemptId == attempt then
+      TP:MaybeStartBackupScan(attempt, "parallel")
+    end
+  end)
+
   C_Timer.After(30, function()
     if self.scan.waiting then
       self.scan.waiting = false
-      self:Print("no auction data after 30 s. The full-scan API is still throttled or the AH returned an error; Auctionator browse uses a different API.")
+      self:Print("no auction data after 30 s; the replicate request is throttled or failed.")
+      if TP.scan.attemptId == attempt then
+        TP:MaybeStartBackupScan(attempt, "replicate timeout")
+      end
     end
   end)
 end
@@ -252,20 +271,46 @@ end
 
 function TP:FinishScan()
   local elapsed = debugprofilestop() - self.scan.started
-  local timestamp = time()
+  local acc = self.scan.acc
+  local auctions = self.scan.auctions
+  local missing = self.scan.missing
   local marketKey = self.scan.marketKey or self:MarketKey()
+
+  self.scan.running = false
+  self.scan.acc = nil
+  self.scan.lastEventCount = (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems()) or self.scan.total
+  if self.scan.attemptId then
+    self.scan.okAttempt = self.scan.attemptId
+  end
+
+  -- The replicate scan is authoritative and fresher when it works; stop a
+  -- still-running backup crawl instead of storing a second snapshot.
+  local browse = self.browse and self.browse.state
+  if browse and browse.running and browse.attempt == self.scan.attemptId then
+    self:AbortBackupScan("regular scan succeeded")
+  end
+
+  self:CommitScan(acc, auctions, missing, elapsed, "replicate", marketKey)
+end
+
+-- Shared writer for the replicate scan and the browse backup. Both produce the
+-- same key -> {p,q,n} accumulator, so storage, export and companion handling
+-- stay identical.
+function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey)
+  local timestamp = time()
+  marketKey = marketKey or self:MarketKey()
   local db = self:LocalDBFor(marketKey)
 
   local unique = 0
-  for key, entry in pairs(self.scan.acc) do
+  for key, entry in pairs(acc or {}) do
     self:SetLocalPriceFor(marketKey, key, math.floor(entry.p + 0.5), entry.q, entry.n, timestamp)
     unique = unique + 1
   end
 
   pcall(function()
-    TP:DiscoverBlizzardFavorites(self.scan.acc)
+    TP:DiscoverBlizzardFavorites(acc)
   end)
-  self:RecordExport(marketKey, timestamp, self.scan.acc)
+  self:RecordExport(marketKey, timestamp, acc)
   pcall(function()
     TP:SyncAuctionatorFavourites(false)
     TP:SyncAuctionatorWatchList(false)
@@ -281,21 +326,22 @@ function TP:FinishScan()
 
   db.lastScan = timestamp
   db.lastScanMarket = marketKey
-  db.lastAuctions = self.scan.auctions
+  db.lastAuctions = auctions
   db.lastUnique = unique
-  db.lastMissing = self.scan.missing
-  db.lastDuration = math.floor(elapsed)
+  db.lastMissing = missing or 0
+  db.lastDuration = math.floor((elapsed or 0) / 1000)
+  db.lastScanSource = source or "replicate"
 
-  local auctions = self.scan.auctions
-  local missing = self.scan.missing
-
-  self.scan.running = false
-  self.scan.acc = nil
   self.scan.suppressUntil = time() + 60
-  self.scan.lastEventCount = (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems()) or self.scan.total
 
-  self:Print(string.format(
-    "scanned %d auctions, %d items in %.1f s (%d missing item info)",
-    auctions, unique, elapsed / 1000, missing
-  ))
+  if source == "backup" then
+    self:Print(string.format(
+      "backup scan stored %d auctions, %d items in %.1f s (browse crawl)",
+      auctions or 0, unique, (elapsed or 0) / 1000))
+  else
+    self:Print(string.format(
+      "scanned %d auctions, %d items in %.1f s (%d missing item info)",
+      auctions or 0, unique, (elapsed or 0) / 1000, missing or 0))
+  end
+  return unique
 end

@@ -37,7 +37,12 @@ scan (addon) ──► SavedVariables ──► companion ──HTTPS 202──�
 
 1. **Scan.** The addon harvests the client's auction house data
    (`C_AuctionHouse.ReplicateItems`) when the AH opens or when the user asks.
-   The client applies an account-wide ~15-minute throttle to full scans.
+   The client applies an account-wide ~15-minute throttle to full scans, and a
+   failed or throttled replicate is common. In parallel, a backup crawler pages
+   through `C_AuctionHouse.SendBrowseQuery` + `RequestMoreBrowseResults` (the
+   same technique Auctioneer/Auctionator use for incremental scans). It has a
+   separate throttle, so it still completes when the replicate does not. The
+   backup result is only stored when the replicate scan did not succeed.
 2. **Local database.** Results are aggregated per item key (`i:<id>` or
    `g:<id>:<ilvl>`) and per market. Tooltips use the local data immediately.
 3. **Upload.** A completed scan is written to `TRADEPOST_EXPORT`. The companion
