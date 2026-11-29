@@ -40,9 +40,12 @@ scan (addon) ──► SavedVariables ──► companion ──HTTPS 202──�
    The client applies an account-wide ~15-minute throttle to full scans, and a
    failed or throttled replicate is common. In parallel, a backup crawler pages
    through `C_AuctionHouse.SendBrowseQuery` + `RequestMoreBrowseResults` (the
-   same technique Auctioneer/Auctionator use for incremental scans). It has a
+   same technique Auctioneer/Auctionator use for incremental scans). A single
+   browse query is capped at 15 pages (7,500 rows), so the crawler runs one
+   query per item class and splits a capped class into subclasses. It has a
    separate throttle, so it still completes when the replicate does not. The
-   backup result is only stored when the replicate scan did not succeed.
+   replicate request is given two minutes; a late answer is still harvested,
+   and the backup only commits if the replicate never arrives.
 2. **Local database.** Results are aggregated per item key (`i:<id>` or
    `g:<id>:<ilvl>`) and per market. Tooltips use the local data immediately.
 3. **Upload.** A completed scan is written to `TRADEPOST_EXPORT`. The companion

@@ -1,21 +1,30 @@
 -- Backup full scan: crawl the auction house through browse queries instead of
--- C_AuctionHouse.ReplicateItems(). This is the same page-by-page technique
--- Auctioneer/Auctionator use for their incremental scan, and it has its own
+-- C_AuctionHouse.ReplicateItems(). This is the page-by-page technique
+-- Auctioneer/Auctionator use for their incremental scan. It has its own
 -- throttle, so it can run next to the replicate scan and still complete when
 -- the replicate request is throttled or returns nothing.
 --
--- Only the browse aggregate is available here: one row per item key with
--- minPrice, totalQuantity and totalNumAuctions. That is exactly the shape our
--- local price database stores, so no per-auction walk is needed.
+-- A single browse query is capped by the client (15 pages of 500 rows), which
+-- is far below a full market. The crawl therefore runs one query per item
+-- class and splits a class into subclasses when it still hits the cap. Only
+-- the browse aggregate is needed: one row per item key with minPrice,
+-- totalQuantity and totalNumAuctions, which is exactly the local price shape.
 
 local ADDON, TP = ...
 
 local PAGE_PAUSE = 0.05
 local WATCHDOG_SECONDS = 20
-local MAX_SECONDS = 300
+local MAX_SECONDS = 600
 local MAX_RETRIES = 3
+local MAX_REQUESTS = 5000
 local BACKUP_THROTTLE = 15 * 60
-local MAX_PAGES = 5000
+
+-- The client reports "full" once this many browse rows are loaded; anything
+-- at or above this is treated as a truncated partition that must be split.
+local BROWSE_CAP = 7000
+
+local CLASS_IDS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
+local MAX_SUBCLASS = 15
 
 TP.browse = TP.browse or {}
 
@@ -32,7 +41,7 @@ function TP:BackupScanEnabled()
 end
 
 -- TradePost key for one browse row. Suffix rows fold into the same key during
--- CommitBrowseScan, exactly like the replicate scan folds g:<id>:<ilvl>.
+-- FinishBackupScan, exactly like the replicate scan folds g:<id>:<ilvl>.
 function TP:KeyFromBrowseResult(result)
   local itemKey = result and result.itemKey
   if type(itemKey) ~= "table" or not itemKey.itemID then
@@ -62,7 +71,7 @@ function TP:StartBackupScan(attempt, reason)
   end
 
   local state = self.browse.state
-  if state and state.running then
+  if state and (state.running or state.holding) then
     self:Print("backup scan is already running")
     return false
   end
@@ -77,37 +86,112 @@ function TP:StartBackupScan(attempt, reason)
     rows = {},
     seen = {},
     seenCount = 0,
+    queue = {},
+    current = nil,
     lastCount = 0,
     requests = 0,
     retries = 0,
     restarts = 0,
     pending = false,
+    incomplete = false,
     quiet = (reason ~= "manual"),
   }
-  self.browse.state = state
-
-  local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, {
-    searchString = "",
-    sorts = {},
-    filters = {},
-    itemClassFilters = {},
-  })
-  if not ok then
-    state.running = false
-    self:Print("backup scan could not start: " .. tostring(err))
-    return false
+  for _, classID in ipairs(CLASS_IDS) do
+    state.queue[#state.queue + 1] = { filters = { { classID = classID } } }
   end
+  self.browse.state = state
 
   if TRADEPOST_DB then
     TRADEPOST_DB.lastBackupScan = time()
   end
   if state.quiet then
-    self:Debug("backup scan started (browse crawl)")
+    self:Debug("backup scan started (partitioned browse crawl)")
   else
-    self:Print("backup scan started (browse crawl)")
+    self:Print("backup scan started (partitioned browse crawl)")
   end
+
+  self:StartNextPartition()
   self:BackupWatchdog()
   return true
+end
+
+function TP:StartNextPartition()
+  local state = self.browse.state
+  if not state or not state.running then
+    return
+  end
+
+  state.current = table.remove(state.queue, 1)
+  state.lastCount = 0
+  state.pending = false
+  state.partitionRestarts = 0
+  state.lastEvent = debugprofilestop()
+
+  if not state.current then
+    self:FinishBackupScan()
+    return
+  end
+  if state.requests >= MAX_REQUESTS then
+    self:AbortBackupScan("too many queries")
+    return
+  end
+
+  state.requests = state.requests + 1
+  local query = {
+    searchString = "",
+    sorts = {},
+    filters = {},
+    itemClassFilters = state.current.filters,
+  }
+  local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, query)
+  if not ok then
+    self:Debug("backup partition failed: " .. tostring(err))
+    state.incomplete = true
+    C_Timer.After(1, function()
+      self:StartNextPartition()
+    end)
+  end
+end
+
+-- A class that filled the browse cap is truncated. Split it into subclasses;
+-- a subclass that still fills the cap is terminal and marks the crawl
+-- incomplete, so a partial snapshot is never committed.
+function TP:PartitionDone()
+  local state = self.browse.state
+  if not state or not state.running then
+    return
+  end
+
+  local current = state.current
+  if current and (state.lastCount or 0) >= BROWSE_CAP then
+    local classID = current.filters and current.filters[1] and current.filters[1].classID
+    local alreadySplit = current.filters and current.filters[1] and
+      current.filters[1].subClassID ~= nil
+
+    if alreadySplit or not classID then
+      state.incomplete = true
+      self:Debug(string.format("backup partition %d is capped and terminal", classID or -1))
+    else
+      local subs = {}
+      for sub = 1, MAX_SUBCLASS do
+        subs[#subs + 1] = {
+          filters = { { classID = classID, subClassID = sub } },
+        }
+      end
+      -- subClassID 0 is the misc bucket; terminal because it cannot be
+      -- narrowed further.
+      subs[#subs + 1] = {
+        filters = { { classID = classID, subClassID = 0 } },
+        terminal = true,
+      }
+      for i = #subs, 1, -1 do
+        table.insert(state.queue, 1, subs[i])
+      end
+      self:Debug(string.format("backup class %d capped; splitting into subclasses", classID))
+    end
+  end
+
+  self:StartNextPartition()
 end
 
 function TP:ConsumeBrowseResults(results)
@@ -172,14 +256,20 @@ function TP:BrowseNext()
     state.pending = false
 
     if C_AuctionHouse.HasFullBrowseResults() then
-      self:FinishBackupScan()
+      self:PartitionDone()
       return
     end
 
     state.requests = state.requests + 1
+    if state.requests > MAX_REQUESTS then
+      self:AbortBackupScan("too many queries")
+      return
+    end
     local ok, err = pcall(C_AuctionHouse.RequestMoreBrowseResults)
     if not ok then
-      self:AbortBackupScan("page request failed: " .. tostring(err))
+      state.incomplete = true
+      self:Debug("backup page request failed: " .. tostring(err))
+      self:PartitionDone()
     end
   end)
 end
@@ -203,25 +293,31 @@ function TP:OnBrowseResultsUpdated()
 
   local results = C_AuctionHouse.GetBrowseResults()
   -- A new query replaces the result set. If it is smaller than the page we
-  -- already consumed, someone searched while the crawl was running; stop
-  -- instead of committing a partial market.
+  -- already consumed, someone searched while the crawl was running. Retry this
+  -- partition once, then give up so a partial market is never committed.
   if state.lastCount > 0 and type(results) == "table" and #results < state.lastCount then
-    -- Another addon or the player replaced the browse results. Try once more
-    -- after a short pause so the competing query can finish, then give up.
-    if (state.restarts or 0) < 1 then
-      state.restarts = (state.restarts or 0) + 1
+    if (state.partitionRestarts or 0) < 1 then
+      state.partitionRestarts = (state.partitionRestarts or 0) + 1
       state.lastCount = 0
-      self:Debug("backup scan interrupted; restarting the browse crawl")
+      self:Debug("backup partition interrupted; retrying it once")
       C_Timer.After(3, function()
         local current = self.browse.state
-        if current and current == state and current.running then
+        if current and current == state and current.running and current.current then
+          current.requests = current.requests + 1
           pcall(C_AuctionHouse.SendBrowseQuery, {
-            searchString = "", sorts = {}, filters = {}, itemClassFilters = {},
+            searchString = "",
+            sorts = {},
+            filters = {},
+            itemClassFilters = current.current.filters,
           })
         end
       end)
     else
-      self:AbortBackupScan("interrupted by another browse query")
+      state.incomplete = true
+      self:Debug("backup partition interrupted twice; skipping it")
+      C_Timer.After(1, function()
+        self:StartNextPartition()
+      end)
     end
     return
   end
@@ -264,11 +360,6 @@ function TP:BackupWatchdog()
     end
 
     current.lastEvent = debugprofilestop()
-    if current.requests > MAX_PAGES then
-      self:AbortBackupScan("too many pages")
-      return
-    end
-
     if current.retries >= MAX_RETRIES then
       self:AbortBackupScan("no auction pages for " .. WATCHDOG_SECONDS .. " s")
       return
@@ -276,11 +367,12 @@ function TP:BackupWatchdog()
     current.retries = current.retries + 1
 
     if C_AuctionHouse.HasFullBrowseResults() then
-      self:FinishBackupScan()
+      self:PartitionDone()
     else
       local ok, err = pcall(C_AuctionHouse.RequestMoreBrowseResults)
       if not ok then
-        self:AbortBackupScan("page retry failed: " .. tostring(err))
+        current.incomplete = true
+        self:PartitionDone()
       end
     end
   end)
@@ -296,6 +388,11 @@ function TP:AbortBackupScan(reason)
     state.timer:Cancel()
     state.timer = nil
   end
+  if state.holdTimer then
+    state.holdTimer:Cancel()
+    state.holdTimer = nil
+  end
+  state.holding = false
   if state.quiet then
     self:Debug("backup scan stopped: " .. tostring(reason))
   else
@@ -347,14 +444,24 @@ function TP:FinishBackupScan()
     auctions = auctions + (row.auctions > 0 and row.auctions or 1)
   end
 
-  -- Guard against a silent early end (for example another addon replaced the
-  -- browse results): never overwrite a healthy local market with a tiny slice.
   local unique = 0
   for _ in pairs(acc) do
     unique = unique + 1
   end
+
+  if state.incomplete then
+    if state.quiet then
+      self:Debug("backup scan discarded: the browse cap truncated a partition")
+    else
+      self:Print("backup scan discarded: the browse cap truncated a partition")
+    end
+    return
+  end
+
+  -- Guard against a silent early end: never overwrite a healthy local market
+  -- with a small slice. A full partitioned crawl should cover most keys.
   local prior = self:CountLocal()
-  if prior >= 1000 and unique < prior * 0.2 then
+  if prior >= 1000 and unique < prior * 0.5 then
     if state.quiet then
       self:Debug(string.format(
         "backup scan discarded: only %d item keys (local market has %d)", unique, prior))
@@ -365,7 +472,57 @@ function TP:FinishBackupScan()
     return
   end
 
-  self:CommitScan(acc, auctions, 0, debugprofilestop() - state.started, "backup", state.marketKey)
+  state.acc = acc
+  state.auctions = auctions
+  state.unique = unique
+
+  -- The replicate request can answer late (the server sometimes needs over a
+  -- minute). Do not store the browse snapshot while it is still pending: the
+  -- replicate list is complete and authoritative. Hold, then commit only if
+  -- the replicate never arrives.
+  if self.scan and self.scan.waiting then
+    self:HoldBackupScan(state)
+    return
+  end
+
+  self:CommitBackupState(state)
+end
+
+function TP:HoldBackupScan(state)
+  if state.holding then
+    return
+  end
+  state.holding = true
+  local started = debugprofilestop()
+  state.holdTimer = C_Timer.NewTicker(2, function()
+    if not state.holding then
+      return
+    end
+
+    if self.scan and self.scan.okAttempt == state.attempt then
+      state.holding = false
+      state.holdTimer:Cancel()
+      state.holdTimer = nil
+      self:Debug("backup scan discarded: the replicate scan arrived")
+      return
+    end
+
+    local elapsed = (debugprofilestop() - started) / 1000
+    if (self.scan and not self.scan.waiting) or elapsed >= 180 then
+      state.holding = false
+      state.holdTimer:Cancel()
+      state.holdTimer = nil
+      self:CommitBackupState(state)
+    end
+  end)
+end
+
+function TP:CommitBackupState(state)
+  if not state or not state.acc then
+    return
+  end
+  self:CommitScan(state.acc, state.auctions, 0,
+    debugprofilestop() - state.started, "backup", state.marketKey)
 end
 
 -- Start a crawl alongside a normal scan unless one is already running or the
@@ -379,7 +536,7 @@ function TP:MaybeStartBackupScan(attempt, reason)
     return false
   end
   local state = self.browse.state
-  if state and state.running then
+  if state and (state.running or state.holding) then
     return false
   end
 
@@ -396,8 +553,13 @@ function TP:BackupScanStatus()
   local enabled = self:BackupScanEnabled()
   local last = (TRADEPOST_DB and TRADEPOST_DB.lastBackupScan) or 0
   if state and state.running then
-    return string.format("on, running (%d keys, %d page requests)",
-      state.seenCount, state.requests)
+    local partition = state.current and state.current.filters and
+      state.current.filters[1] and state.current.filters[1].classID
+    return string.format("on, running (%d keys, %d queries, class %s)",
+      state.seenCount, state.requests, tostring(partition))
+  end
+  if state and state.holding then
+    return string.format("on, waiting for the replicate scan (%d keys)", state.unique or 0)
   end
   if last > 0 then
     return string.format("on, last %d min ago", math.floor((time() - last) / 60))

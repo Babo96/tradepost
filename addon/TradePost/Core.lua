@@ -1,6 +1,6 @@
 local ADDON, TP = ...
 TP.name = ADDON
-TP.version = "0.2.22"
+TP.version = "0.2.23"
 TP.atAuctionHouse = false
 
 function TP:Print(...)
@@ -177,26 +177,22 @@ function TP:OnReplicateUpdate()
   if self.scan and self.scan.running then
     return
   end
-  if self.scan and self.scan.suppressUntil and time() < self.scan.suppressUntil then
-    return
-  end
 
   local count = C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems() or 0
   if not count or count <= 0 then
     return
   end
 
-  if self.scan and self.scan.lastEventCount == count and not self.scan.waiting then
+  local waiting = self.scan and self.scan.waiting
+  -- A late answer answers our own request even if a backup scan already
+  -- stored something in the meantime. Only the exact same list is ignored.
+  if not waiting and self.scan and self.scan.lastEventCount == count then
     return
   end
 
   local db = self:LocalDB()
   local marketKey = self:MarketKey()
   if db.lastScanMarket and db.lastScanMarket ~= marketKey then
-    return
-  end
-  local lastScan = db.lastScan or 0
-  if not self.scan.waiting and lastScan > 0 and (time() - lastScan) < 300 then
     return
   end
 
@@ -206,6 +202,7 @@ function TP:OnReplicateUpdate()
   if self.scan then
     self.scan.waiting = false
     self.scan.lastEventCount = count
+    self.scan.suppressUntil = nil
   end
   self:ScheduleQuietCheck(count)
 end

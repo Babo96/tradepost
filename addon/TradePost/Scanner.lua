@@ -1,6 +1,7 @@
 local ADDON, TP = ...
 
 local THROTTLE = 15 * 60
+local REPLICATE_WAIT = 120
 local QUIET_SECONDS = 3
 local CHUNK = 2000
 
@@ -127,13 +128,19 @@ function TP:TryScan(force)
     end
   end)
 
+  -- The server can take well over 30 s on some days (right after login, or
+  -- when another addon's request is queued). Keep waiting and let the late
+  -- REPLICATE_ITEM_LIST_UPDATE be harvested; OneForAll waits 60 s for this.
   C_Timer.After(30, function()
-    if self.scan.waiting then
+    if self.scan.waiting and TP.scan.attemptId == attempt then
+      self:Print("still waiting for auction data; the server can take a minute or two...")
+    end
+  end)
+
+  C_Timer.After(REPLICATE_WAIT, function()
+    if self.scan.waiting and TP.scan.attemptId == attempt then
       self.scan.waiting = false
-      self:Print("no auction data after 30 s; the replicate request is throttled or failed.")
-      if TP.scan.attemptId == attempt then
-        TP:MaybeStartBackupScan(attempt, "replicate timeout")
-      end
+      self:Print("no auction data after 2 minutes; the replicate request is throttled or failed.")
     end
   end)
 end
@@ -286,7 +293,8 @@ function TP:FinishScan()
   -- The replicate scan is authoritative and fresher when it works; stop a
   -- still-running backup crawl instead of storing a second snapshot.
   local browse = self.browse and self.browse.state
-  if browse and browse.running and browse.attempt == self.scan.attemptId then
+  if browse and (browse.running or browse.holding) and
+     browse.attempt == self.scan.attemptId then
     self:AbortBackupScan("regular scan succeeded")
   end
 

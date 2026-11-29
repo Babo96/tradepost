@@ -209,11 +209,13 @@ LoadOnDemand addons that were created while the client was running are only
 discovered at startup.
 
 **Scans fail or the auction house returns nothing.**
-TradePost now runs two scans in parallel: the client's replicate list and a
+TradePost runs two scans in parallel: the client's replicate list and a
 browse-page crawl (the Auctioneer/Auctionator incremental technique). The
-browse scan commits only when the replicate scan did not succeed, so `/tradepost
-status` still shows a single last scan. `/tradepost backup off` disables the
-crawl, `/tradepost backup scan` starts one manually.
+replicate request is given two minutes and a late answer is still used; the
+browse scan only commits when the replicate never arrives. The crawl queries
+every item class separately because one browse query is capped at 7,500 rows.
+`/tradepost backup off` disables the crawl, `/tradepost backup scan` starts one
+manually.
 
 **No live prices yet.**
 Open the auction house once so the addon scans. The companion uploads the scan,

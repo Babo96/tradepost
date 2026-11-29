@@ -46,12 +46,18 @@ Horde/Alliance and PvP/PvE alts are supported.
 
 The primary scan uses the client's full replicate list
 (`C_AuctionHouse.ReplicateItems`), which the server throttles and which
-sometimes returns no data. A second, browse-based scan runs in parallel: it
-pages through the AH with `C_AuctionHouse.SendBrowseQuery` +
-`RequestMoreBrowseResults` (the Auctioneer/Auctionator incremental technique),
-aggregates `minPrice`/`totalQuantity`/`totalNumAuctions` per item key, and
-commits only if the replicate scan did not succeed. `/tradepost status` shows
-which source produced the last scan. Disable the parallel crawl with
+sometimes answers after well over 30 seconds. TradePost waits up to two
+minutes and harvests a late answer even after another addon's request produced
+it. `/tradepost status` shows which source produced the last scan.
+
+A second, browse-based scan runs in parallel: it pages through the AH with
+`C_AuctionHouse.SendBrowseQuery` + `RequestMoreBrowseResults` (the
+Auctioneer/Auctionator incremental technique), aggregates
+`minPrice`/`totalQuantity`/`totalNumAuctions` per item key, and commits only if
+the replicate scan did not succeed. A single browse query only returns 15 pages
+(7,500 rows), so the crawler queries every item class separately and splits a
+capped class into subclasses; a partition that is still capped aborts the
+commit instead of storing a partial market. Disable the parallel crawl with
 `/tradepost backup off`; run it on demand with `/tradepost backup scan`.
 
 ## Metadata
