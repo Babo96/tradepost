@@ -1,6 +1,6 @@
 local ADDON, TP = ...
 TP.name = ADDON
-TP.version = "0.2.24"
+TP.version = "0.2.25"
 TP.atAuctionHouse = false
 
 function TP:Print(...)
