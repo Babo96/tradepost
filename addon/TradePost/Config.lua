@@ -1,5 +1,8 @@
 local ADDON, TP = ...
 
+-- Allowed scan-share denominators. 1 = full scan.
+TP.SCAN_SHARES = { 1, 2, 5, 10, 20, 50, 100, 1000 }
+
 local DEFAULTS = {
   tooltips = true,
   showAge = true,
@@ -21,6 +24,9 @@ local DEFAULTS = {
   -- Browse-based backup full scan that runs next to the replicate scan.
   -- Opt-in: it replaces the auction house browse results while it crawls.
   backupScan = false,
+  -- Scan share: 1 = full replicate scan, 2 = half, ... 1000 = 1/1000.
+  -- Fractional shares use the partitioned browse crawler instead.
+  scanShare = 1,
   -- Advanced/admin only. Collects full item tooltip metadata. Off by default
   -- because the SavedVariables payload can be large.
   adminFullSync = false,
@@ -42,6 +48,11 @@ function TP:InitConfig()
     if TRADEPOST_CONFIG[key] == nil then
       TRADEPOST_CONFIG[key] = value
     end
+  end
+  if TRADEPOST_CONFIG.scanId == nil or TRADEPOST_CONFIG.scanId == "" then
+    -- Stable per-install id used to pick a different shard than other players.
+    TRADEPOST_CONFIG.scanId = string.format("%08x%08x",
+      random(0, 2147483647), time() % 2147483647)
   end
   TRADEPOST_CONFIG.configVersion = CONFIG_VERSION
   self.config = TRADEPOST_CONFIG

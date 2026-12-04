@@ -60,7 +60,8 @@ function TP:KeyFromBrowseResult(result)
   return "i:" .. itemID
 end
 
-function TP:StartBackupScan(attempt, reason)
+function TP:StartBackupScan(attempt, reason, options)
+  options = options or {}
   if not self:CanBackupScan() then
     self:Print("backup scan unavailable: the client has no browse API")
     return false
@@ -94,17 +95,31 @@ function TP:StartBackupScan(attempt, reason)
     restarts = 0,
     pending = false,
     incomplete = false,
-    quiet = (reason ~= "manual"),
+    quiet = (reason ~= "manual" and options.quiet ~= false),
+    mode = options.mode or "backup",
+    share = options.share or 0,
+    shard = options.shard or 0,
+    thin = options.thin or 1,
+    thinShard = options.thinShard or 0,
+    bucket = options.bucket or 0,
   }
-  for _, classID in ipairs(CLASS_IDS) do
-    state.queue[#state.queue + 1] = { filters = { { classID = classID } } }
+  if options.units then
+    for _, unit in ipairs(options.units) do
+      state.queue[#state.queue + 1] = unit
+    end
+  else
+    for _, classID in ipairs(CLASS_IDS) do
+      state.queue[#state.queue + 1] = { filters = { { classID = classID } } }
+    end
   end
   self.browse.state = state
 
   if TRADEPOST_DB then
     TRADEPOST_DB.lastBackupScan = time()
   end
-  if state.quiet then
+  if state.mode == "shard" then
+    self:Debug("shard scan started (partitioned browse crawl)")
+  elseif state.quiet then
     self:Debug("backup scan started (partitioned browse crawl)")
   else
     self:Print("backup scan started (partitioned browse crawl)")
@@ -220,7 +235,10 @@ function TP:ConsumeBrowseResults(results)
           tostring(tonumber(itemKey.itemSuffix) or 0)
       end
 
-      if not state.seen[identity] then
+      local wanted = state.mode ~= "shard" or
+        self:ShardItemMatches(itemKey.itemID, state)
+
+      if wanted and not state.seen[identity] then
         state.seen[identity] = true
         state.seenCount = state.seenCount + 1
 
@@ -421,7 +439,8 @@ function TP:FinishBackupScan()
     return
   end
 
-  if self.scan and state.attempt and self.scan.okAttempt == state.attempt then
+  if state.mode == "backup" and self.scan and state.attempt and
+     self.scan.okAttempt == state.attempt then
     self:Debug(string.format(
       "backup scan finished (%d item keys); the regular scan already succeeded",
       state.seenCount))
@@ -460,8 +479,9 @@ function TP:FinishBackupScan()
 
   -- Guard against a silent early end: never overwrite a healthy local market
   -- with a small slice. A full partitioned crawl should cover most keys.
+  -- A shard scan is supposed to be small, so it skips this guard.
   local prior = self:CountLocal()
-  if prior >= 1000 and unique < prior * 0.5 then
+  if state.mode ~= "shard" and prior >= 1000 and unique < prior * 0.5 then
     if state.quiet then
       self:Debug(string.format(
         "backup scan discarded: only %d item keys (local market has %d)", unique, prior))
@@ -480,7 +500,7 @@ function TP:FinishBackupScan()
   -- minute). Do not store the browse snapshot while it is still pending: the
   -- replicate list is complete and authoritative. Hold, then commit only if
   -- the replicate never arrives.
-  if self.scan and self.scan.waiting then
+  if state.mode == "backup" and self.scan and self.scan.waiting then
     self:HoldBackupScan(state)
     return
   end
@@ -521,14 +541,18 @@ function TP:CommitBackupState(state)
   if not state or not state.acc then
     return
   end
+  local source = state.mode == "shard" and "shard" or "backup"
   self:CommitScan(state.acc, state.auctions, 0,
-    debugprofilestop() - state.started, "backup", state.marketKey)
+    debugprofilestop() - state.started, source, state.marketKey, state)
 end
 
 -- Start a crawl alongside a normal scan unless one is already running or the
 -- automatic crawl throttle is active. Manual calls go straight to
 -- StartBackupScan and bypass this throttle.
 function TP:MaybeStartBackupScan(attempt, reason)
+  if self:ScanShare() > 1 then
+    return false
+  end
   if not self:BackupScanEnabled() then
     return false
   end

@@ -207,6 +207,42 @@ local function createPanel()
     "/tradepost ring count N")
   settings.slider = slider
 
+  y = y - 34
+  local shareLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  shareLabel:SetPoint("TOPLEFT", 20, y)
+  shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
+  settings.shareLabel = shareLabel
+
+  y = y - 22
+  local shareSlider = CreateFrame("Slider", nil, panel)
+  shareSlider:SetOrientation("HORIZONTAL")
+  shareSlider:SetPoint("TOPLEFT", 20, y)
+  shareSlider:SetSize(300, 16)
+  shareSlider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+  shareSlider:SetMinMaxValues(1, #TP.SCAN_SHARES)
+  shareSlider:SetValueStep(1)
+  shareSlider:SetObeyStepOnDrag(true)
+  shareSlider:SetScript("OnValueChanged", function(_, value)
+    if settings.refreshing then
+      return
+    end
+    local index = math.floor(value + 0.5)
+    if index < 1 then
+      index = 1
+    elseif index > #TP.SCAN_SHARES then
+      index = #TP.SCAN_SHARES
+    end
+    local share = TP.SCAN_SHARES[index]
+    TP:SetConfig("scanShare", share)
+    shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
+  end)
+  addTooltip(shareSlider, "Scan share",
+    "Full uses the client's replicate list. A fraction reads browse pages for only a slice of " ..
+    "the item classes; the slice is different for every player and rotates hourly. Below 1/18 " ..
+    "the addon still reads one class but keeps only an item-hash subset.",
+    "/tradepost share N")
+  settings.shareSlider = shareSlider
+
   y = y - 42
   local houseLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   houseLabel:SetPoint("TOPLEFT", 20, y)
@@ -402,6 +438,29 @@ local function createPanel()
     slots = math.max(8, math.min(128, math.floor(slots + 0.5)))
     settings.slider:SetValue(slots)
     settings.sliderLabel:SetText("Ring slots: " .. slots)
+
+    local share = TP:ScanShare()
+    local shareIndex = 1
+    for index, value in ipairs(TP.SCAN_SHARES) do
+      if value == share then
+        shareIndex = index
+      end
+    end
+    if settings.shareSlider then
+      settings.shareSlider:SetValue(shareIndex)
+    end
+    if settings.shareLabel then
+      settings.shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
+    end
+    if settings.controls.backupScan then
+      if share > 1 then
+        settings.controls.backupScan:Disable()
+        settings.controls.backupScan:SetAlpha(0.5)
+      else
+        settings.controls.backupScan:Enable()
+        settings.controls.backupScan:SetAlpha(1)
+      end
+    end
 
     for value, button in pairs(settings.houseButtons) do
       local selected = value == "auto" and not config.houseOverride

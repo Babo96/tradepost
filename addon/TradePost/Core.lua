@@ -175,6 +175,10 @@ function TP:OnAuctionHouseClosed()
 end
 
 function TP:OnReplicateUpdate()
+  -- A fractional share must not harvest a full list pushed by another addon.
+  if self.ScanShare and self:ScanShare() > 1 then
+    return
+  end
   -- GetReplicateItemInfo() calls during our own scan also fire this event.
   if self.scan and self.scan.running then
     return

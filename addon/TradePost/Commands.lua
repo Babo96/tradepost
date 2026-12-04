@@ -34,6 +34,12 @@ function TP:PrintStatus()
   self:BridgeStatus()
   self:Print("next client replicate: " .. math.ceil(self:NextReplicateSeconds() / 60) .. " min")
   self:Print("backup scan: " .. self:BackupScanStatus())
+  self:Print("scan share: " .. self:ScanShareLabel(self:ScanShare()))
+  if self:ScanShare() > 1 then
+    local plan = self:ShardPlan()
+    self:Print(string.format("scan shard: %d of %d, %d class(es) this hour",
+      plan.shard + 1, plan.share, plan.classes))
+  end
 end
 
 function TP:PrintMarket()
@@ -69,6 +75,7 @@ function TP:PrintHelp()
   self:Print("  /tradepost supply on/off    show total supply")
   self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
   self:Print("  /tradepost backup [on/off/scan]  browse-based backup full scan")
+  self:Print("  /tradepost share N          fractured scan share (1,2,5,10,20,50,100,1000)")
   self:Print("  /tradepost browse           open the auction data browser")
   self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
   self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
@@ -109,6 +116,24 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:UpdateMarket()
     TP:Print("house override: " .. tostring(TP.config.houseOverride or "auto") ..
       " -> " .. TP:MarketKey())
+  elseif command == "share" then
+    local value = tonumber(rest)
+    local valid = false
+    for _, candidate in ipairs(TP.SCAN_SHARES) do
+      if candidate == value then
+        valid = true
+      end
+    end
+    if not valid then
+      TP:Print("scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
+      TP:Print("usage: /tradepost share 1|2|5|10|20|50|100|1000")
+      return
+    end
+    TP:SetConfig("scanShare", value)
+    TP:Print("scan share: " .. TP:ScanShareLabel(value))
+    if TP.settings and TP.settings.refresh then
+      TP.settings.refresh()
+    end
   elseif command == "backup" then
     if rest == "on" then
       TP:SetConfig("backupScan", true)

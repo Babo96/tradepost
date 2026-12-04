@@ -63,6 +63,23 @@ returns 15 pages (7,500 rows), so the crawler queries every item class
 separately and splits a capped class into subclasses; a partition that is
 still capped aborts the commit instead of storing a partial market.
 
+## Scan share
+
+Full scans use the client's replicate list and can wait for the shared
+15-minute throttle. With many contributors that is wasteful, so **Scan share**
+in Settings (or `/tradepost share N`) can switch to a fractured scan:
+
+- `1` (default): full replicate scan.
+- `2`, `5`, `10`, `20`: browse-page crawl of a slice of the 18 item classes.
+- `50`, `100`, `1000`: one class, with only a hash-selected subset of its items
+  uploaded.
+
+The slice comes from the install id, market and current hour, so different
+players read different classes and the slice rotates hourly. A browse row is
+the complete aggregate for one item key, so a sliced scan stores correct
+prices and quantities for the items it covers. Fractional shares never request
+a full replicate, so they do not consume the shared 15-minute throttle.
+
 ## Metadata
 
 Full tooltip/stat metadata is opt-in under **Advanced / Admin**. Normal users

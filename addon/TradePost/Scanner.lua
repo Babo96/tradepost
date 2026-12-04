@@ -120,6 +120,15 @@ function TP:TryScan(force)
   local attempt = (self.scan.attemptId or 0) + 1
   self.scan.attemptId = attempt
 
+  -- Fractional shares do not touch the replicate API at all: they read a
+  -- browse slice that is different for every player and rotates hourly.
+  if self:ScanShare() > 1 then
+    self.scan.waiting = false
+    self:CancelScanRetry()
+    self:StartShardScan(attempt, force)
+    return
+  end
+
   local count = (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems()) or 0
   local now = time()
   local db = self:LocalDB()
@@ -380,7 +389,7 @@ end
 -- Shared writer for the replicate scan and the browse backup. Both produce the
 -- same key -> {p,q,n} accumulator, so storage, export and companion handling
 -- stay identical.
-function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey)
+function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey, detail)
   local timestamp = time()
   marketKey = marketKey or self:MarketKey()
   local db = self:LocalDBFor(marketKey)
@@ -418,7 +427,12 @@ function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey)
 
   self.scan.suppressUntil = time() + 60
 
-  if source == "backup" then
+  if source == "shard" then
+    self:Print(string.format(
+      "shard scan 1/%d (shard %d) stored %d auctions, %d items in %.1f s",
+      detail and detail.share or 0, (detail and detail.shard or 0) + 1,
+      auctions or 0, unique, (elapsed or 0) / 1000))
+  elseif source == "backup" then
     self:Print(string.format(
       "backup scan stored %d auctions, %d items in %.1f s (browse crawl)",
       auctions or 0, unique, (elapsed or 0) / 1000))

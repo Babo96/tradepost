@@ -218,6 +218,15 @@ Auctioneer/Auctionator incremental technique) can run in parallel; it is
 it crawls. Enable it with `/tradepost backup on` or the Backup full scan
 setting, or start one run with `/tradepost backup scan`.
 
+**Scans take too long.**
+The **Scan share** slider (Options → AddOns → TradePost) switches between the
+full replicate scan and a fractured scan. A fraction reads only a slice of the
+auction house item classes through browse pages, so it finishes in seconds
+instead of waiting for the full replicate list. The slice is derived from your
+install id and rotates hourly, so different players cover different parts over
+time. Use `/tradepost share 10` for 1/10, or `/tradepost share 1` for a full
+scan.
+
 **No live prices yet.**
 Open the auction house once so the addon scans. The companion uploads the scan,
 the server aggregates it, and the next ring window (5 minutes) or data addon

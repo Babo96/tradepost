@@ -24,6 +24,7 @@ Companion.lua
 Ring.lua
 Scanner.lua
 BrowseScan.lua
+ShardScan.lua
 Format.lua
 Tooltips.lua
 Browser.lua
