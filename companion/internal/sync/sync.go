@@ -74,6 +74,8 @@ type Service struct {
 	lastCompanionReq  int64
 	addonLatest       string
 	addonURL          string
+	share             int
+	active24          int
 	dataAddonAt       time.Time
 	watch             []string
 	watchAt           int64
@@ -90,7 +92,7 @@ func New(cfg config.Config) (*Service, error) {
 	if err := wow.EnsureCompanionStatus(cfg.WowDir); err != nil {
 		return nil, fmt.Errorf("companion status: %w", err)
 	}
-	if err := wow.WriteCompanionStatus(cfg.WowDir, true, "", ""); err != nil {
+	if err := wow.WriteCompanionStatus(cfg.WowDir, true, "", "", 0, 0); err != nil {
 		return nil, fmt.Errorf("companion status: %w", err)
 	}
 	accounts, err := wow.AccountDirs(cfg.WowDir)
@@ -182,12 +184,35 @@ func (s *Service) sync(ctx context.Context) error {
 		s.activeMarket = data.ActiveMarket
 		s.mu.Unlock()
 	}
+	shareMarket := s.activeMarket
+	if shareMarket == "" {
+		shareMarket = s.cfg.Market
+	}
+	if shareMarket != "" {
+		if suggestion, err := s.client.Share(ctx, shareMarket); err != nil {
+			log.Printf("share suggestion: %v", err)
+		} else {
+			s.mu.Lock()
+			changed := suggestion.Share != s.share || suggestion.Active24h != s.active24
+			s.share = suggestion.Share
+			s.active24 = suggestion.Active24h
+			latest, addonURL := s.addonLatest, s.addonURL
+			share, active := s.share, s.active24
+			s.mu.Unlock()
+			if changed {
+				if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
+					log.Printf("companion status: %v", err)
+				}
+			}
+		}
+	}
 	if data.CompanionRequest > s.lastCompanionReq {
 		s.lastCompanionReq = data.CompanionRequest
 		s.mu.Lock()
 		latest, addonURL := s.addonLatest, s.addonURL
+		share, active := s.share, s.active24
 		s.mu.Unlock()
-		if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL); err != nil {
+		if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
 			log.Printf("companion status: %v", err)
 		}
 	}
@@ -441,8 +466,9 @@ func (s *Service) SetOnline(online bool) {
 	}
 	s.mu.Lock()
 	latest, addonURL := s.addonLatest, s.addonURL
+	share, active := s.share, s.active24
 	s.mu.Unlock()
-	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL); err != nil {
+	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL, share, active); err != nil {
 		log.Printf("companion status: %v", err)
 	}
 }
@@ -457,8 +483,9 @@ func (s *Service) SetAddonLatest(latest, addonURL string) {
 	s.mu.Lock()
 	s.addonLatest = latest
 	s.addonURL = addonURL
+	share, active := s.share, s.active24
 	s.mu.Unlock()
-	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL); err != nil {
+	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
 		log.Printf("companion status: %v", err)
 	}
 }

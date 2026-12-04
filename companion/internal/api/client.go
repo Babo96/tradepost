@@ -267,6 +267,35 @@ func (c *Client) Meta(ctx context.Context) ([]MarketMeta, error) {
 	return result, nil
 }
 
+type ShareSuggestion struct {
+	Market    string `json:"market"`
+	Share     int    `json:"share"`
+	Active24h int    `json:"active_24h"`
+	Divisor   int    `json:"divisor"`
+}
+
+// Share fetches the server's suggested fractured-scan share for a market.
+func (c *Client) Share(ctx context.Context, market string) (ShareSuggestion, error) {
+	endpoint := c.BaseURL + "/v1/share?market=" + url.QueryEscape(market)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ShareSuggestion{}, err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return ShareSuggestion{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ShareSuggestion{}, responseError(resp)
+	}
+	var result ShareSuggestion
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return ShareSuggestion{}, err
+	}
+	return result, nil
+}
+
 func (c *Client) Snapshot(ctx context.Context, market string) (Snapshot, error) {
 	endpoint := c.BaseURL + "/v1/snapshot/" + url.PathEscape(market)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)

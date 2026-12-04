@@ -33,6 +33,7 @@ session cookie.
 | `POST` | `/v1/enroll` | create a client ID + bearer token |
 | `POST` | `/v1/ingest` | gzip scan/metadata upload (bearer), returns `202` |
 | `GET` | `/v1/meta` | markets, versions, item counts, last scan |
+| `GET` | `/v1/share` | suggested scan share from active scanners in 24 h |
 | `GET` | `/v1/snapshot/{market}` | compact market snapshot |
 | `GET` | `/v1/snapshot/{market}/data-addon.zip` | full `TradePost_Data` zip |
 | `GET` | `/v1/items` | filtered, paged item search |

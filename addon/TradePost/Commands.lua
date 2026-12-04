@@ -34,7 +34,21 @@ function TP:PrintStatus()
   self:BridgeStatus()
   self:Print("next client replicate: " .. math.ceil(self:NextReplicateSeconds() / 60) .. " min")
   self:Print("backup scan: " .. self:BackupScanStatus())
-  self:Print("scan share: " .. self:ScanShareLabel(self:ScanShare()))
+  local share = self:ScanShare()
+  local shareText = self:ScanShareLabel(share)
+  if share > 1 then
+    shareText = shareText .. " · " .. self:ScanShareDetail(share)
+  end
+  if share > 1 then
+    if self:ScanShareIsManual() then
+      shareText = shareText .. " (manual)"
+    elseif self:ScanShareSuggestion() then
+      shareText = shareText .. " (server)"
+    else
+      shareText = shareText .. " (default)"
+    end
+  end
+  self:Print("scan share: " .. shareText)
   if self:ScanShare() > 1 then
     local plan = self:ShardPlan()
     self:Print(string.format("scan shard: %d of %d, %d unit(s), ~%d keys this hour",
@@ -75,7 +89,7 @@ function TP:PrintHelp()
   self:Print("  /tradepost supply on/off    show total supply")
   self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
   self:Print("  /tradepost backup [on/off/scan]  browse-based backup full scan")
-  self:Print("  /tradepost share N          fractured scan share (1,2,5,10,20,50,100,1000)")
+  self:Print("  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)")
   self:Print("  /tradepost browse           open the auction data browser")
   self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
   self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
@@ -117,6 +131,39 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:Print("house override: " .. tostring(TP.config.houseOverride or "auto") ..
       " -> " .. TP:MarketKey())
   elseif command == "share" then
+    if rest == "" then
+      local share = TP:ScanShare()
+      local text = TP:ScanShareLabel(share)
+      if share > 1 then
+        text = text .. " · " .. TP:ScanShareDetail(share)
+      end
+      if TP:ScanShareIsManual() then
+        text = text .. " (manual)"
+      elseif TP:ScanShareSuggestion() then
+        text = text .. " (server)"
+      else
+        text = text .. " (default)"
+      end
+      TP:Print("scan share: " .. text)
+      local suggested = TP:ScanShareSuggestion()
+      if suggested then
+        local active = TP.companion and TP.companion.active24
+        TP:Print("server suggests: " .. TP:ScanShareLabel(suggested) ..
+          (active and (" based on " .. active .. " active in 24 h") or ""))
+      end
+      TP:Print("usage: /tradepost share N|auto")
+      return
+    end
+    if rest == "auto" then
+      TP:SetConfig("scanShareManual", false)
+      local share = TP:ScanShare()
+      TP:Print("scan share: " .. TP:ScanShareLabel(share) ..
+        (TP:ScanShareSuggestion() and " (server suggestion)" or " (default)"))
+      if TP.settings and TP.settings.refresh then
+        TP.settings.refresh()
+      end
+      return
+    end
     local value = tonumber(rest)
     local valid = false
     for _, candidate in ipairs(TP.SCAN_SHARES) do
@@ -125,16 +172,16 @@ SlashCmdList["TRADEPOST"] = function(msg)
       end
     end
     if not valid then
-      TP:Print("scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
-      TP:Print("usage: /tradepost share 1|2|5|10|20|50|100|1000")
+      TP:Print("usage: /tradepost share 1|2|5|10|20|50|100|1000|auto")
       return
     end
     TP:SetConfig("scanShare", value)
+    TP:SetConfig("scanShareManual", true)
     local text = TP:ScanShareLabel(value)
     if value > 1 then
       text = text .. " · " .. TP:ScanShareDetail(value)
     end
-    TP:Print("scan share: " .. text)
+    TP:Print("scan share: " .. text .. " (manual)")
     if TP.settings and TP.settings.refresh then
       TP.settings.refresh()
     end

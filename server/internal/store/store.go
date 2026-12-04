@@ -396,6 +396,7 @@ type Store interface {
 	ItemHistory(ctx context.Context, market, key string, limit int) (History, error)
 	HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int) (History, error)
 	Stats(ctx context.Context, market string, hours int) (Stats, error)
+	ActiveScanners(ctx context.Context, market string, since time.Time) (int, error)
 	CleanupHistory(ctx context.Context) error
 	ItemMarkets(ctx context.Context, key string) ([]MarketPrice, error)
 

@@ -226,8 +226,11 @@ seconds instead of waiting for the full replicate list. Shards are weighted
 from your local and central item database: large classes are split into
 subclasses and grouped so each shard covers roughly the same number of item
 keys. The slice is derived from your install id and rotates hourly, so
-different players cover different parts over time. Use `/tradepost share 10`
-for 1/10, or `/tradepost share 1` for a full scan.
+different players cover different parts over time. The **server suggests a
+share** from the number of active scanners in the last 24 hours (about one
+shard per 20 players); that suggestion is the default until you move the
+slider. `/tradepost share auto` returns to it, `/tradepost share 1` forces a
+full scan.
 
 **No live prices yet.**
 Open the auction house once so the addon scans. The companion uploads the scan,

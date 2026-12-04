@@ -81,6 +81,11 @@ current hour, so different players read different units and the slice rotates
 hourly. Below the number of units, only a hash-selected subset of a unit's
 items is kept.
 
+The server suggests a share from the number of players who scanned the market
+in the last 24 hours (`active / 20`, snapped to the slider steps) and the addon
+follows it while `scanShareManual` is false. Moving the slider stores a manual
+override; `/tradepost share auto` clears it.
+
 A browse row is the complete aggregate for one item key, so a sliced scan
 stores correct prices and quantities for the items it covers. Fractional
 shares never request a full replicate, so they do not consume the shared

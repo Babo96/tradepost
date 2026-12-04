@@ -201,7 +201,7 @@ func TestCompanionStatus(t *testing.T) {
 	if err := os.MkdirAll(AddonsDir(wowDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteCompanionStatus(wowDir, true, "0.2.24", "https://github.com/Babo96/tradepost/releases/tag/v0.2.24"); err != nil {
+	if err := WriteCompanionStatus(wowDir, true, "0.2.24", "https://github.com/Babo96/tradepost/releases/tag/v0.2.24", 20, 400); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(CompanionStatusPath(wowDir))
@@ -209,7 +209,9 @@ func TestCompanionStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "online = true") ||
-		!strings.Contains(string(data), `addon_latest = "0.2.24"`) {
+		!strings.Contains(string(data), `addon_latest = "0.2.24"`) ||
+		!strings.Contains(string(data), "share = 20") ||
+		!strings.Contains(string(data), "active_24h = 400") {
 		t.Fatalf("status did not publish online/latest:\n%s", data)
 	}
 	toc, err := os.ReadFile(filepath.Join(AddonsDir(wowDir), CompanionStatusAddon, CompanionStatusAddon+".toc"))
@@ -235,7 +237,7 @@ func TestCompanionStatus(t *testing.T) {
 	if !strings.Contains(string(toc), "## IconTexture:") {
 		t.Fatalf("status TOC was not upgraded:\n%s", toc)
 	}
-	if err := WriteCompanionStatus(wowDir, false, "", ""); err != nil {
+	if err := WriteCompanionStatus(wowDir, false, "", "", 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(CompanionStatusPath(wowDir))

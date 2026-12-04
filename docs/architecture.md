@@ -44,7 +44,9 @@ scan (addon) ──► SavedVariables ──► companion ──HTTPS 202──�
    browse slice. Units come from the local/central price keys, large classes
    are split into subclasses, and shards are balanced by key count; the slice
    is chosen from the install id, market and current hour so that players
-   cover different parts over time. An optional (off by
+   cover different parts over time. `GET /v1/share` suggests a share from the
+   distinct active scanners in the last 24 hours (about one shard per 20
+   players); the addon follows that suggestion until the player overrides it. An optional (off by
    default) backup crawler pages through `C_AuctionHouse.SendBrowseQuery` +
    `RequestMoreBrowseResults` (the same technique Auctioneer/Auctionator use
    for incremental scans). A single browse query is capped at 15 pages (7,500

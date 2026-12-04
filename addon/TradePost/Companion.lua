@@ -2,7 +2,8 @@ local ADDON, TP = ...
 
 -- The companion installs a tiny TradePost_Companion status addon containing:
 --   TRADEPOST_COMPANION = { online = true/false, updated = <unix time>,
---                           addon_latest = "0.2.24", addon_url = "..." }
+--                           addon_latest = "0.2.24", addon_url = "...",
+--                           share = 20, active_24h = 412 }
 -- It is written when the companion comes online, on shutdown, on a reload
 -- request, and when its update check finds a new addon release. No heartbeat.
 
@@ -33,6 +34,8 @@ function TP:LoadCompanion()
     version = present and status.version or nil,
     addon_latest = present and status.addon_latest or nil,
     addon_url = present and status.addon_url or nil,
+    share = present and tonumber(status.share) or nil,
+    active24 = present and tonumber(status.active_24h) or nil,
   }
 end
 

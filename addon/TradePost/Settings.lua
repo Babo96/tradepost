@@ -130,9 +130,15 @@ local function addSliderTrack(slider)
   bottom:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 0, -1)
   bottom:SetHeight(1)
 
+  local thumb = slider:GetThumbTexture()
+  local thumbWidth = (thumb and thumb:GetWidth()) or 0
+  if thumbWidth <= 0 then
+    thumbWidth = 16
+  end
+
   local fill = slider:CreateTexture(nil, "ARTWORK")
   fill:SetColorTexture(0.62, 0.48, 0.16, 0.35)
-  fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+  fill:SetPoint("LEFT", track, "LEFT", thumbWidth / 2, 0)
   fill:SetHeight(10)
   fill:SetWidth(0)
 
@@ -149,7 +155,10 @@ local function addSliderTrack(slider)
     elseif fraction > 1 then
       fraction = 1
     end
-    fill:SetWidth(math.max(0, width * fraction))
+    -- The thumb centre travels over (width - thumbWidth); the fill must end
+    -- exactly at that centre instead of running to the track edge.
+    local usable = math.max(0, width - thumbWidth)
+    fill:SetWidth(math.max(0, usable * fraction))
   end
 
   slider:HookScript("OnValueChanged", update)
@@ -295,14 +304,16 @@ local function createPanel()
     end
     local share = sliderShares[index]
     TP:SetConfig("scanShare", share)
-    shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
+    TP:SetConfig("scanShareManual", true)
+    shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share) .. " (manual)")
   end)
   addTooltip(shareSlider, "Scan share",
     "Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads a weighted " ..
     "browse slice: units come from the local/central item counts, large classes are split into " ..
-    "subclasses, and every shard covers roughly the same number of keys. The slice differs per " ..
-    "player and rotates hourly.",
-    "/tradepost share N")
+    "subclasses, and every shard covers roughly the same number of keys. The server suggests a " ..
+    "share from the active players; moving the slider overrides it. Use /tradepost share auto " ..
+    "to follow the server again.",
+    "/tradepost share N|auto")
   settings.shareSlider = shareSlider
   addSliderTrack(shareSlider)
 
@@ -516,6 +527,13 @@ local function createPanel()
       local shareText = TP:ScanShareLabel(share)
       if share > 1 then
         shareText = shareText .. " · " .. TP:ScanShareDetail(share)
+      end
+      if share > 1 then
+        if TP:ScanShareIsManual() then
+          shareText = shareText .. " (manual)"
+        elseif TP:ScanShareSuggestion() then
+          shareText = shareText .. " (server)"
+        end
       end
       settings.shareLabel:SetText("Scan share: " .. shareText)
     end

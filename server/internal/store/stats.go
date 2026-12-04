@@ -392,6 +392,18 @@ func alwaysItems(items []StatsItem) []StatsItem {
 }
 
 // Stats aggregates the market statistics for one market and window.
+// ActiveScanners counts distinct clients that submitted a scan for the market
+// in the given window. The scan share suggestion is derived from it.
+func (p *Postgres) ActiveScanners(ctx context.Context, market string, since time.Time) (int, error) {
+	var count int
+	err := p.pool.QueryRow(ctx,
+		`SELECT count(DISTINCT client_id) FROM scans
+		 WHERE market = $1 AND scanned_at >= $2`,
+		market, since,
+	).Scan(&count)
+	return count, err
+}
+
 func (p *Postgres) Stats(ctx context.Context, market string, hours int) (Stats, error) {
 	if hours < 1 {
 		hours = 1

@@ -25,8 +25,10 @@ local DEFAULTS = {
   -- Opt-in: it replaces the auction house browse results while it crawls.
   backupScan = false,
   -- Scan share: 1 = full replicate scan, 2 = half, ... 1000 = 1/1000.
-  -- Fractional shares use the partitioned browse crawler instead.
+  -- Fractional shares use the partitioned browse crawler instead. The server
+  -- suggestion is the default; moving the slider sets scanShareManual.
   scanShare = 1,
+  scanShareManual = false,
   -- Advanced/admin only. Collects full item tooltip metadata. Off by default
   -- because the SavedVariables payload can be large.
   adminFullSync = false,

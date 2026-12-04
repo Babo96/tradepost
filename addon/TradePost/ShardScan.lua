@@ -19,14 +19,33 @@ local ADDON, TP = ...
 
 local CLASS_IDS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
 
-function TP:ScanShare()
-  local share = tonumber(self.config and self.config.scanShare) or 1
-  for _, value in ipairs(TP.SCAN_SHARES) do
-    if value == share then
-      return value
+local function validShare(value)
+  value = tonumber(value)
+  if not value then
+    return nil
+  end
+  for _, candidate in ipairs(TP.SCAN_SHARES) do
+    if candidate == value then
+      return candidate
     end
   end
-  return 1
+  return nil
+end
+
+function TP:ScanShareSuggestion()
+  local suggested = self.companion and validShare(self.companion.share)
+  return suggested
+end
+
+function TP:ScanShareIsManual()
+  return self.config and self.config.scanShareManual == true
+end
+
+function TP:ScanShare()
+  if self:ScanShareIsManual() then
+    return validShare(self.config and self.config.scanShare) or 1
+  end
+  return self:ScanShareSuggestion() or 1
 end
 
 local function hash32(text)

@@ -400,7 +400,7 @@ Data.lua
 // WriteCompanionStatus publishes the online flag and the latest addon
 // release once when the companion starts, once on a reload request, once on
 // shutdown, and once when the update check discovers a new version. No heartbeat.
-func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string) error {
+func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string, share, active24 int) error {
 	if err := EnsureCompanionStatus(wow); err != nil {
 		return err
 	}
@@ -413,6 +413,12 @@ func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string)
 	}
 	if strings.TrimSpace(addonURL) != "" {
 		fmt.Fprintf(&b, "  addon_url = %q,\n", addonURL)
+	}
+	if share > 0 {
+		fmt.Fprintf(&b, "  share = %d,\n", share)
+	}
+	if active24 > 0 {
+		fmt.Fprintf(&b, "  active_24h = %d,\n", active24)
 	}
 	b.WriteString("}\n")
 	return WriteAtomic(CompanionStatusPath(wow), []byte(b.String()))

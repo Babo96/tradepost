@@ -62,6 +62,7 @@ func New(st store.Store) *Server {
 	s.mux.HandleFunc("POST /v1/enroll", s.handleEnroll)
 	s.mux.HandleFunc("POST /v1/ingest", s.handleIngest)
 	s.mux.HandleFunc("GET /v1/meta", s.handleMeta)
+	s.mux.HandleFunc("GET /v1/share", s.handleShare)
 	s.mux.HandleFunc("GET /v1/live", s.handleLive)
 	s.mux.HandleFunc("GET /v1/snapshot/{market}", s.handleSnapshot)
 	s.mux.HandleFunc("GET /v1/snapshot/{market}/data-addon.zip", s.handleDataAddon)
@@ -404,6 +405,54 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		meta = []store.MarketMeta{}
 	}
 	writeJSON(w, http.StatusOK, meta)
+}
+
+// Share suggestions scale the fractured scan with the number of players who
+// actually scanned this market recently: active/20, snapped up to the nearest
+// UI step. With one player the suggestion is a full scan.
+var shareSteps = []int{1, 2, 5, 10, 20, 50, 100, 1000}
+
+const shareDivisor = 20
+
+type shareResponse struct {
+	Market      string `json:"market"`
+	Share       int    `json:"share"`
+	Active24h   int    `json:"active_24h"`
+	Divisor     int    `json:"divisor"`
+	GeneratedAt int64  `json:"generated_at"`
+}
+
+func suggestShare(active int) int {
+	if active < 0 {
+		active = 0
+	}
+	raw := (active + shareDivisor - 1) / shareDivisor
+	for _, step := range shareSteps {
+		if step >= raw {
+			return step
+		}
+	}
+	return shareSteps[len(shareSteps)-1]
+}
+
+func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
+	market := r.URL.Query().Get("market")
+	if !marketRE.MatchString(market) {
+		writeError(w, http.StatusBadRequest, "invalid market")
+		return
+	}
+	active, err := s.store.ActiveScanners(r.Context(), market, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "share failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, shareResponse{
+		Market:      market,
+		Share:       suggestShare(active),
+		Active24h:   active,
+		Divisor:     shareDivisor,
+		GeneratedAt: time.Now().Unix(),
+	})
 }
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {

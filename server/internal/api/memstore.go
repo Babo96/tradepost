@@ -658,6 +658,18 @@ func (m *MemStore) MissingItemDetails(_ context.Context, market string, force bo
 	return result, nil
 }
 
+func (m *MemStore) ActiveScanners(_ context.Context, market string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[string]bool{}
+	for _, job := range m.jobs {
+		if job.Market == market && job.Status == "done" && job.ScannedAt.After(since) {
+			seen[job.ClientID] = true
+		}
+	}
+	return len(seen), nil
+}
+
 func (m *MemStore) Stats(_ context.Context, market string, hours int) (store.Stats, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

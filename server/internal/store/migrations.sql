@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS scans (
 CREATE UNIQUE INDEX IF NOT EXISTS scans_client_checksum
   ON scans (client_id, checksum);
 
+CREATE INDEX IF NOT EXISTS scans_market_scanned
+  ON scans (market, scanned_at);
+
 CREATE TABLE IF NOT EXISTS prices_latest (
   market text NOT NULL REFERENCES markets(id),
   item_key text NOT NULL,
