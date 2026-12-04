@@ -15,7 +15,7 @@ ITEMS ?= i:2589,1234,50,2
 SERVER ?= http://127.0.0.1:8080
 DB_URL ?= postgres://tradepost:tradepost@localhost:5432/tradepost?sslmode=disable
 DB_NAMESPACE ?= tradepost
-DB_POD ?= postgres-0
+DB_POD ?= tradepost-postgres-0
 DB_NAME ?= tradepost
 DB_USER ?= tradepost
 BACKUP_DIR ?= backups
