@@ -91,6 +91,12 @@ stores correct prices and quantities for the items it covers. Fractional
 shares never request a full replicate, so they do not consume the shared
 15-minute throttle.
 
+Browse queries populate the auction house result list by design. While a
+fractured or backup crawl runs, TradePost covers that list with a progress
+panel (including Cancel) and restores your previous search when it ends, so the
+page churn is not visible. A **Full** scan uses `ReplicateItems` and is silent
+already.
+
 ## Metadata
 
 Full tooltip/stat metadata is opt-in under **Advanced / Admin**. Normal users
