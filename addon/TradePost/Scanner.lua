@@ -228,6 +228,63 @@ function TP:TryScan(force)
   end)
 end
 
+-- Diagnostic: can the auction house API be queried while the AH window is
+-- closed? Does not store anything and pauses normal harvesting while it runs.
+function TP:ProbeAuctionAPI()
+  if not C_AuctionHouse or not C_AuctionHouse.ReplicateItems then
+    self:Print("AH probe: C_AuctionHouse is not available")
+    return
+  end
+  if self.scan.running or (self.browse and self.browse.state and self.browse.state.running) then
+    self:Print("AH probe: a scan is running; try again when it is idle")
+    return
+  end
+
+  local frameShown = AuctionHouseFrame and AuctionHouseFrame:IsShown()
+  local start = C_AuctionHouse.GetNumReplicateItems() or 0
+  self:Print(string.format("AH probe: atAuctionHouse=%s ahFrame=%s cachedReplicateItems=%d",
+    tostring(self.atAuctionHouse), tostring(frameShown), start))
+  self:Print("AH probe: calling ReplicateItems (uses the 15 min throttle, stores nothing)")
+
+  self.probeActive = true
+  local frame = CreateFrame("Frame")
+  local finished = false
+
+  local function stop()
+    finished = true
+    self.probeActive = false
+    frame:UnregisterAllEvents()
+  end
+
+  frame:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+  frame:SetScript("OnEvent", function()
+    local count = C_AuctionHouse.GetNumReplicateItems() or 0
+    if count > start or start == 0 then
+      self:Print("AH probe: list arrived, " .. count .. " items")
+      stop()
+    end
+  end)
+
+  if TRADEPOST_DB then
+    TRADEPOST_DB.lastReplicate = time()
+  end
+  local ok, err = pcall(C_AuctionHouse.ReplicateItems)
+  if not ok then
+    self:Print("AH probe: ReplicateItems failed: " .. tostring(err))
+    stop()
+    return
+  end
+
+  C_Timer.After(30, function()
+    if finished then
+      return
+    end
+    local count = C_AuctionHouse.GetNumReplicateItems() or 0
+    self:Print("AH probe: no list after 30 s (cachedReplicateItems=" .. count .. ")")
+    stop()
+  end)
+end
+
 function TP:ScheduleQuietCheck(count)
   if self.scan.running then
     return

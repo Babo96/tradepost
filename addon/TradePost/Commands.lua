@@ -90,6 +90,7 @@ function TP:PrintHelp()
   self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
   self:Print("  /tradepost backup [on/off/scan]  browse-based backup full scan")
   self:Print("  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)")
+  self:Print("  /tradepost probe ah        test the auction API outside the AH (diagnostic)")
   self:Print("  /tradepost browse           open the auction data browser")
   self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
   self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
@@ -130,6 +131,12 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:UpdateMarket()
     TP:Print("house override: " .. tostring(TP.config.houseOverride or "auto") ..
       " -> " .. TP:MarketKey())
+  elseif command == "probe" then
+    if rest == "ah" then
+      TP:ProbeAuctionAPI()
+    else
+      TP:Print("usage: /tradepost probe ah")
+    end
   elseif command == "share" then
     if rest == "" then
       local share = TP:ScanShare()
