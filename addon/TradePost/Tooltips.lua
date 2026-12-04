@@ -58,6 +58,27 @@ function TP:AddPriceLines(tooltip, link)
   if self.config.showSupply and entry.q then
     left = left .. "  |cff9ca3af" .. tostring(entry.q) .. "x|r"
   end
+  if self.config.tooltipTrend ~= false then
+    local percent = self:GetTrend(keys)
+    if percent then
+      local rounded = math.floor(math.abs(percent) * 10 + 0.5) / 10
+      if percent < 0 then
+        rounded = -rounded
+      end
+      if rounded == 0 then
+        rounded = 0
+      end
+      local color
+      if rounded > 0 then
+        color = "ff22c55e"
+      elseif rounded < 0 then
+        color = "ffef4444"
+      else
+        color = "ff9ca3af"
+      end
+      left = left .. "  |c" .. color .. string.format("24h: %+.1f%%", rounded) .. "|r"
+    end
+  end
   if source == "central" then
     left = left .. "  |cff60a5faC|r"
   elseif source == "live" then

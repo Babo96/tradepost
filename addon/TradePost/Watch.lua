@@ -545,3 +545,146 @@ function TP:RequestLogin()
   self:Print("the code also appears at http://127.0.0.1:8787")
   self:PollAuth(auth.seq, 0)
 end
+
+-- Local price alerts -------------------------------------------------------
+-- TRADEPOST_ALERTS[market][key] = { dir = "above"|"below", threshold = copper,
+-- triggered = bool }. Purely local: no website/server dependency.
+
+function TP:AlertDB()
+  TRADEPOST_ALERTS = TRADEPOST_ALERTS or {}
+  return TRADEPOST_ALERTS
+end
+
+function TP:MarketAlerts(marketKey)
+  local db = self:AlertDB()
+  marketKey = marketKey or self:MarketKey()
+  local market = db[marketKey]
+  if not market then
+    market = {}
+    db[marketKey] = market
+  end
+  return market
+end
+
+function TP:GetAlert(key, marketKey)
+  if not key then
+    return nil
+  end
+  local market = self:AlertDB()[marketKey or self:MarketKey()]
+  return market and market[key] or nil
+end
+
+function TP:SetAlert(key, dir, threshold, marketKey)
+  threshold = math.floor(tonumber(threshold) or 0)
+  if not key or (dir ~= "above" and dir ~= "below") or threshold <= 0 then
+    return nil
+  end
+  local market = self:MarketAlerts(marketKey)
+  local alert = { dir = dir, threshold = threshold, triggered = false }
+  market[key] = alert
+  return alert
+end
+
+function TP:ClearAlert(key, marketKey)
+  if not key then
+    return false
+  end
+  local market = self:MarketAlerts(marketKey)
+  if market[key] then
+    market[key] = nil
+    return true
+  end
+  return false
+end
+
+function TP:AlertKeys(marketKey)
+  local keys = {}
+  for key in pairs(self:MarketAlerts(marketKey)) do
+    keys[#keys + 1] = key
+  end
+  table.sort(keys)
+  return keys
+end
+
+function TP:AlertKeyFromInput(text)
+  text = (text or ""):match("^%s*(.-)%s*$")
+  if text == "" then
+    return nil
+  end
+  local id = tonumber(text)
+  if id then
+    return "i:" .. math.floor(id)
+  end
+  if text:match("^[igp]:") then
+    return text
+  end
+  return nil
+end
+
+function TP:AlertItemName(key)
+  local itemID = tonumber(key:match("^[igp]:(%d+)"))
+  local meta = itemID and self:GetItemMeta(itemID, false) or nil
+  return meta and meta.n or nil
+end
+
+function TP:CheckAlerts(marketKey)
+  marketKey = marketKey or self:MarketKey()
+  local market = self:AlertDB()[marketKey]
+  if not market then
+    return
+  end
+  local db = self:LocalDBFor(marketKey)
+  for key, alert in pairs(market) do
+    local entry = self:DecodePrice(db.prices[key])
+    if entry and entry.p then
+      local condition
+      if alert.dir == "above" then
+        condition = entry.p >= alert.threshold
+      else
+        condition = entry.p <= alert.threshold
+      end
+      if condition and not alert.triggered then
+        alert.triggered = true
+        local name = self:AlertItemName(key)
+        self:Print(string.format(
+          "|cffffd100alert|r %s%s is %s %s (now %s)",
+          key,
+          name and (" (" .. name .. ")") or "",
+          alert.dir,
+          self:MoneyText(alert.threshold),
+          self:MoneyText(entry.p)))
+        local sound = (SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) or 856
+        if type(PlaySound) == "function" then
+          pcall(PlaySound, sound)
+        end
+      elseif not condition and alert.triggered then
+        alert.triggered = false
+      end
+    end
+  end
+end
+
+function TP:PrintAlerts()
+  local marketKey = self:MarketKey()
+  local keys = self:AlertKeys(marketKey)
+  if #keys == 0 then
+    self:Print("no alerts for " .. marketKey ..
+      ". Use /tradepost alert <id|key> above|below <gold>")
+    return
+  end
+  local db = self:LocalDBFor(marketKey)
+  self:Print("alerts (" .. #keys .. ") for " .. marketKey .. ":")
+  for _, key in ipairs(keys) do
+    local alert = self:GetAlert(key, marketKey)
+    local entry = self:DecodePrice(db.prices[key])
+    local name = self:AlertItemName(key)
+    local price = entry and entry.p and self:MoneyText(entry.p) or "no local price"
+    self:Print(string.format("  %s%s %s %s  now %s%s",
+      key,
+      name and (" (" .. name .. ")") or "",
+      alert.dir,
+      self:MoneyText(alert.threshold),
+      price,
+      alert.triggered and "  |cffff5555[triggered]|r" or ""))
+  end
+end

@@ -399,6 +399,10 @@ function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey, detai
     self:SetLocalPriceFor(marketKey, key, math.floor(entry.p + 0.5), entry.q, entry.n, timestamp)
     unique = unique + 1
   end
+  pcall(function()
+    TP:CheckAlerts(marketKey)
+  end)
+  self:PruneTrend(marketKey)
 
   pcall(function()
     TP:DiscoverBlizzardFavorites(acc)

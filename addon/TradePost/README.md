@@ -36,6 +36,9 @@ Horde/Alliance and PvP/PvE alts are supported.
 /tradepost browse     open the item browser
 /tradepost scan       scan the auction house
 /tradepost backup     backup scan (on|off|scan)
+/tradepost trend      tooltip 24h change (on|off)
+/tradepost alert ...  local price alerts (above|below, clear)
+/tradepost alerts     list local price alerts
 /tradepost login      request a website login code (companion)
 /tradepost watch ...  local watchlist
 /tradepost meta ...   metadata backfill (companion, admin)
@@ -90,6 +93,41 @@ A browse row is the complete aggregate for one item key, so a sliced scan
 stores correct prices and quantities for the items it covers. Fractional
 shares never request a full replicate, so they do not consume the shared
 15-minute throttle.
+
+## Tooltip trend
+
+Every local price write keeps a tiny daily snapshot per market/key in
+`TRADEPOST_DB.trend`. When the day rolls over, the previous price becomes the
+comparison and item tooltips append `24h: +5.2%` in green, red or neutral.
+The setting is on by default; disable it with **Tooltip trend** in Settings or
+`/tradepost trend off`. Entries older than two days are pruned, so the table
+stays small.
+
+## Browser filters
+
+The browser reads the same local/central/live sources and adds filters on top
+of the search: quality, class, subclass, item level range, price range (gold),
+in stock and has stats. Every sort key (name, price, age, quality, item level)
+supports ascending and descending order through the sort-direction button. The
+virtual row list is unchanged, so filtering stays responsive without a server
+dependency.
+
+## Price alerts
+
+Local alerts live in `TRADEPOST_ALERTS` per market/key and never call the
+website API:
+
+```
+/tradepost alert 2589 below 10       # i:2589 at or below 10 gold
+/tradepost alert g:1234:45 above 2.5 # by exact key, decimal gold allowed
+/tradepost alert clear 2589
+/tradepost alerts                    # list with current local price/state
+```
+
+After each scan commit the current local price is compared. The condition
+triggers once when it becomes true (chat message plus a sound when available)
+and resets when it becomes false, so it does not spam. Rows with an alert show
+a ▲/▼ marker in the browser and the item tooltip lists the threshold.
 
 Browse queries populate the auction house result list by design. While a
 fractured or backup crawl runs, TradePost shows a small, mouse-transparent
