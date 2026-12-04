@@ -1,7 +1,7 @@
 local ADDON, TP = ...
 
 local PANEL_WIDTH = 620
-local PANEL_HEIGHT = 760
+local PANEL_HEIGHT = 500
 local HOUSE_LABELS = {
   auto = "Auto",
   alliance = "Alliance",
@@ -111,13 +111,69 @@ local function createAdminCheckbox(parent, x, y, label, tooltip, onEnable, comma
   return checkbox
 end
 
+local function addSliderTrack(slider)
+  local track = slider:CreateTexture(nil, "BACKGROUND")
+  track:SetColorTexture(0.04, 0.05, 0.07, 0.95)
+  track:SetPoint("LEFT", slider, "LEFT", 2, 0)
+  track:SetPoint("RIGHT", slider, "RIGHT", -2, 0)
+  track:SetHeight(10)
+
+  local top = slider:CreateTexture(nil, "BORDER")
+  top:SetColorTexture(0.28, 0.31, 0.37, 1)
+  top:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 1)
+  top:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, 1)
+  top:SetHeight(1)
+
+  local bottom = slider:CreateTexture(nil, "BORDER")
+  bottom:SetColorTexture(0.28, 0.31, 0.37, 1)
+  bottom:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, -1)
+  bottom:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 0, -1)
+  bottom:SetHeight(1)
+
+  local fill = slider:CreateTexture(nil, "ARTWORK")
+  fill:SetColorTexture(0.62, 0.48, 0.16, 0.35)
+  fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+  fill:SetHeight(10)
+  fill:SetWidth(0)
+
+  local function update()
+    local min, max = slider:GetMinMaxValues()
+    local value = slider:GetValue() or min or 0
+    local width = track:GetWidth() or 0
+    local fraction = 0
+    if min and max and max > min then
+      fraction = (value - min) / (max - min)
+    end
+    if fraction < 0 then
+      fraction = 0
+    elseif fraction > 1 then
+      fraction = 1
+    end
+    fill:SetWidth(math.max(0, width * fraction))
+  end
+
+  slider:HookScript("OnValueChanged", update)
+  slider:HookScript("OnShow", update)
+  slider:HookScript("OnSizeChanged", update)
+  update()
+end
+
 local function createPanel()
   local panel = CreateFrame("Frame", "TradePostSettingsPanel", UIParent)
   panel.name = "TradePost"
   panel:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
 
+  local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -6)
+  scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -26, 6)
+  local content = CreateFrame("Frame", nil, scroll)
+  content:SetSize(PANEL_WIDTH - 34, 720)
+  scroll:SetScrollChild(content)
+
   local settings = {
     panel = panel,
+    scroll = scroll,
+    content = content,
     controls = {},
     houseButtons = {},
     crowdButtons = {},
@@ -127,26 +183,26 @@ local function createPanel()
   local refresh -- forward declaration
 
   local y = -16
-  settings.controls.tooltips = createCheckbox(panel, 20, y, "Price tooltips", "tooltips",
+  settings.controls.tooltips = createCheckbox(content, 20, y, "Price tooltips", "tooltips",
     "Show TradePost prices in item tooltips.", nil, "/tradepost tooltips on|off")
-  settings.controls.showAge = createCheckbox(panel, 320, y, "Show price age", "showAge",
+  settings.controls.showAge = createCheckbox(content, 320, y, "Show price age", "showAge",
     "Append how old the price data is.", nil, "/tradepost age on|off")
 
   y = y - 28
-  settings.controls.showSupply = createCheckbox(panel, 20, y, "Show supply", "showSupply",
+  settings.controls.showSupply = createCheckbox(content, 20, y, "Show supply", "showSupply",
     "Append the total quantity listed on the auction house.", nil, "/tradepost supply on|off")
-  settings.controls.debug = createCheckbox(panel, 320, y, "Debug output", "debug",
+  settings.controls.debug = createCheckbox(content, 320, y, "Debug output", "debug",
     "Print extra diagnostics to the chat frame.", nil, "/tradepost debug (toggles)")
 
   y = y - 28
-  settings.controls.ring = createCheckbox(panel, 20, y, "Live data ring", "ring",
+  settings.controls.ring = createCheckbox(content, 20, y, "Live data ring", "ring",
     "Load crowd-sourced live price snapshots from the TradePost_Data slots. Requires the companion.",
     function(value)
       if value then
         TP:InitRing()
       end
     end, "/tradepost ring on|off")
-  settings.controls.auctionatorBridge = createCheckbox(panel, 320, y, "Auctionator bridge", "auctionatorBridge",
+  settings.controls.auctionatorBridge = createCheckbox(content, 320, y, "Auctionator bridge", "auctionatorBridge",
     "Replace Auctionator's displayed prices with TradePost prices.",
     function(value)
       if value then
@@ -157,7 +213,7 @@ local function createPanel()
     end, "/tradepost bridge on|off")
 
   y = y - 28
-  settings.controls.auctionatorFavourites = createCheckbox(panel, 20, y, "Auctionator favourites sync",
+  settings.controls.auctionatorFavourites = createCheckbox(content, 20, y, "Auctionator favourites sync",
     "auctionatorFavourites",
     "Mirror Auctionator favourites into the TradePost watchlist.",
     function(value)
@@ -165,31 +221,31 @@ local function createPanel()
         TP:SyncAuctionatorFavourites(true)
       end
     end, "/tradepost favourites on|off")
-  settings.controls.minimap = createCheckbox(panel, 320, y, "Minimap button", "minimap",
+  settings.controls.minimap = createCheckbox(content, 320, y, "Minimap button", "minimap",
     "Show the TradePost button on the minimap. Shift-drag moves it; shift-right-click hides it.",
     function(value)
       TP:SetMinimapVisible(value)
     end, "/tradepost minimap on|off")
 
-  settings.controls.backupScan = createCheckbox(panel, 470, y, "Backup scan", "backupScan",
+  settings.controls.backupScan = createCheckbox(content, 470, y, "Backup scan", "backupScan",
     "Opt-in: crawl browse pages in parallel with a full scan. Only stored when the full scan fails.",
     nil, "/tradepost backup on|off")
 
   -- Two compact rows: ring slots and scan share side by side, so the panel
   -- stays inside the options window.
   y = y - 34
-  local sliderLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local sliderLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   sliderLabel:SetPoint("TOPLEFT", 20, y)
   sliderLabel:SetText("Ring slots")
   settings.sliderLabel = sliderLabel
 
-  local shareLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local shareLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   shareLabel:SetPoint("TOPLEFT", 320, y)
   shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
   settings.shareLabel = shareLabel
 
   y = y - 22
-  local slider = CreateFrame("Slider", nil, panel)
+  local slider = CreateFrame("Slider", nil, content)
   slider:SetOrientation("HORIZONTAL")
   slider:SetPoint("TOPLEFT", 20, y)
   slider:SetSize(260, 16)
@@ -213,8 +269,9 @@ local function createPanel()
     "Number of TradePost_Data ring slots. Changing it requires a /reload to reset loaded slots.",
     "/tradepost ring count N")
   settings.slider = slider
+  addSliderTrack(slider)
 
-  local shareSlider = CreateFrame("Slider", nil, panel)
+  local shareSlider = CreateFrame("Slider", nil, content)
   shareSlider:SetOrientation("HORIZONTAL")
   shareSlider:SetPoint("TOPLEFT", 320, y)
   shareSlider:SetSize(260, 16)
@@ -241,14 +298,16 @@ local function createPanel()
     shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
   end)
   addTooltip(shareSlider, "Scan share",
-    "Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads browse pages " ..
-    "for a slice of the item classes; the slice is different for every player and rotates " ..
-    "hourly. Below 1/18 the addon still reads one class but keeps only an item-hash subset.",
+    "Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads a weighted " ..
+    "browse slice: units come from the local/central item counts, large classes are split into " ..
+    "subclasses, and every shard covers roughly the same number of keys. The slice differs per " ..
+    "player and rotates hourly.",
     "/tradepost share N")
   settings.shareSlider = shareSlider
+  addSliderTrack(shareSlider)
 
   y = y - 42
-  local houseLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local houseLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   houseLabel:SetPoint("TOPLEFT", 20, y)
   houseLabel:SetText("Auction house override")
   settings.houseLabel = houseLabel
@@ -256,7 +315,7 @@ local function createPanel()
   y = y - 24
   local houseOrder = { "auto", "alliance", "horde", "neutral" }
   for index, value in ipairs(houseOrder) do
-    local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local button = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
     button:SetSize(96, 22)
     button:SetPoint("TOPLEFT", 20 + (index - 1) * 104, y)
     button:SetText(HOUSE_LABELS[value])
@@ -279,12 +338,12 @@ local function createPanel()
   end
 
   y = y - 38
-  local statusHeading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local statusHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   statusHeading:SetPoint("TOPLEFT", 20, y)
   statusHeading:SetText("Status")
 
   y = y - 20
-  local status = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local status = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   status:SetPoint("TOPLEFT", 20, y)
   status:SetWidth(PANEL_WIDTH - 40)
   status:SetHeight(80)
@@ -293,35 +352,35 @@ local function createPanel()
   settings.status = status
 
   y = y - 84
-  local actionHeading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local actionHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   actionHeading:SetPoint("TOPLEFT", 20, y)
   actionHeading:SetText("Actions")
 
   y = y - 26
-  createButton(panel, 20, y, 186, "Scan now", "Request an auction house scan now (the client throttle still applies).",
+  createButton(content, 20, y, 182, "Scan now", "Request an auction house scan now (the client throttle still applies).",
     function()
       TP:TryScan(true)
     end, "/tradepost scan")
-  createButton(panel, 220, y, 186, "Browse", "Open the auction data browser.",
+  createButton(content, 212, y, 182, "Browse", "Open the auction data browser.",
     function()
       TP:ToggleBrowser()
     end, "/tradepost browse")
-  createButton(panel, 420, y, 186, "Auctionator list sync", "Rebuild the Auctionator shopping/wish list from the TradePost watchlist.",
+  createButton(content, 404, y, 182, "Auctionator list sync", "Rebuild the Auctionator shopping/wish list from the TradePost watchlist.",
     function()
       TP:SyncAuctionatorWatchList(true)
     end, "/tradepost watch sync")
 
   y = y - 30
-  createButton(panel, 20, y, 186, "AH favorites sync", "Push the TradePost watchlist into the default Auction House favorites (requires the AH).",
+  createButton(content, 20, y, 182, "AH favorites sync", "Push the TradePost watchlist into the default Auction House favorites (requires the AH).",
     function()
       TP:SyncBlizzardFavorites(true)
     end, "/tradepost favorites sync")
-  settings.crowdButtons.login = createButton(panel, 220, y, 186, "Login code",
+  settings.crowdButtons.login = createButton(content, 212, y, 182, "Login code",
     "Request a short login code for the TradePost companion site. Requires the companion.",
     function()
       TP:RequestLogin()
     end, "/tradepost login")
-  createButton(panel, 420, y, 186, "Export save", "Flush the export buffer to SavedVariables so the companion can pick it up.",
+  createButton(content, 404, y, 182, "Export save", "Flush the export buffer to SavedVariables so the companion can pick it up.",
     function()
       if TP:SaveExport() then
         TP:Print("export saved to disk")
@@ -329,7 +388,7 @@ local function createPanel()
     end, "/tradepost export save")
 
   y = y - 30
-  createButton(panel, 20, y, 186, "Clear local data", "Delete all locally scanned prices for the current market.",
+  createButton(content, 20, y, 182, "Clear local data", "Delete all locally scanned prices for the current market.",
     function()
       if not StaticPopupDialogs or not StaticPopup_Show then
         TP:ClearLocal()
@@ -343,12 +402,12 @@ local function createPanel()
 
   -- Advanced / Admin -------------------------------------------------------
   y = y - 44
-  local adminHeading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local adminHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   adminHeading:SetPoint("TOPLEFT", 20, y)
   adminHeading:SetText("|cffff5555Advanced / Admin|r")
 
   y = y - 22
-  local adminWarning = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local adminWarning = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   adminWarning:SetPoint("TOPLEFT", 20, y)
   adminWarning:SetWidth(PANEL_WIDTH - 40)
   adminWarning:SetHeight(42)
@@ -359,7 +418,7 @@ local function createPanel()
     "large, and the client will load the companion acknowledgement addons while it runs.")
 
   y = y - 50
-  settings.controls.adminFullSync = createAdminCheckbox(panel, 20, y,
+  settings.controls.adminFullSync = createAdminCheckbox(content, 20, y,
     "|cffff5555Enable full metadata sync|r", "Advanced/admin: backfill complete item " ..
     "tooltip details for every known item. Off by default because the payload is large. Requires the companion.",
     function()
@@ -367,24 +426,24 @@ local function createPanel()
     end, "/tradepost meta enable|disable")
 
   y = y - 28
-  settings.adminStatus = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  settings.adminStatus = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   settings.adminStatus:SetPoint("TOPLEFT", 20, y)
   settings.adminStatus:SetWidth(PANEL_WIDTH - 40)
   settings.adminStatus:SetJustifyH("LEFT")
   settings.adminStatus:SetText("Admin full sync: off")
 
   y = y - 24
-  settings.crowdButtons.metaStart = createButton(panel, 20, y, 130, "Meta start",
+  settings.crowdButtons.metaStart = createButton(content, 20, y, 130, "Meta start",
     "Start the metadata backfill now, even if it already ran today. Requires the companion.",
     function()
       TP:MetaStart(false, true)
     end, "/tradepost meta start")
-  settings.crowdButtons.metaStop = createButton(panel, 158, y, 130, "Meta stop",
+  settings.crowdButtons.metaStop = createButton(content, 158, y, 130, "Meta stop",
     "Stop the metadata backfill. The pending batch and queue are kept. Requires the companion.",
     function()
       TP:MetaStop()
     end, "/tradepost meta stop")
-  settings.crowdButtons.metaForce = createButton(panel, 296, y, 160, "Force refresh all",
+  settings.crowdButtons.metaForce = createButton(content, 296, y, 160, "Force refresh all",
     "Discard the pending batch and requeue every known item for a full refresh. Requires the companion.",
     function()
       if not (TP.config and TP.config.adminFullSync) then
@@ -454,7 +513,11 @@ local function createPanel()
       settings.shareSlider:SetValue(shareIndex)
     end
     if settings.shareLabel then
-      settings.shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
+      local shareText = TP:ScanShareLabel(share)
+      if share > 1 then
+        shareText = shareText .. " · " .. TP:ScanShareDetail(share)
+      end
+      settings.shareLabel:SetText("Scan share: " .. shareText)
     end
     if settings.controls.backupScan then
       if share > 1 then

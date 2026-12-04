@@ -220,12 +220,14 @@ setting, or start one run with `/tradepost backup scan`.
 
 **Scans take too long.**
 The **Scan share** slider (Options → AddOns → TradePost) switches between the
-full replicate scan (right end) and a fractured scan (left end). A fraction reads only a slice of the
-auction house item classes through browse pages, so it finishes in seconds
-instead of waiting for the full replicate list. The slice is derived from your
-install id and rotates hourly, so different players cover different parts over
-time. Use `/tradepost share 10` for 1/10, or `/tradepost share 1` for a full
-scan.
+full replicate scan (right end) and a fractured scan (left end). A fraction
+reads only a slice of the auction house through browse pages, so it finishes in
+seconds instead of waiting for the full replicate list. Shards are weighted
+from your local and central item database: large classes are split into
+subclasses and grouped so each shard covers roughly the same number of item
+keys. The slice is derived from your install id and rotates hourly, so
+different players cover different parts over time. Use `/tradepost share 10`
+for 1/10, or `/tradepost share 1` for a full scan.
 
 **No live prices yet.**
 Open the auction house once so the addon scans. The companion uploads the scan,

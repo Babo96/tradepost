@@ -40,9 +40,11 @@ scan (addon) ──► SavedVariables ──► companion ──HTTPS 202──�
    The client applies an account-wide ~15-minute throttle to full scans, and a
    request made during that window is dropped silently, so TradePost retries
    every minute while the AH is open; a late answer is harvested. Fractional
-   **scan shares** skip the replicate API entirely and crawl only a browse
-   slice of the item classes, chosen from the install id, market and current
-   hour so that players cover different parts over time. An optional (off by
+   **scan shares** skip the replicate API entirely and crawl only a weighted
+   browse slice. Units come from the local/central price keys, large classes
+   are split into subclasses, and shards are balanced by key count; the slice
+   is chosen from the install id, market and current hour so that players
+   cover different parts over time. An optional (off by
    default) backup crawler pages through `C_AuctionHouse.SendBrowseQuery` +
    `RequestMoreBrowseResults` (the same technique Auctioneer/Auctionator use
    for incremental scans). A single browse query is capped at 15 pages (7,500

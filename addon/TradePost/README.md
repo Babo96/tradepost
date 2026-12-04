@@ -70,15 +70,21 @@ Full scans use the client's replicate list and can wait for the shared
 in Settings (or `/tradepost share N`) can switch to a fractured scan:
 
 - `1` (default, right end of the slider): full `C_AuctionHouse.ReplicateItems` scan.
-- `2`, `5`, `10`, `20`: browse-page crawl of a slice of the 18 item classes.
-- `50`, `100`, `1000`: one class, with only a hash-selected subset of its items
-  uploaded.
+- `2` ... `1000`: browse-page crawl of a weighted slice.
 
-The slice comes from the install id, market and current hour, so different
-players read different classes and the slice rotates hourly. A browse row is
-the complete aggregate for one item key, so a sliced scan stores correct
-prices and quantities for the items it covers. Fractional shares never request
-a full replicate, so they do not consume the shared 15-minute throttle.
+The unit list is built from the local prices and the central data pack, not
+from a fixed class list: each unit's weight is its number of item keys, and
+classes with at least 8% of the market are split into subclasses. Shards use a
+longest-processing-time style balance, so every player's shard covers roughly
+the same number of keys. The slice comes from the install id, market and
+current hour, so different players read different units and the slice rotates
+hourly. Below the number of units, only a hash-selected subset of a unit's
+items is kept.
+
+A browse row is the complete aggregate for one item key, so a sliced scan
+stores correct prices and quantities for the items it covers. Fractional
+shares never request a full replicate, so they do not consume the shared
+15-minute throttle.
 
 ## Metadata
 

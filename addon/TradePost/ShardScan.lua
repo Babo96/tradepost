@@ -18,7 +18,6 @@
 local ADDON, TP = ...
 
 local CLASS_IDS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
-local UNIT_COUNT = #CLASS_IDS
 
 function TP:ScanShare()
   local share = tonumber(self.config and self.config.scanShare) or 1
@@ -38,22 +37,176 @@ local function hash32(text)
   return h
 end
 
+local function keyItemID(key)
+  if type(key) ~= "string" then
+    return nil
+  end
+  return tonumber(key:match("^[ig]:(%d+)"))
+end
+
+-- Weighted work units for fractured scans, taken from the local prices and
+-- the central data pack. A unit is a class (or a subclass of a large class);
+-- its weight is the number of price keys it contains, which is also the number
+-- of browse rows it produces. Cached for 30 minutes per market.
+function TP:ScanUnits()
+  local market = self:MarketKey()
+  local cache = self.scanUnitCache
+  if cache and cache.market == market and (time() - (cache.at or 0)) < 1800 then
+    return cache.units
+  end
+
+  local counts, seen, total = {}, {}, 0
+
+  local function add(key)
+    if type(key) ~= "string" or seen[key] then
+      return
+    end
+    local itemID = keyItemID(key)
+    if not itemID then
+      return
+    end
+    seen[key] = true
+
+    local classID, subClassID
+    if C_Item and C_Item.GetItemInfoInstant then
+      local ok, _, _, _, _, _, cID, sID = pcall(C_Item.GetItemInfoInstant, itemID)
+      if ok then
+        classID, subClassID = cID, sID
+      end
+    end
+    classID = tonumber(classID)
+    if not classID then
+      return
+    end
+
+    local info = counts[classID]
+    if not info then
+      info = { total = 0, subs = {} }
+      counts[classID] = info
+    end
+    info.total = info.total + 1
+    subClassID = tonumber(subClassID) or 0
+    info.subs[subClassID] = (info.subs[subClassID] or 0) + 1
+    total = total + 1
+  end
+
+  local db = self:LocalDB()
+  for key in pairs(db.prices or {}) do
+    add(key)
+  end
+  local central = self.central and self.central[market]
+  if central and central.lookup then
+    for key in pairs(central.lookup) do
+      add(key)
+    end
+  end
+
+  local units = {}
+  if total > 0 then
+    -- Classes with at least 8% of the market (and a floor) are split into
+    -- subclasses so a single heavy class does not dominate one shard.
+    local threshold = math.max(300, total * 0.08)
+    local classIDs = {}
+    for classID in pairs(counts) do
+      classIDs[#classIDs + 1] = classID
+    end
+    table.sort(classIDs)
+
+    for _, classID in ipairs(classIDs) do
+      local info = counts[classID]
+      local subs = {}
+      for sub, count in pairs(info.subs) do
+        if sub > 0 and count >= 20 then
+          subs[#subs + 1] = { sub = sub, count = count }
+        end
+      end
+      table.sort(subs, function(a, b)
+        return a.sub < b.sub
+      end)
+
+      if info.total >= threshold and #subs >= 2 then
+        for _, entry in ipairs(subs) do
+          units[#units + 1] = {
+            filters = { { classID = classID, subClassID = entry.sub } },
+            weight = entry.count,
+            key = classID * 1000 + entry.sub,
+          }
+        end
+      else
+        units[#units + 1] = {
+          filters = { { classID = classID } },
+          weight = info.total,
+          key = classID * 1000,
+        }
+      end
+    end
+  end
+
+  if #units == 0 then
+    for _, classID in ipairs(CLASS_IDS) do
+      units[#units + 1] = {
+        filters = { { classID = classID } },
+        weight = 1,
+        key = classID * 1000,
+      }
+    end
+  end
+
+  self.scanUnitCache = { market = market, at = time(), units = units, total = total }
+  return units
+end
+
+-- Longest-processing-time style balance: largest unit first, always into the
+-- currently lightest shard. Deterministic for a given unit list.
+local function balancedShards(units, share)
+  local sorted = {}
+  for _, unit in ipairs(units) do
+    sorted[#sorted + 1] = unit
+  end
+  table.sort(sorted, function(a, b)
+    if a.weight == b.weight then
+      return (a.key or 0) < (b.key or 0)
+    end
+    return a.weight > b.weight
+  end)
+
+  local shards = {}
+  for index = 1, share do
+    shards[index] = { units = {}, weight = 0 }
+  end
+  for _, unit in ipairs(sorted) do
+    local target = 1
+    for index = 2, share do
+      if shards[index].weight < shards[target].weight then
+        target = index
+      end
+    end
+    shards[target].units[#shards[target].units + 1] = unit
+    shards[target].weight = shards[target].weight + (unit.weight or 0)
+  end
+  return shards
+end
+
 function TP:ScanShareLabel(share)
   share = tonumber(share) or self:ScanShare()
   if share <= 1 then
     return "Full scan (replicate)"
   end
-  if share <= UNIT_COUNT then
-    local count = math.ceil(UNIT_COUNT / share)
-    return string.format("1/%d · %d of %d classes", share, count, UNIT_COUNT)
-  end
-  return string.format("1/%d · 1 class, thinned", share)
+  return string.format("1/%d", share)
 end
 
--- Returns { share, shard, units, thin, thinShard, bucket, classes }.
---   units     itemClassFilters arrays to crawl, in order
---   thin      1, or the item-hash divisor inside the single class
---   thinShard slice index for the item hash
+function TP:ScanShareDetail(share)
+  local plan = self:ShardPlan(share)
+  local units = plan.classes or 0
+  if plan.weight and plan.weight > 0 then
+    return string.format("%d unit%s, ~%d keys", units, units == 1 and "" or "s", plan.weight)
+  end
+  return string.format("%d unit%s", units, units == 1 and "" or "s")
+end
+
+-- Returns { share, shard, units, thin, thinShard, bucket, classes, weight }.
+-- Units are weighted by the local/central database, so each shard has roughly
+-- the same number of keys.
 function TP:ShardPlan(share, forcedShard)
   share = tonumber(share) or self:ScanShare()
   local plan = {
@@ -64,11 +217,17 @@ function TP:ShardPlan(share, forcedShard)
     thinShard = 0,
     bucket = 0,
     classes = 0,
+    weight = 0,
+    totalWeight = 0,
   }
 
   if share <= 1 then
     for _, classID in ipairs(CLASS_IDS) do
-      plan.units[#plan.units + 1] = { filters = { { classID = classID } } }
+      plan.units[#plan.units + 1] = {
+        filters = { { classID = classID } },
+        weight = 0,
+        key = classID * 1000,
+      }
     end
     plan.classes = #plan.units
     return plan
@@ -83,24 +242,35 @@ function TP:ShardPlan(share, forcedShard)
     plan.shard = hash32(seed) % share
   end
 
-  if share <= UNIT_COUNT then
-    local first = math.floor(UNIT_COUNT * plan.shard / share) + 1
-    local last = math.floor(UNIT_COUNT * (plan.shard + 1) / share)
-    if last < first then
-      last = first
-    end
-    if first > UNIT_COUNT then
-      first = UNIT_COUNT
-      last = UNIT_COUNT
-    end
-    for index = first, last do
-      plan.units[#plan.units + 1] = { filters = { { classID = CLASS_IDS[index] } } }
-    end
+  local units = self:ScanUnits()
+  local totalWeight = 0
+  for _, unit in ipairs(units) do
+    totalWeight = totalWeight + (unit.weight or 0)
+  end
+  plan.totalWeight = totalWeight
+
+  if share <= #units then
+    local shards = balancedShards(units, share)
+    local chosen = shards[plan.shard + 1]
+    plan.units = chosen.units
+    plan.weight = chosen.weight
   else
-    local unit = plan.shard % UNIT_COUNT + 1
-    plan.thin = math.ceil(share / UNIT_COUNT)
-    plan.thinShard = math.floor(plan.shard / UNIT_COUNT) % plan.thin
-    plan.units[1] = { filters = { { classID = CLASS_IDS[unit] } } }
+    local sorted = {}
+    for _, unit in ipairs(units) do
+      sorted[#sorted + 1] = unit
+    end
+    table.sort(sorted, function(a, b)
+      if (a.key or 0) == (b.key or 0) then
+        return (a.weight or 0) > (b.weight or 0)
+      end
+      return (a.key or 0) < (b.key or 0)
+    end)
+
+    local unit = sorted[plan.shard % #units + 1]
+    plan.units[1] = unit
+    plan.thin = math.ceil(share / #units)
+    plan.thinShard = math.floor(plan.shard / #units) % plan.thin
+    plan.weight = math.floor((unit.weight or 0) / plan.thin)
   end
 
   plan.classes = #plan.units
@@ -147,9 +317,9 @@ function TP:StartShardScan(attempt, force)
   local plan = self:ShardPlan(share)
   self.scan.attemptId = attempt
   self:Print(string.format(
-    "shard scan %s (shard %d, %d class%s%s)",
+    "shard scan %s (shard %d, %d unit%s, ~%d keys%s)",
     self:ScanShareLabel(share), plan.shard + 1, plan.classes,
-    plan.classes == 1 and "" or "es",
+    plan.classes == 1 and "" or "s", plan.weight or 0,
     plan.thin > 1 and (", 1/" .. plan.thin .. " items") or ""))
 
   return self:StartBackupScan(attempt, "shard", {

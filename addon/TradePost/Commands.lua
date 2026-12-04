@@ -37,8 +37,8 @@ function TP:PrintStatus()
   self:Print("scan share: " .. self:ScanShareLabel(self:ScanShare()))
   if self:ScanShare() > 1 then
     local plan = self:ShardPlan()
-    self:Print(string.format("scan shard: %d of %d, %d class(es) this hour",
-      plan.shard + 1, plan.share, plan.classes))
+    self:Print(string.format("scan shard: %d of %d, %d unit(s), ~%d keys this hour",
+      plan.shard + 1, plan.share, plan.classes, plan.weight or 0))
   end
 end
 
@@ -130,7 +130,11 @@ SlashCmdList["TRADEPOST"] = function(msg)
       return
     end
     TP:SetConfig("scanShare", value)
-    TP:Print("scan share: " .. TP:ScanShareLabel(value))
+    local text = TP:ScanShareLabel(value)
+    if value > 1 then
+      text = text .. " · " .. TP:ScanShareDetail(value)
+    end
+    TP:Print("scan share: " .. text)
     if TP.settings and TP.settings.refresh then
       TP.settings.refresh()
     end
