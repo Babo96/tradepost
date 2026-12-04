@@ -220,7 +220,7 @@ setting, or start one run with `/tradepost backup scan`.
 
 **Scans take too long.**
 The **Scan share** slider (Options → AddOns → TradePost) switches between the
-full replicate scan and a fractured scan. A fraction reads only a slice of the
+full replicate scan (right end) and a fractured scan (left end). A fraction reads only a slice of the
 auction house item classes through browse pages, so it finishes in seconds
 instead of waiting for the full replicate list. The slice is derived from your
 install id and rotates hourly, so different players cover different parts over

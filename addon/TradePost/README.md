@@ -69,7 +69,7 @@ Full scans use the client's replicate list and can wait for the shared
 15-minute throttle. With many contributors that is wasteful, so **Scan share**
 in Settings (or `/tradepost share N`) can switch to a fractured scan:
 
-- `1` (default): full replicate scan.
+- `1` (default, right end of the slider): full `C_AuctionHouse.ReplicateItems` scan.
 - `2`, `5`, `10`, `20`: browse-page crawl of a slice of the 18 item classes.
 - `50`, `100`, `1000`: one class, with only a hash-selected subset of its items
   uploaded.

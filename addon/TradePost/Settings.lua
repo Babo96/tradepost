@@ -219,7 +219,11 @@ local function createPanel()
   shareSlider:SetPoint("TOPLEFT", 20, y)
   shareSlider:SetSize(300, 16)
   shareSlider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-  shareSlider:SetMinMaxValues(1, #TP.SCAN_SHARES)
+  -- Right end is the full scan, left end 1/1000 (the user-facing "biggest"
+  -- selection on the right). The config always stores the denominator.
+  local sliderShares = { 1000, 100, 50, 20, 10, 5, 2, 1 }
+  settings.sliderShares = sliderShares
+  shareSlider:SetMinMaxValues(1, #sliderShares)
   shareSlider:SetValueStep(1)
   shareSlider:SetObeyStepOnDrag(true)
   shareSlider:SetScript("OnValueChanged", function(_, value)
@@ -229,17 +233,17 @@ local function createPanel()
     local index = math.floor(value + 0.5)
     if index < 1 then
       index = 1
-    elseif index > #TP.SCAN_SHARES then
-      index = #TP.SCAN_SHARES
+    elseif index > #sliderShares then
+      index = #sliderShares
     end
-    local share = TP.SCAN_SHARES[index]
+    local share = sliderShares[index]
     TP:SetConfig("scanShare", share)
     shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share))
   end)
   addTooltip(shareSlider, "Scan share",
-    "Full uses the client's replicate list. A fraction reads browse pages for only a slice of " ..
-    "the item classes; the slice is different for every player and rotates hourly. Below 1/18 " ..
-    "the addon still reads one class but keeps only an item-hash subset.",
+    "Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads browse pages " ..
+    "for a slice of the item classes; the slice is different for every player and rotates " ..
+    "hourly. Below 1/18 the addon still reads one class but keeps only an item-hash subset.",
     "/tradepost share N")
   settings.shareSlider = shareSlider
 
@@ -440,8 +444,8 @@ local function createPanel()
     settings.sliderLabel:SetText("Ring slots: " .. slots)
 
     local share = TP:ScanShare()
-    local shareIndex = 1
-    for index, value in ipairs(TP.SCAN_SHARES) do
+    local shareIndex = #TP.SCAN_SHARES
+    for index, value in ipairs(settings.sliderShares or TP.SCAN_SHARES) do
       if value == share then
         shareIndex = index
       end

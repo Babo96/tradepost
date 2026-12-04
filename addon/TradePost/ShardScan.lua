@@ -41,7 +41,7 @@ end
 function TP:ScanShareLabel(share)
   share = tonumber(share) or self:ScanShare()
   if share <= 1 then
-    return "Full scan"
+    return "Full scan (replicate)"
   end
   if share <= UNIT_COUNT then
     local count = math.ceil(UNIT_COUNT / share)
