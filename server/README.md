@@ -15,9 +15,10 @@ make server-test
 Environment:
 
 ```
-TRADEPOST_DATABASE_URL  postgres://tradepost:tradepost@localhost:5432/tradepost?sslmode=disable
-TRADEPOST_ADDR          :8080
-TRADEPOST_WORKER        optional; set 0 to disable the in-process worker
+TRADEPOST_DATABASE_URL   postgres://tradepost:tradepost@localhost:5432/tradepost?sslmode=disable
+TRADEPOST_ADDR           :8080
+TRADEPOST_WORKER         optional; set 0 to disable the in-process worker
+TRADEPOST_ADMIN_TOKEN    optional; bearer token for the read-only /v1/admin API
 ```
 
 Migrations are embedded and run at startup. The website is embedded in the
@@ -41,7 +42,16 @@ session cookie.
 | `GET` | `/v1/item/detail` | metadata + latest price for one item key |
 | `GET` | `/v1/item/history` | 12 h 1-minute, 7 d 15-minute, or hourly history |
 | `GET` | `/v1/item/markets` | latest price per market for a key |
-| `GET` | `/v1/stats` | market index, movers, stock and composition (`market`, optional `hours` 1-168) |
+| `GET` | `/v1/stats` | market index, movers, stock and composition (`market`, optional `hours` 1-720) |
+| `GET` | `/v1/coverage` | per class/subclass freshness and metadata gaps (`market`, optional `hours` 1-168) |
+| `GET` | `/v1/public/*` | CORS + rate-limited public aliases of markets/items/detail/history/item markets/stats/coverage |
+| `GET/PUT` | `/v1/alerts` | per-character price threshold alerts (session or bearer) |
+| `GET` | `/v1/alerts/pending` | triggered, unacknowledged alerts (bearer) |
+| `POST` | `/v1/alerts/ack` | acknowledge triggered alerts (bearer) |
+| `GET` | `/v1/admin/coverage` | read-only coverage (`TRADEPOST_ADMIN_TOKEN`) |
+| `GET` | `/v1/admin/metadata` | metadata counts and missing detail ids (admin) |
+| `GET` | `/v1/admin/scans` | newest audit scan rows (admin) |
+| `GET` | `/v1/admin/jobs` | newest ingest jobs (admin) |
 | `GET` | `/v1/live` | live contributor count |
 | `POST` | `/v1/auth/code` | one-time website login code (bearer) |
 | `POST` | `/v1/auth/redeem` | exchange a code for a session cookie |
@@ -131,7 +141,27 @@ max stack, unique flag, set id, JSON `stats`, JSON `details`, and
 
 `clients`, `markets`, `scans`, `items`, `prices_latest`, `prices_1m`,
 `prices_15m`, `prices_hourly`, `ingest_jobs`, `login_codes`, `web_sessions`,
-`watch_lists`. Required extensions: none beyond Postgres core.
+`watch_lists`, `alerts`. Required extensions: none beyond Postgres core.
+
+`prices_latest` has indexes on `(market, scanned_at)` for coverage freshness and
+`(item_key, scanned_at)` for cross-market alert evaluation. Alerts are keyed by
+`(client_id, character, item_key)` with an `id` for acknowledgement, and index
+by client and item key.
+
+## Public API, coverage and alerts
+
+- `/v1/public/**` mirrors the read endpoints with CORS, a 60/min per-IP token
+  bucket (burst 20), ETags/304 and a 30-second body cache. See
+  [../docs/api.md](../docs/api.md).
+- `/v1/coverage` reports per-key freshness (`prices_latest.scanned_at`) and
+  metadata gaps by item class/subclass.
+- Alerts are evaluated after `prices_latest` is updated in the ingest worker,
+  only for the uploading client. Fired alerts are served to the companion via
+  `/v1/alerts/pending` and acknowledged with `/v1/alerts/ack`.
+- The admin API is read-only and requires `Authorization: Bearer` with
+  `TRADEPOST_ADMIN_TOKEN`. An empty token disables it.
+
+See [../deploy/backup.md](../deploy/backup.md) for database backup/restore.
 
 ## Tests
 

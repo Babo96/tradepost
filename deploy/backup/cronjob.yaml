@@ -1,0 +1,96 @@
+# Sample daily backup CronJob for the TradePost Postgres pod.
+# Adjust namespace, image, pod name and storageClass for your cluster.
+# The backup runs pg_dump inside the Postgres pod via kubectl exec, gzips it to
+# a PVC and prunes all but the newest 7 files (7-day retention).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tradepost
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tradepost-backup
+  namespace: tradepost
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tradepost-backup
+  namespace: tradepost
+rules:
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: ["postgres-0"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tradepost-backup
+  namespace: tradepost
+subjects:
+  - kind: ServiceAccount
+    name: tradepost-backup
+    namespace: tradepost
+roleRef:
+  kind: Role
+  name: tradepost-backup
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tradepost-backups
+  namespace: tradepost
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+  # storageClassName: local-path
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tradepost-backup
+  namespace: tradepost
+spec:
+  schedule: "15 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: tradepost-backup
+          containers:
+            - name: backup
+              image: bitnami/kubectl:1.30
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  stamp="$(date +%Y%m%d-%H%M%S)"
+                  target="/backups/tradepost-${stamp}.sql.gz"
+                  kubectl exec -n tradepost postgres-0 -- \
+                    pg_dump --clean --if-exists --no-owner --no-privileges \
+                      -U tradepost -d tradepost | gzip -9 >"$target.partial"
+                  test -s "$target.partial"
+                  gzip -t "$target.partial"
+                  mv "$target.partial" "$target"
+                  # Keep the newest 7 dumps (7-day retention).
+                  ls -1t /backups/tradepost-*.sql.gz | tail -n +8 | xargs -r rm -f
+                  echo "backup ok: $target"
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: tradepost-backups
