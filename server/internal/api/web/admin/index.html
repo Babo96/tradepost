@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — TradePost</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Read-only TradePost operations console: coverage, metadata gaps, recent scans and ingest jobs.">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="theme-color" content="#0d1117">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="page-shell admin-page">
+  <header class="page-header">
+    <a class="brand" href="/" aria-label="TradePost prices">
+      <img class="brand-icon" src="../icon.svg" alt="" width="28" height="28">
+      TradePost <span>Auction Data</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/">Prices</a>
+      <a href="/stats/">Stats</a>
+      <a href="/coverage/">Coverage</a>
+      <a href="/watch/">Watch</a>
+      <a href="/api/">API</a>
+      <a href="/download/">Download</a>
+    </nav>
+    <label class="market">Market
+      <select id="market" aria-label="Admin market"></select>
+    </label>
+    <span class="page-state" id="page-state" hidden></span>
+  </header>
+
+  <main class="page-main">
+    <section class="page-hero" aria-labelledby="admin-title">
+      <div class="hero-copy">
+        <p class="kicker">Operations</p>
+        <h1 class="page-title" id="admin-title">Admin <span>console</span></h1>
+        <p class="lede">
+          Read-only views of coverage, metadata gaps, recent scans and ingest jobs.
+          Nothing on this page changes server state. The token stays in this browser's local storage.
+        </p>
+        <div class="hero-meta">
+          <span class="badge blue">Read only</span>
+          <span class="hero-chip">Bearer token · no cookies</span>
+          <a class="hero-link" href="/coverage/">Public coverage <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="/api/">API docs <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <div class="notice" id="notice" role="status" aria-live="polite" hidden>
+      <span class="notice-mark" aria-hidden="true">!</span>
+      <p class="notice-text" id="notice-text"></p>
+      <button type="button" id="notice-retry" class="btn-quiet notice-action">Retry</button>
+    </div>
+
+    <section class="panel token-panel" aria-labelledby="token-title">
+      <header class="panel-head">
+        <div>
+          <p class="eyebrow">Access</p>
+          <h2 id="token-title">Admin token</h2>
+        </div>
+        <p class="panel-note">Stored in <code>localStorage</code> · never sent anywhere else</p>
+      </header>
+      <div class="token-body">
+        <label class="token-field" for="admin-token">
+          <span>Bearer token</span>
+          <span class="token-input">
+            <input id="admin-token" type="password" placeholder="Paste the TRADEPOST_ADMIN_TOKEN value"
+                   autocomplete="off" spellcheck="false">
+            <button type="button" id="token-toggle" class="btn-quiet btn-small">Show</button>
+          </span>
+        </label>
+        <div class="token-actions">
+          <button type="button" id="token-save">Save &amp; load</button>
+          <button type="button" id="token-clear" class="btn-quiet">Clear</button>
+        </div>
+        <span class="badge" id="token-state">No token</span>
+      </div>
+      <p class="token-note">
+        Requests use <code>Authorization: Bearer &lt;token&gt;</code> against the admin endpoints.
+        A 401 means the token is wrong or missing; clear it here to remove it from this browser.
+      </p>
+    </section>
+
+    <div class="admin-grid" id="admin-grid">
+      <section class="panel" aria-labelledby="admin-coverage-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Coverage</p>
+            <h2 id="admin-coverage-title">Market coverage</h2>
+          </div>
+          <p class="panel-note" id="admin-coverage-note">Waiting for token…</p>
+        </header>
+        <div class="admin-totals" id="admin-totals">
+          <div><span>Items</span><strong id="admin-items">—</strong></div>
+          <div><span>Offers</span><strong id="admin-offers">—</strong></div>
+          <div><span>Fresh</span><strong id="admin-fresh">—</strong></div>
+          <div><span>Stale</span><strong id="admin-stale">—</strong></div>
+          <div><span>Units</span><strong id="admin-units">—</strong></div>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <caption class="sr-only">Coverage per class and subclass from the admin endpoint</caption>
+            <thead>
+              <tr>
+                <th scope="col">Unit</th>
+                <th scope="col" class="num">Items</th>
+                <th scope="col" class="num">Offers</th>
+                <th scope="col" class="num">Fresh</th>
+                <th scope="col" class="num">Stale</th>
+                <th scope="col" class="num">Last scan</th>
+              </tr>
+            </thead>
+            <tbody id="admin-coverage-body">
+              <tr><td colspan="6" class="empty-row">Enter a token to load coverage.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="admin-metadata-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Metadata</p>
+            <h2 id="admin-metadata-title">Details and stats</h2>
+          </div>
+          <p class="panel-note" id="admin-metadata-note">Waiting for token…</p>
+        </header>
+        <div class="admin-meta-grid">
+          <div class="meta-stat">
+            <span>Items</span>
+            <strong id="admin-meta-items">—</strong>
+          </div>
+          <div class="meta-stat">
+            <span>Details</span>
+            <strong id="admin-meta-details">—</strong>
+          </div>
+          <div class="meta-stat">
+            <span>With stats</span>
+            <strong id="admin-meta-stats">—</strong>
+          </div>
+          <div class="meta-stat is-gap">
+            <span>Missing details</span>
+            <strong id="admin-meta-missing-details">—</strong>
+          </div>
+          <div class="meta-stat is-gap">
+            <span>Missing stats</span>
+            <strong id="admin-meta-missing-stats">—</strong>
+          </div>
+        </div>
+        <div class="missing-ids">
+          <span class="missing-label">Missing detail ids <em id="admin-missing-count">—</em></span>
+          <div class="id-list" id="admin-missing-ids">No ids loaded.</div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="admin-scans-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Scans</p>
+            <h2 id="admin-scans-title">Recent scans</h2>
+          </div>
+          <p class="panel-note">Last 20 · newest first</p>
+        </header>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <caption class="sr-only">Recent companion scans</caption>
+            <thead>
+              <tr>
+                <th scope="col">Scanned</th>
+                <th scope="col">Market</th>
+                <th scope="col">Client</th>
+                <th scope="col" class="num">Items</th>
+                <th scope="col">Version</th>
+              </tr>
+            </thead>
+            <tbody id="admin-scans-body">
+              <tr><td colspan="5" class="empty-row">Enter a token to load scans.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="admin-jobs-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Jobs</p>
+            <h2 id="admin-jobs-title">Ingest jobs</h2>
+          </div>
+          <p class="panel-note">Last 20 · newest first</p>
+        </header>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <caption class="sr-only">Recent ingest jobs</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="num">ID</th>
+                <th scope="col">Status</th>
+                <th scope="col">Market</th>
+                <th scope="col">Client</th>
+                <th scope="col" class="num">Tries</th>
+                <th scope="col">Created</th>
+                <th scope="col">Error</th>
+              </tr>
+            </thead>
+            <tbody id="admin-jobs-body">
+              <tr><td colspan="7" class="empty-row">Enter a token to load jobs.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <noscript>
+    <p class="empty">The admin console needs JavaScript.</p>
+  </noscript>
+
+  <script src="admin.js"></script>
+</body>
+</html>
