@@ -2,6 +2,8 @@ local ADDON, TP = ...
 
 local THROTTLE = 15 * 60
 local REPLICATE_WAIT = 120
+local REPLICATE_RETRY = 60
+local SCAN_RETRY_TICK = 30
 local QUIET_SECONDS = 3
 local CHUNK = 2000
 
@@ -23,14 +25,89 @@ function TP:NextReplicateSeconds()
   return math.max(0, THROTTLE - (time() - last))
 end
 
+-- The client allows one full scan per 15 minutes for all addons together. A
+-- request made while another addon's scan is still cooling down is dropped
+-- without an error, which is why the addon used to look dead until somebody
+-- else scanned. Retry while the AH is open so the first request after the
+-- cooldown is ours.
+function TP:CancelScanRetry()
+  if self.scan.retryTimer then
+    self.scan.retryTimer:Cancel()
+    self.scan.retryTimer = nil
+  end
+end
+
+function TP:StartScanRetry(attempt)
+  self:CancelScanRetry()
+  self.scan.waitStarted = time()
+  self.scan.lastRequestAt = time()
+  self.scan.retryNotified = false
+  self.scan.retryTimer = C_Timer.NewTicker(SCAN_RETRY_TICK, function()
+    local ok, err = pcall(self.ScanRetryTick, self, attempt)
+    if not ok then
+      self:CancelScanRetry()
+      self:ReportError("scan-retry", err)
+    end
+  end)
+end
+
+function TP:ScanRetryTick(attempt)
+  if self.scan.attemptId ~= attempt then
+    self:CancelScanRetry()
+    return
+  end
+  if not self.atAuctionHouse or not self.scan.waiting then
+    self.scan.waiting = false
+    self:CancelScanRetry()
+    return
+  end
+  if self.scan.running then
+    self:CancelScanRetry()
+    return
+  end
+
+  local now = time()
+  local waited = now - (self.scan.waitStarted or now)
+
+  if waited >= THROTTLE then
+    self.scan.waiting = false
+    self:CancelScanRetry()
+    self:Print("no auction data after 15 min; another addon may hold the scan. " ..
+      "Try again later or /tradepost backup scan.")
+    return
+  end
+
+  if not self.scan.retryNotified and waited >= REPLICATE_WAIT then
+    self.scan.retryNotified = true
+    self:Print("still waiting for auction data; retrying the full scan request...")
+  end
+
+  if now - (self.scan.lastRequestAt or 0) >= REPLICATE_RETRY then
+    self.scan.lastRequestAt = now
+    if TRADEPOST_DB then
+      TRADEPOST_DB.lastReplicate = now
+    end
+    local ok, err = pcall(C_AuctionHouse.ReplicateItems)
+    if not ok then
+      self:Debug("replicate retry failed: " .. tostring(err))
+    else
+      self:Debug("replicate retry after " .. waited .. " s")
+    end
+  end
+end
+
 function TP:TryScan(force)
   if self.scan.running then
     self:Print("a scan is already running")
     return
   end
-  if self.scan.waiting then
-    self:Print("already waiting for auction data")
+  if self.scan.waiting and not force then
+    self:Print("already waiting for auction data; /tradepost scan force reprocesses a cached list")
     return
+  end
+  if force and self.scan.waiting then
+    self.scan.waiting = false
+    self:CancelScanRetry()
   end
   if self.scan.suppressUntil and time() < self.scan.suppressUntil then
     self:Print("Auction House error; scan retry in " ..
@@ -120,27 +197,24 @@ function TP:TryScan(force)
   self.scan.waiting = true
   self:Print("scan requested; waiting for auction data...")
 
-  -- Run the browse crawl next to the replicate request. It uses a separate
-  -- throttle, so it still completes when the replicate list never arrives.
-  C_Timer.After(4, function()
+  -- Run the browse crawl next to the replicate request, but give the replicate
+  -- request a minute first: browse queries share the AH message system and can
+  -- delay its answer. The crawl has its own throttle, so it still completes
+  -- when the replicate list never arrives.
+  C_Timer.After(60, function()
     if TP.scan.attemptId == attempt then
       TP:MaybeStartBackupScan(attempt, "parallel")
     end
   end)
 
+  self:StartScanRetry(attempt)
+
   -- The server can take well over 30 s on some days (right after login, or
   -- when another addon's request is queued). Keep waiting and let the late
-  -- REPLICATE_ITEM_LIST_UPDATE be harvested; OneForAll waits 60 s for this.
+  -- REPLICATE_ITEM_LIST_UPDATE be harvested; the retry ticker keeps asking.
   C_Timer.After(30, function()
     if self.scan.waiting and TP.scan.attemptId == attempt then
       self:Print("still waiting for auction data; the server can take a minute or two...")
-    end
-  end)
-
-  C_Timer.After(REPLICATE_WAIT, function()
-    if self.scan.waiting and TP.scan.attemptId == attempt then
-      self.scan.waiting = false
-      self:Print("no auction data after 2 minutes; the replicate request is throttled or failed.")
     end
   end)
 end
@@ -176,6 +250,7 @@ function TP:StartProcessing(total)
 
   self.scan.running = true
   self.scan.waiting = false
+  self:CancelScanRetry()
   self.scan.index = 0
   self.scan.total = total
   self.scan.acc = {}
@@ -285,6 +360,7 @@ function TP:FinishScan()
 
   self.scan.running = false
   self.scan.acc = nil
+  self:CancelScanRetry()
   self.scan.lastEventCount = (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems()) or self.scan.total
   if self.scan.attemptId then
     self.scan.okAttempt = self.scan.attemptId

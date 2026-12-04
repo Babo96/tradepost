@@ -150,6 +150,7 @@ function TP:OnAuctionHouseFailure()
   if self.scan then
     self.scan.waiting = false
     self.scan.suppressUntil = time() + 60
+    self:CancelScanRetry()
   end
   if self.browse and self.browse.state and self.browse.state.running then
     self:AbortBackupScan("auction house error")
@@ -166,6 +167,7 @@ function TP:OnAuctionHouseClosed()
   self:UpdateMarket()
   if self.scan then
     self.scan.waiting = false
+    self:CancelScanRetry()
   end
   if self.browse and self.browse.state and self.browse.state.running then
     self:AbortBackupScan("auction house closed")
@@ -203,6 +205,7 @@ function TP:OnReplicateUpdate()
     self.scan.waiting = false
     self.scan.lastEventCount = count
     self.scan.suppressUntil = nil
+    self:CancelScanRetry()
   end
   self:ScheduleQuietCheck(count)
 end

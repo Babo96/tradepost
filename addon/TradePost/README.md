@@ -45,10 +45,12 @@ Horde/Alliance and PvP/PvE alts are supported.
 ## Scanning
 
 The primary scan uses the client's full replicate list
-(`C_AuctionHouse.ReplicateItems`), which the server throttles and which
-sometimes answers after well over 30 seconds. TradePost waits up to two
-minutes and harvests a late answer even after another addon's request produced
-it. `/tradepost status` shows which source produced the last scan.
+(`C_AuctionHouse.ReplicateItems`). The client allows one full scan per 15
+minutes for all addons together, and a request made during that cooldown is
+dropped without an error. TradePost therefore retries every minute for up to
+15 minutes while the auction house is open, and harvests any late answer even
+when another addon's request produced it. `/tradepost status` shows which
+source produced the last scan.
 
 An optional browse-based backup scan can run in parallel. It is **off by
 default** (it replaces the auction house browse list while it crawls); enable

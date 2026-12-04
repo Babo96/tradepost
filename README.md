@@ -209,8 +209,10 @@ LoadOnDemand addons that were created while the client was running are only
 discovered at startup.
 
 **Scans fail or the auction house returns nothing.**
-The normal scan waits up to two minutes for the client's replicate list, and a
-late answer is still used. An optional browse-page backup scan (the
+The normal scan retries the client's replicate request every minute for up to
+15 minutes, because the 15-minute full-scan throttle is shared by every addon
+and a request made during another addon's cooldown is silently dropped. A late
+answer is still used. An optional browse-page backup scan (the
 Auctioneer/Auctionator incremental technique) can run in parallel; it is
 **off by default** because it replaces the auction house browse results while
 it crawls. Enable it with `/tradepost backup on` or the Backup full scan
