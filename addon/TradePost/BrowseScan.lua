@@ -110,6 +110,7 @@ function TP:EnsureScanInfo()
   info:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 0, -6)
   info:SetFrameLevel(ah:GetFrameLevel() + 20)
   info:SetClampedToScreen(true)
+  info:EnableMouse(false)
 
   local bg = info:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
@@ -168,8 +169,58 @@ function TP:HideScanInfo(state)
     self.scanInfo:Hide()
   end
   if state and state.savedSearch then
-    self:RestoreBrowseSearch(state.savedSearch)
+    if not state.suppressRestore then
+      self:RestoreBrowseSearch(state.savedSearch)
+    end
     state.savedSearch = nil
+  end
+end
+
+-- Any external browse query means the player searched, changed category or
+-- filters. Stop the crawl, keep what was already read and do not restore the
+-- old search over the player's new one.
+function TP:EnsureBrowseHook()
+  if self.browseHookInstalled then
+    return
+  end
+  if not AuctionHouseFrame or not hooksecurefunc then
+    return
+  end
+  self.browseHookInstalled = true
+
+  local function onChange()
+    local state = TP.browse and TP.browse.state
+    if state and state.running and not state.internalQuery then
+      TP:PauseBrowseScan("auction house search")
+    end
+  end
+
+  if type(AuctionHouseFrame.SendBrowseQueryInternal) == "function" then
+    pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQueryInternal", onChange)
+  end
+  if type(AuctionHouseFrame.SendBrowseQuery) == "function" then
+    pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQuery", onChange)
+  end
+end
+
+function TP:PauseBrowseScan(reason)
+  local state = self.browse.state
+  if not state or not state.running or state.pausing then
+    return
+  end
+  state.pausing = true
+  state.suppressRestore = true
+
+  if state.mode == "shard" then
+    self:Print("shard scan stopped (" .. tostring(reason) .. "); stored the pages already read")
+    self:FinishBackupScan()
+  else
+    if state.quiet then
+      self:Debug("backup scan stopped: " .. tostring(reason))
+    else
+      self:Print("backup scan stopped: " .. tostring(reason))
+    end
+    self:AbortBackupScan("paused by user interaction")
   end
 end
 
@@ -227,6 +278,7 @@ function TP:StartBackupScan(attempt, reason, options)
   end
   self.browse.state = state
   state.totalUnits = #state.queue
+  self:EnsureBrowseHook()
   self:ShowScanInfo(state)
 
   if TRADEPOST_DB then

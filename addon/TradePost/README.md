@@ -92,11 +92,12 @@ shares never request a full replicate, so they do not consume the shared
 15-minute throttle.
 
 Browse queries populate the auction house result list by design. While a
-fractured or backup crawl runs, TradePost shows a small status panel below the
-auction house window (`unit 3/8 · 1,240 keys`) and restores your previous
-search when it ends. The list still updates during the crawl, but the panel
-does not block or cover it. A **Full** scan uses `ReplicateItems` and is
-silent already.
+fractured or backup crawl runs, TradePost shows a small, mouse-transparent
+status panel below the auction house window (`unit 3/8 · 1,240 keys`). It never
+covers or blocks the auction house. Searching, changing category or filters
+**stops the crawl**: the pages already read are stored, the panel disappears,
+and the previous search is not restored over your new one. A **Full** scan
+uses `ReplicateItems` and is silent already.
 
 ## Metadata
 
