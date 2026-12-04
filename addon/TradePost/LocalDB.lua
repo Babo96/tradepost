@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local MAX_AGE = 21 * 24 * 60 * 60
 local TREND_MAX_DAYS = 2
@@ -126,7 +127,7 @@ function TP:ClearLocal()
   db.prices = {}
   db.lastScan = 0
   self:ClearTrend()
-  self:Print("local prices cleared for " .. self:MarketKey())
+  self:Print(string.format(L["local prices cleared for %s"], self:MarketKey()))
 end
 
 function TP:PruneLocal()

@@ -12,6 +12,7 @@
 ## IconTexture: Interface\AddOns\TradePost\Media\icon
 
 Core.lua
+Locale.lua
 Config.lua
 Market.lua
 Keys.lua

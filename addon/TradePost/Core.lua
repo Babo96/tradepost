@@ -1,4 +1,8 @@
 local ADDON, TP = ...
+-- Locale.lua loads after Core; its table exists by the time these run.
+local function tr(key)
+  return (TP.L and TP.L[key]) or key
+end
 TP.name = ADDON
 TP.version = "0.2.26"
 TP.atAuctionHouse = false
@@ -26,7 +30,7 @@ function TP:ReportError(area, err)
       at = time(),
     }
   end
-  self:Print("|cffff5555" .. tostring(area) .. " error:|r " .. message)
+  self:Print("|cffff5555" .. string.format(tr("%s error:"), tostring(area)) .. "|r " .. message)
 end
 
 function TP:OnLoad()
@@ -89,7 +93,8 @@ function TP:OnLogin()
     self:WarnNoCompanion()
   end
   self:CheckAddonVersion()
-  self:Print("v" .. self.version .. " ready. Market: " .. self:MarketKey() .. ". /tradepost help")
+  self:Print(string.format(tr("v%s ready. Market: %s. /tradepost help"),
+    self.version, self:MarketKey()))
 end
 
 function TP:CheckAddonVersion()
@@ -108,16 +113,16 @@ function TP:CheckAddonVersion()
   self.interfaceOutdated = tocInterface > 0 and clientInterface ~= nil
     and tocInterface < clientInterface
   if self.interfaceOutdated then
-    self:Print("|cffff5555out of date for this client|r (addon interface " ..
-      tostring(tocInterface) .. ", client " .. tostring(clientInterface) ..
-      "). Update: https://github.com/Babo96/tradepost/releases")
+    self:Print("|cffff5555" .. tr("out of date for this client") .. "|r (" ..
+      string.format(tr("addon interface %s, client %s"), tostring(tocInterface), tostring(clientInterface)) ..
+      "). " .. string.format(tr("Update: %s"), "https://github.com/Babo96/tradepost/releases"))
   end
   if self:AddonUpdateAvailable() then
     local url = self.companion and self.companion.addon_url
       or "https://github.com/Babo96/tradepost/releases"
-    self:Print("|cff33ff99v" .. tostring(self:AddonLatest()) ..
-      " is available|r (installed " .. tostring(self.version) ..
-      "). Update via the companion or " .. tostring(url))
+    self:Print("|cff33ff99" .. string.format(tr("v%s is available"), tostring(self:AddonLatest())) ..
+      "|r (" .. string.format(tr("installed %s"), tostring(self.version)) ..
+      "). " .. string.format(tr("Update via the companion or %s"), tostring(url)))
   end
 end
 
@@ -126,8 +131,10 @@ function TP:WarnNoCompanion()
     return
   end
   self.companionWarned = true
-  self:Print("|cffff5555companion not detected.|r Live prices, web login, watch sync and full metadata are disabled; local data still works.")
-  self:Print("Install/run the companion for full functionality: https://github.com/Babo96/tradepost")
+  self:Print("|cffff5555" .. tr("companion not detected.") .. "|r" ..
+    tr(" Live prices, web login, watch sync and full metadata are disabled; local data still works."))
+  self:Print(string.format(tr("Install/run the companion for full functionality: %s"),
+    "https://github.com/Babo96/tradepost"))
 end
 
 function TP:OnAuctionHouseShow()
@@ -158,7 +165,7 @@ function TP:OnAuctionHouseFailure()
   local now = time()
   if not self.lastAhError or now - self.lastAhError >= 60 then
     self.lastAhError = now
-    self:Print("Auction House returned an internal error; TradePost will retry its scan in 60 s.")
+    self:Print(tr("Auction House returned an internal error; TradePost will retry its scan in 60 s."))
   end
 end
 

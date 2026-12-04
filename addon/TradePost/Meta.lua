@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 -- Advanced/admin item metadata backfill.
 --
@@ -504,8 +505,8 @@ function TP:MetaFinish(reason)
   if self.ScheduleExportRetry then
     self:ScheduleExportRetry()
   end
-  self:Print("metadata sync " .. (reason or "finished") .. " (" ..
-    tostring(queue.synced or 0) .. " synced)")
+  self:Print(string.format(L["metadata sync %s (%s synced)"],
+    L[reason or "finished"], tostring(queue.synced or 0)))
   if self.settings and self.settings.refresh then
     self.settings.refresh()
   end
@@ -775,8 +776,8 @@ function TP:MetaDeferredPass()
   queue.lastRunDay = queue.lastRunDay or date("%Y-%m-%d")
   self.meta.pending = self.meta.pending or {}
   self:MetaStopProcessTicker()
-  self:Print("metadata: " .. #ids .. " item(s) not cached yet; retry pass " ..
-    queue.deferPass .. " in 60s")
+  self:Print(string.format(L["metadata: %d item(s) not cached yet; retry pass %d in 60s"],
+    #ids, queue.deferPass))
   if C_Timer then
     C_Timer.After(60, function()
       if self.meta.running and self.config and self.config.adminFullSync then
@@ -791,12 +792,11 @@ end
 -- Start/resume the backfill. Force starts a fresh pass over every known item.
 function TP:MetaStart(force, manual)
   if not self:CompanionReady() then
-    self:Print("metadata sync needs the TradePost companion (not detected).")
+    self:Print(L["metadata sync needs the TradePost companion (not detected)."])
     return
   end
   if not (self.config and self.config.adminFullSync) then
-    self:Print("admin full metadata sync is disabled. Enable it in " ..
-      "/tradepost settings under Advanced / Admin first.")
+    self:Print(L["admin full metadata sync is disabled. Enable it in /tradepost settings under Advanced / Admin first."])
     return
   end
 
@@ -816,8 +816,7 @@ function TP:MetaStart(force, manual)
   -- Enabled admin sync runs at most once per day. Manual start/force always
   -- run, and an interrupted pass resumes on the next login.
   if not force and not manual and queue.lastRunDay == today and not inProgress then
-    self:Print("metadata sync already ran today (" .. today ..
-      "); use /tradepost meta force to refresh now")
+    self:Print(string.format(L["metadata sync already ran today (%s); use /tradepost meta force to refresh now"], today))
     return
   end
   if force then
@@ -834,12 +833,12 @@ function TP:MetaStart(force, manual)
       if self.ScheduleExportRetry then
         self:ScheduleExportRetry()
       end
-      self:Print("metadata collection complete; waiting for the next SavedVariables flush")
+      self:Print(L["metadata collection complete; waiting for the next SavedVariables flush"])
       return
     end
     local count = self:MetaQueueBuild(false)
     if count == 0 then
-      self:Print("no known items to sync yet; scan the auction house first.")
+      self:Print(L["no known items to sync yet; scan the auction house first."])
       return
     end
   end
@@ -860,8 +859,8 @@ function TP:MetaStart(force, manual)
   queue.nextSeq = queue.nextSeq or 1
   queue.lastRunDay = today
   self:MetaEnsureProcessTicker()
-  self:Print("metadata sync started: " .. tostring(TRADEPOST_META_QUEUE.total or 0) ..
-    " queued, batch size " .. BATCH_SIZE)
+  self:Print(string.format(L["metadata sync started: %s queued, batch size %d"],
+    tostring(TRADEPOST_META_QUEUE.total or 0), BATCH_SIZE))
   if self.settings and self.settings.refresh then
     self.settings.refresh()
   end
@@ -883,7 +882,7 @@ function TP:MetaStop()
   meta.readyIndex = 1
   meta.readySet = {}
   self:SaveExport()
-  self:Print("metadata sync stopped. Pending batch/queue data is kept.")
+  self:Print(L["metadata sync stopped. Pending batch/queue data is kept."])
   if self.settings and self.settings.refresh then
     self.settings.refresh()
   end
@@ -934,29 +933,29 @@ function TP:MetaStatusText()
     done = total
   end
 
-  local state = "off"
+  local state = L["off"]
   if self.config and self.config.adminFullSync then
     if meta.waitingAck then
-      state = meta.ackTimedOut and "waiting for ack (timed out)" or "waiting for ack"
+      state = meta.ackTimedOut and L["waiting for ack (timed out)"] or L["waiting for ack"]
     elseif meta.paused then
-      state = "paused"
+      state = L["paused"]
     elseif meta.running then
-      state = "running"
+      state = L["running"]
     else
-      state = "enabled (idle)"
+      state = L["enabled (idle)"]
     end
   end
 
-  local text = string.format("Admin full sync: %s   Queued %d/%d   Synced %d   Details %d",
+  local text = string.format(L["Admin full sync: %s   Queued %d/%d   Synced %d   Details %d"],
     state, done, total, queue.synced or 0, self:MetaDetailCount())
   if queue.lastRunDay then
-    text = text .. "   Last run " .. tostring(queue.lastRunDay)
+    text = text .. string.format(L["   Last run %s"], tostring(queue.lastRunDay))
   end
   if batch and batch.seq then
-    text = text .. string.format("   Batch %d (%d items)",
+    text = text .. string.format(L["   Batch %d (%d items)"],
       batch.seq, batch.count or #(batch.items or {}))
   elseif meta.batchSeq then
-    text = text .. string.format("   Batch %d", meta.batchSeq)
+    text = text .. string.format(L["   Batch %d"], meta.batchSeq)
   end
   return text
 end
@@ -964,11 +963,10 @@ end
 function TP:MetaStatus()
   self:Print(self:MetaStatusText())
   local queue = TRADEPOST_META_QUEUE
-  self:Print("queue persists in TRADEPOST_META_QUEUE; details in TRADEPOST_ITEM_DETAILS")
-  self:Print("batches require a companion ack via TradePost_Ack_00..15; " ..
-    "newly installed ack addons are only discovered after a client restart")
+  self:Print(L["queue persists in TRADEPOST_META_QUEUE; details in TRADEPOST_ITEM_DETAILS"])
+  self:Print(L["batches require a companion ack via TradePost_Ack_00..15; newly installed ack addons are only discovered after a client restart"])
   if queue and queue.completed then
-    self:Print("last full pass completed; use /tradepost meta force to requeue every item")
+    self:Print(L["last full pass completed; use /tradepost meta force to requeue every item"])
   end
 end
 

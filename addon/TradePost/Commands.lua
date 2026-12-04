@@ -1,18 +1,19 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local function ageText(timestamp)
   if not timestamp or timestamp <= 0 then
-    return "never"
+    return L["never"]
   end
   local seconds = math.max(0, time() - timestamp)
   if seconds < 60 then
-    return string.format("%ds ago", seconds)
+    return string.format(L["%ds ago"], seconds)
   elseif seconds < 3600 then
-    return string.format("%dm ago", math.floor(seconds / 60))
+    return string.format(L["%dm ago"], math.floor(seconds / 60))
   elseif seconds < 86400 then
-    return string.format("%dh ago", math.floor(seconds / 3600))
+    return string.format(L["%dh ago"], math.floor(seconds / 3600))
   end
-  return string.format("%dd ago", math.floor(seconds / 86400))
+  return string.format(L["%dd ago"], math.floor(seconds / 86400))
 end
 
 function TP:PrintStatus()
@@ -20,20 +21,20 @@ function TP:PrintStatus()
   local db = self:LocalDB()
   local localCount = self:CountLocal()
 
-  self:Print("market: " .. self:MarketLabel() .. "  [" .. self:MarketKey() .. "]")
-  self:Print("local prices: " .. localCount .. " items, last scan " .. ageText(db.lastScan))
+  self:Print(string.format(L["market: %s  [%s]"], self:MarketLabel(), self:MarketKey()))
+  self:Print(string.format(L["local prices: %d items, last scan %s"], localCount, ageText(db.lastScan)))
   if db.lastAuctions then
     self:Print(string.format(
-      "last scan: %d auctions, %d items, %d missing info, %d ms (%s)",
+      L["last scan: %d auctions, %d items, %d missing info, %d ms (%s)"],
       db.lastAuctions, db.lastUnique or 0, db.lastMissing or 0, db.lastDuration or 0,
       db.lastScanSource or "replicate"
     ))
   end
-  self:Print("central data: " .. self:CentralLabel())
+  self:Print(string.format(L["central data: %s"], self:CentralLabel()))
   self:RingStatus()
   self:BridgeStatus()
-  self:Print("next client replicate: " .. math.ceil(self:NextReplicateSeconds() / 60) .. " min")
-  self:Print("backup scan: " .. self:BackupScanStatus())
+  self:Print(string.format(L["next client replicate: %d min"], math.ceil(self:NextReplicateSeconds() / 60)))
+  self:Print(string.format(L["backup scan: %s"], self:BackupScanStatus()))
   local share = self:ScanShare()
   local shareText = self:ScanShareLabel(share)
   if share > 1 then
@@ -41,17 +42,17 @@ function TP:PrintStatus()
   end
   if share > 1 then
     if self:ScanShareIsManual() then
-      shareText = shareText .. " (manual)"
+      shareText = shareText .. L[" (manual)"]
     elseif self:ScanShareSuggestion() then
-      shareText = shareText .. " (server)"
+      shareText = shareText .. L[" (server)"]
     else
-      shareText = shareText .. " (default)"
+      shareText = shareText .. L[" (default)"]
     end
   end
-  self:Print("scan share: " .. shareText)
+  self:Print(string.format(L["scan share: %s"], shareText))
   if self:ScanShare() > 1 then
     local plan = self:ShardPlan()
-    self:Print(string.format("scan shard: %d of %d, %d unit(s), ~%d keys this hour",
+    self:Print(string.format(L["scan shard: %d of %d, %d unit(s), ~%d keys this hour"],
       plan.shard + 1, plan.share, plan.classes, plan.weight or 0))
   end
 end
@@ -59,55 +60,56 @@ end
 function TP:PrintMarket()
   self:UpdateMarket()
   local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
-  self:Print("realm: '" .. tostring(self.market.realm) .. "'")
-  self:Print("region: " .. tostring(self.market.region) .. " (" .. tostring(self.market.regionNumber) .. ")")
-  self:Print("ruleset: " .. tostring(self.market.ruleset) ..
-    (self.market.rulesetSource and (" (" .. self.market.rulesetSource .. ")") or ""))
+  self:Print(string.format(L["realm: '%s'"], tostring(self.market.realm)))
+  self:Print(string.format(L["region: %s (%s)"], tostring(self.market.region), tostring(self.market.regionNumber)))
+  self:Print(string.format(L["ruleset: %s"], tostring(self.market.ruleset)) ..
+    (self.market.rulesetSource and string.format(L[" (%s)"], L[tostring(self.market.rulesetSource)]) or ""))
   if self.market.ruleset == "unknown" then
     local names = self.market.realmCandidates or {}
-    self:Print("realm sources: " .. (#names > 0 and table.concat(names, " | ") or "none"))
-    self:Print("set it manually: /tradepost ruleset pve")
+    self:Print(string.format(L["realm sources: %s"], (#names > 0 and table.concat(names, " | ") or L["none"])))
+    self:Print(L["set it manually: /tradepost ruleset pve"])
   end
-  self:Print("faction: " .. tostring(self.market.faction))
-  self:Print("house: " .. tostring(self.market.house))
-  self:Print("key: " .. tostring(self.market.key))
-  self:Print("zone: " .. tostring(GetZoneText and GetZoneText() or "?") ..
-    " / " .. tostring(GetSubZoneText and GetSubZoneText() or "?") ..
-    " (map " .. tostring(mapID) .. ")")
+  self:Print(string.format(L["faction: %s"], tostring(self.market.faction)))
+  self:Print(string.format(L["house: %s"], tostring(self.market.house)))
+  self:Print(string.format(L["key: %s"], tostring(self.market.key)))
+  self:Print(string.format(L["zone: %s / %s (map %s)"],
+    tostring(GetZoneText and GetZoneText() or "?"),
+    tostring(GetSubZoneText and GetSubZoneText() or "?"),
+    tostring(mapID)))
 end
 
 function TP:PrintHelp()
-  self:Print("commands:")
-  self:Print("  /tradepost                  open the settings panel")
-  self:Print("  /tradepost scan [force]     scan the auction house")
-  self:Print("  /tradepost status           local data and throttle state")
-  self:Print("  /tradepost market           market detection details")
-  self:Print("  /tradepost house auto/alliance/horde/neutral")
-  self:Print("  /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc")
-  self:Print("  /tradepost tooltips on/off  price tooltips")
-  self:Print("  /tradepost trend on/off     show the 24h price change in tooltips")
-  self:Print("  /tradepost age on/off       show price age")
-  self:Print("  /tradepost supply on/off    show total supply")
-  self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
-  self:Print("  /tradepost backup [on/off/scan]  browse-based backup full scan")
-  self:Print("  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)")
-  self:Print("  /tradepost browse           open the auction data browser")
-  self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
-  self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
-  self:Print("  /tradepost watch sync       rebuild the Auctionator watchlist")
-  self:Print("  /tradepost alert <id|key> above|below <gold>  set a local price alert")
-  self:Print("  /tradepost alert clear <id|key>  remove a local price alert")
-  self:Print("  /tradepost alerts           list local price alerts")
-  self:Print("  /tradepost favourites on/off mirror Auctionator favourites into the watchlist")
-  self:Print("  /tradepost favorites sync   push the watchlist into the default AH stars")
-  self:Print("  /tradepost login            get a short web login code")
-  self:Print("  /tradepost bridge [on/off]  Auctionator display bridge")
-  self:Print("  /tradepost bridgetest [id]  original vs current Auctionator price")
-  self:Print("  /tradepost export [clear/save/local] buffer status / flush / local test")
-  self:Print("  /tradepost meta status|start|stop|force|enable|disable  full item metadata backfill (admin)")
-  self:Print("  /tradepost clear            clear local prices for this market")
-  self:Print("  /tradepost debug            toggle debug output")
-  self:Print("  /tradepost lasterror        show the last caught error")
+  self:Print(L["commands:"])
+  self:Print(L["  /tradepost                  open the settings panel"])
+  self:Print(L["  /tradepost scan [force]     scan the auction house"])
+  self:Print(L["  /tradepost status           local data and throttle state"])
+  self:Print(L["  /tradepost market           market detection details"])
+  self:Print(L["  /tradepost house auto/alliance/horde/neutral"])
+  self:Print(L["  /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc"])
+  self:Print(L["  /tradepost tooltips on/off  price tooltips"])
+  self:Print(L["  /tradepost trend on/off     show the 24h price change in tooltips"])
+  self:Print(L["  /tradepost age on/off       show price age"])
+  self:Print(L["  /tradepost supply on/off    show total supply"])
+  self:Print(L["  /tradepost ring [now/on/off/count N]  live data ring"])
+  self:Print(L["  /tradepost backup [on/off/scan]  browse-based backup full scan"])
+  self:Print(L["  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)"])
+  self:Print(L["  /tradepost browse           open the auction data browser"])
+  self:Print(L["  /tradepost minimap [on/off] show or hide the minimap button"])
+  self:Print(L["  /tradepost watch [id/key]   toggle a watched item / list the watchlist"])
+  self:Print(L["  /tradepost watch sync       rebuild the Auctionator watchlist"])
+  self:Print(L["  /tradepost alert <id|key> above|below <gold>  set a local price alert"])
+  self:Print(L["  /tradepost alert clear <id|key>  remove a local price alert"])
+  self:Print(L["  /tradepost alerts           list local price alerts"])
+  self:Print(L["  /tradepost favourites on/off mirror Auctionator favourites into the watchlist"])
+  self:Print(L["  /tradepost favorites sync   push the watchlist into the default AH stars"])
+  self:Print(L["  /tradepost login            get a short web login code"])
+  self:Print(L["  /tradepost bridge [on/off]  Auctionator display bridge"])
+  self:Print(L["  /tradepost bridgetest [id]  original vs current Auctionator price"])
+  self:Print(L["  /tradepost export [clear/save/local] buffer status / flush / local test"])
+  self:Print(L["  /tradepost meta status|start|stop|force|enable|disable  full item metadata backfill (admin)"])
+  self:Print(L["  /tradepost clear            clear local prices for this market"])
+  self:Print(L["  /tradepost debug            toggle debug output"])
+  self:Print(L["  /tradepost lasterror        show the last caught error"])
 end
 
 SLASH_TRADEPOST1 = "/tradepost"
@@ -128,12 +130,12 @@ SlashCmdList["TRADEPOST"] = function(msg)
     elseif rest == "alliance" or rest == "horde" or rest == "neutral" then
       TP:SetConfig("houseOverride", rest)
     else
-      TP:Print("usage: /tradepost house auto/alliance/horde/neutral")
+      TP:Print(L["usage: /tradepost house auto/alliance/horde/neutral"])
       return
     end
     TP:UpdateMarket()
-    TP:Print("house override: " .. tostring(TP.config.houseOverride or "auto") ..
-      " -> " .. TP:MarketKey())
+    TP:Print(string.format(L["house override: %s -> %s"],
+      tostring(TP.config.houseOverride or "auto"), TP:MarketKey()))
   elseif command == "share" then
     if rest == "" then
       local share = TP:ScanShare()
@@ -142,27 +144,27 @@ SlashCmdList["TRADEPOST"] = function(msg)
         text = text .. " · " .. TP:ScanShareDetail(share)
       end
       if TP:ScanShareIsManual() then
-        text = text .. " (manual)"
+        text = text .. L[" (manual)"]
       elseif TP:ScanShareSuggestion() then
-        text = text .. " (server)"
+        text = text .. L[" (server)"]
       else
-        text = text .. " (default)"
+        text = text .. L[" (default)"]
       end
-      TP:Print("scan share: " .. text)
+      TP:Print(string.format(L["scan share: %s"], text))
       local suggested = TP:ScanShareSuggestion()
       if suggested then
         local active = TP.companion and TP.companion.active24
-        TP:Print("server suggests: " .. TP:ScanShareLabel(suggested) ..
-          (active and (" based on " .. active .. " active in 24 h") or ""))
+        TP:Print(string.format(L["server suggests: %s"], TP:ScanShareLabel(suggested)) ..
+          (active and string.format(L[" based on %s active in 24 h"], active) or ""))
       end
-      TP:Print("usage: /tradepost share N|auto")
+      TP:Print(L["usage: /tradepost share N|auto"])
       return
     end
     if rest == "auto" then
       TP:SetConfig("scanShareManual", false)
       local share = TP:ScanShare()
-      TP:Print("scan share: " .. TP:ScanShareLabel(share) ..
-        (TP:ScanShareSuggestion() and " (server suggestion)" or " (default)"))
+      TP:Print(string.format(L["scan share: %s"], TP:ScanShareLabel(share) ..
+        (TP:ScanShareSuggestion() and L[" (server suggestion)"] or L[" (default)"])))
       if TP.settings and TP.settings.refresh then
         TP.settings.refresh()
       end
@@ -176,7 +178,7 @@ SlashCmdList["TRADEPOST"] = function(msg)
       end
     end
     if not valid then
-      TP:Print("usage: /tradepost share 1|2|5|10|20|50|100|1000|auto")
+      TP:Print(L["usage: /tradepost share 1|2|5|10|20|50|100|1000|auto"])
       return
     end
     TP:SetConfig("scanShare", value)
@@ -185,44 +187,45 @@ SlashCmdList["TRADEPOST"] = function(msg)
     if value > 1 then
       text = text .. " · " .. TP:ScanShareDetail(value)
     end
-    TP:Print("scan share: " .. text .. " (manual)")
+    TP:Print(string.format(L["scan share: %s"], text .. L[" (manual)"]))
     if TP.settings and TP.settings.refresh then
       TP.settings.refresh()
     end
   elseif command == "backup" then
     if rest == "on" then
       TP:SetConfig("backupScan", true)
-      TP:Print("backup scan on")
+      TP:Print(L["backup scan on"])
     elseif rest == "off" then
       TP:SetConfig("backupScan", false)
-      TP:Print("backup scan off")
+      TP:Print(L["backup scan off"])
     elseif rest == "scan" or rest == "now" then
       if not TP:StartBackupScan(TP.scan.attemptId or 0, "manual") then
-        TP:Print("backup scan did not start")
+        TP:Print(L["backup scan did not start"])
       end
     else
-      TP:Print("backup scan: " .. TP:BackupScanStatus())
-      TP:Print("usage: /tradepost backup on|off|scan")
+      TP:Print(string.format(L["backup scan: %s"], TP:BackupScanStatus()))
+      TP:Print(L["usage: /tradepost backup on|off|scan"])
     end
   elseif command == "ruleset" then
     local value = rest ~= "" and rest or "auto"
     if not TP:SetRulesetOverride(value) then
-      TP:Print("usage: /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc")
+      TP:Print(L["usage: /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc"])
       return
     end
-    TP:Print("ruleset: " .. TP:MarketKey() .. " (" .. tostring(TP.config.rulesetOverride) .. ")")
+    TP:Print(string.format(L["ruleset: %s (%s)"], TP:MarketKey(),
+      tostring(TP.config.rulesetOverride)))
   elseif command == "tooltips" then
     TP:SetConfig("tooltips", rest ~= "off")
-    TP:Print("tooltips: " .. tostring(TP.config.tooltips))
+    TP:Print(string.format(L["tooltips: %s"], tostring(TP.config.tooltips)))
   elseif command == "trend" then
     TP:SetConfig("tooltipTrend", rest ~= "off")
-    TP:Print("tooltip trend: " .. tostring(TP.config.tooltipTrend))
+    TP:Print(string.format(L["tooltip trend: %s"], tostring(TP.config.tooltipTrend)))
   elseif command == "age" then
     TP:SetConfig("showAge", rest ~= "off")
-    TP:Print("show age: " .. tostring(TP.config.showAge))
+    TP:Print(string.format(L["show age: %s"], tostring(TP.config.showAge)))
   elseif command == "supply" then
     TP:SetConfig("showSupply", rest ~= "off")
-    TP:Print("show supply: " .. tostring(TP.config.showSupply))
+    TP:Print(string.format(L["show supply: %s"], tostring(TP.config.showSupply)))
   elseif command == "clear" then
     TP:ClearLocal()
   elseif command == "ring" then
@@ -235,7 +238,7 @@ SlashCmdList["TRADEPOST"] = function(msg)
       TP:RingStatus()
     elseif sub == "off" then
       TP:SetConfig("ring", false)
-      TP:Print("ring off")
+      TP:Print(L["ring off"])
     elseif sub == "count" then
       TP:RingSetCount(arg)
     else
@@ -260,10 +263,10 @@ SlashCmdList["TRADEPOST"] = function(msg)
   elseif command == "minimap" then
     if rest == "on" then
       TP:SetMinimapVisible(true)
-      TP:Print("minimap button shown")
+      TP:Print(L["minimap button shown"])
     elseif rest == "off" then
       TP:SetMinimapVisible(false)
-      TP:Print("minimap button hidden")
+      TP:Print(L["minimap button hidden"])
     else
       TP:ToggleMinimap()
     end
@@ -273,9 +276,9 @@ SlashCmdList["TRADEPOST"] = function(msg)
     elseif rest == "" or rest == "list" then
       local keys = TP:WatchKeys()
       if #keys == 0 then
-        TP:Print("watchlist is empty. Use /tradepost watch <itemID> or right-click a browser row.")
+        TP:Print(L["watchlist is empty. Use /tradepost watch <itemID> or right-click a browser row."])
       else
-        TP:Print("watchlist (" .. #keys .. "):")
+        TP:Print(string.format(L["watchlist (%d):"], #keys))
         for _, key in ipairs(keys) do
           local itemID = tonumber(key:match("^[igp]:(%d+)"))
           local meta = itemID and TP:GetItemMeta(itemID, false) or nil
@@ -288,11 +291,11 @@ SlashCmdList["TRADEPOST"] = function(msg)
       if id then
         key = "i:" .. id
       elseif not key:match("^[igp]:") then
-        TP:Print("usage: /tradepost watch <itemID / i:id / g:id:ilvl>")
+        TP:Print(L["usage: /tradepost watch <itemID / i:id / g:id:ilvl>"])
         return
       end
       local watched = TP:ToggleWatch(key)
-      TP:Print((watched and "watching " or "unwatched ") .. key)
+      TP:Print(string.format(watched and L["watching %s"] or L["unwatched %s"], key))
     end
   elseif command == "alert" then
     local sub = string.match(rest or "", "^(%S*)")
@@ -300,25 +303,25 @@ SlashCmdList["TRADEPOST"] = function(msg)
       local arg = string.match(rest or "", "^%S+%s*(.*)$")
       local key = TP:AlertKeyFromInput(arg)
       if not key then
-        TP:Print("usage: /tradepost alert clear <id|key>")
+        TP:Print(L["usage: /tradepost alert clear <id|key>"])
         return
       end
       if TP:ClearAlert(key) then
-        TP:Print("alert cleared for " .. key)
+        TP:Print(string.format(L["alert cleared for %s"], key))
       else
-        TP:Print("no alert for " .. key)
+        TP:Print(string.format(L["no alert for %s"], key))
       end
     else
       local target, dir, gold = string.match(rest or "", "^(%S+)%s+(%S+)%s+(%S+)$")
       local key = target and TP:AlertKeyFromInput(target) or nil
       local amount = gold and tonumber(gold) or nil
       if not key or (dir ~= "above" and dir ~= "below") or not amount or amount <= 0 then
-        TP:Print("usage: /tradepost alert <id|key> above|below <gold>")
+        TP:Print(L["usage: /tradepost alert <id|key> above|below <gold>"])
         return
       end
       local alert = TP:SetAlert(key, dir, math.floor(amount * 10000 + 0.5))
-      TP:Print(string.format("alert set: %s %s %s",
-        key, dir, TP:MoneyText(alert.threshold)))
+      TP:Print(string.format(L["alert set: %s %s %s"],
+        key, L[dir], TP:MoneyText(alert.threshold)))
     end
   elseif command == "alerts" then
     TP:PrintAlerts()
@@ -330,10 +333,10 @@ SlashCmdList["TRADEPOST"] = function(msg)
       TP:SyncAuctionatorFavourites(true)
     elseif rest == "off" then
       TP:SetConfig("auctionatorFavourites", false)
-      TP:Print("Auctionator favourites sync off")
+      TP:Print(L["Auctionator favourites sync off"])
     else
-      TP:Print("Auctionator favourites sync: " ..
-        tostring(TP.config.auctionatorFavourites ~= false))
+      TP:Print(string.format(L["Auctionator favourites sync: %s"],
+        tostring(TP.config.auctionatorFavourites ~= false)))
       TP:SyncAuctionatorFavourites(true)
     end
   elseif command == "login" then
@@ -343,7 +346,7 @@ SlashCmdList["TRADEPOST"] = function(msg)
       TP:ClearExport()
     elseif rest == "save" then
       if TP:SaveExport() then
-        TP:Print("export saved to disk")
+        TP:Print(L["export saved to disk"])
       end
     elseif rest == "local" then
       TP:ExportLocal()
@@ -369,14 +372,14 @@ SlashCmdList["TRADEPOST"] = function(msg)
     end
   elseif command == "debug" then
     TP:SetConfig("debug", not TP.config.debug)
-    TP:Print("debug: " .. tostring(TP.config.debug))
+    TP:Print(string.format(L["debug: %s"], tostring(TP.config.debug)))
   elseif command == "lasterror" then
     local lastError = TRADEPOST_DB and TRADEPOST_DB.lastError
     if lastError then
-      TP:Print(string.format("%s: %s (%s)",
+      TP:Print(string.format(L["%s: %s (%s)"],
         tostring(lastError.area), tostring(lastError.err), date("%H:%M:%S", lastError.at)))
     else
-      TP:Print("no error recorded")
+      TP:Print(L["no error recorded"])
     end
   elseif command == "help" then
     TP:PrintHelp()

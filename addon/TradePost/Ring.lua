@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local WINDOW = 300
 local DEFAULT_SLOTS = 64
@@ -90,7 +91,7 @@ function TP:ApplyRing(data, targetWindow)
     if not live.base or data.base ~= live.base then
       if not live.needsFull then
         live.needsFull = true
-        self:Print("live price data is out of sync; requesting a full snapshot.")
+        self:Print(L["live price data is out of sync; requesting a full snapshot."])
         self:RequestRingResync()
       end
       return false
@@ -248,7 +249,7 @@ function TP:RingWarnWrap()
     return
   end
   self.ring.wrapWarned = true
-  self:Print("live data ring wrapped; /reload to continue live updates")
+  self:Print(L["live data ring wrapped; /reload to continue live updates"])
 end
 
 function TP:RingTick()
@@ -279,7 +280,7 @@ function TP:InitRing()
   if not self:CompanionReady() then
     if not self.ringCompanionWarned then
       self.ringCompanionWarned = true
-      self:Print("live data ring needs the TradePost companion (not detected).")
+      self:Print(L["live data ring needs the TradePost companion (not detected)."])
     end
     return
   end
@@ -307,17 +308,17 @@ function TP:RingNow(window)
 
   local live = self.live and self.live[self:MarketKey()]
   if live and live.window == window then
-    self:Print("ring window " .. window .. " already applied (seq " .. tostring(live.seq) .. ")")
+    self:Print(string.format(L["ring window %d already applied (seq %s)"], window, tostring(live.seq)))
     return
   end
 
   local applied = self:LoadRingWindow(window, true)
   if applied then
-    self:Print("ring loaded window " .. window)
+    self:Print(string.format(L["ring loaded window %d"], window))
   elseif self.ring and self.ring.lastWindow == window then
-    self:Print("ring window " .. window .. " already loaded")
+    self:Print(string.format(L["ring window %d already loaded"], window))
   else
-    self:Print("ring window " .. window .. " not applied (missing, stale, or disabled)")
+    self:Print(string.format(L["ring window %d not applied (missing, stale, or disabled)"], window))
   end
 end
 
@@ -329,25 +330,25 @@ function TP:RingStatus()
       count = count + 1
     end
   end
-  self:Print("ring: " .. (self.config.ring and "on" or "off") ..
-    "  slots=" .. tostring(self.config.ringSlots) ..
-    "  window=" .. tostring(self.config.ringWindow) ..
-    "  lastWindow=" .. tostring(self.ring and self.ring.lastWindow))
+  self:Print(string.format(L["ring: %s  slots=%s  window=%s  lastWindow=%s"],
+    (self.config.ring and L["on"] or L["off"]),
+    tostring(self.config.ringSlots),
+    tostring(self.config.ringWindow),
+    tostring(self.ring and self.ring.lastWindow)))
   if live then
-    self:Print("live: seq=" .. tostring(live.seq) ..
-      "  items=" .. count ..
-      "  generated=" .. tostring(live.generated))
+    self:Print(string.format(L["live: seq=%s  items=%d  generated=%s"],
+      tostring(live.seq), count, tostring(live.generated)))
   end
 end
 
 function TP:RingSetCount(count)
   count = tonumber(count)
   if not count or count < 1 then
-    self:Print("usage: /tradepost ring count <n>")
+    self:Print(L["usage: /tradepost ring count <n>"])
     return
   end
   self:SetConfig("ringSlots", count)
   self.ring.lastWindow = nil
   self.ring.lastSeq = 0
-  self:Print("ring slots set to " .. count .. " (reload to reset loaded slots)")
+  self:Print(string.format(L["ring slots set to %d (reload to reset loaded slots)"], count))
 end
