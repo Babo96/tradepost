@@ -21,7 +21,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods/exec"]
-    resourceNames: ["postgres-0"]
+    resourceNames: ["tradepost-postgres-0"]
     verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -78,7 +78,7 @@ spec:
                   set -eu
                   stamp="$(date +%Y%m%d-%H%M%S)"
                   target="/backups/tradepost-${stamp}.sql.gz"
-                  kubectl exec -n tradepost postgres-0 -- \
+                  kubectl exec -n tradepost tradepost-postgres-0 -- \
                     pg_dump --clean --if-exists --no-owner --no-privileges \
                       -U tradepost -d tradepost | gzip -9 >"$target.partial"
                   test -s "$target.partial"

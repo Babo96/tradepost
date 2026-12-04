@@ -1,7 +1,8 @@
 # Database backup and restore
 
-The TradePost API keeps its data in Postgres (`tradepost` StatefulSet,
-`postgres-0`). Backups run `pg_dump` inside the pod through `kubectl exec`,
+The TradePost API keeps its data in Postgres (StatefulSet `tradepost-postgres`,
+pod `tradepost-postgres-0` in namespace `tradepost`). Backups run `pg_dump`
+inside the pod through `kubectl exec`,
 gzip the plain-SQL dump on the operator machine, and write a timestamped file.
 No credentials are stored in the scripts: the pod uses local/peer auth, or you
 export `PGPASSWORD` for the remote session before running them.
@@ -10,16 +11,23 @@ export `PGPASSWORD` for the remote session before running them.
 
 ```sh
 cd server
-NAMESPACE=tradepost POD=postgres-0 DB_NAME=tradepost DB_USER=tradepost \
-  ./deploy/backup/backup.sh
+./deploy/backup/backup.sh
 # or from the repository root:
 make db-backup
 ```
 
-Defaults: `NAMESPACE=tradepost`, `POD=postgres-0`, `DB_NAME=tradepost`,
-`DB_USER=tradepost`, `BACKUP_DIR=./backups`. Set `CONTAINER` if the Postgres
-container is not the pod's default. The output name is
-`<db>-YYYYmmdd-HHMMSS.sql.gz`.
+Defaults: `NAMESPACE=tradepost`, `POD=tradepost-postgres-0`,
+`DB_NAME=tradepost`, `DB_USER=tradepost`, `BACKUP_DIR=./backups`. Set
+`CONTAINER` if the Postgres container is not the pod's default. The output name
+is `<db>-YYYYmmdd-HHMMSS.sql.gz`.
+
+For another stack, override the pod and database names (not the defaults
+themselves):
+
+```sh
+NAMESPACE=other-ns POD=other-postgres-0 DB_NAME=other_db DB_USER=postgres \
+  ./deploy/backup/backup.sh
+```
 
 The dump uses `--clean --if-exists`, so it can be replayed over an existing
 database. It includes the schema and data but not ownership or privileges.
@@ -44,10 +52,17 @@ Restoring replaces objects in the target database and is destructive.
 
 ```sh
 cd server
-CONFIRM=yes NAMESPACE=tradepost POD=postgres-0 DB_NAME=tradepost DB_USER=tradepost \
-  ./deploy/backup/restore.sh backups/tradepost-20260101-031500.sql.gz
+CONFIRM=yes ./deploy/backup/restore.sh backups/tradepost-20260101-031500.sql.gz
 # or from the repository root:
 make db-restore BACKUP_FILE=backups/tradepost-20260101-031500.sql.gz
+```
+
+The restore uses the same defaults (`POD=tradepost-postgres-0`). To target a
+different stack or a scratch database, override them explicitly:
+
+```sh
+CONFIRM=yes NAMESPACE=other-ns POD=other-postgres-0 DB_NAME=scratch_db DB_USER=postgres \
+  ./deploy/backup/restore.sh backups/tradepost-20260101-031500.sql.gz
 ```
 
 The script refuses to run without `CONFIRM=yes`, validates the gzip archive,
@@ -58,7 +73,8 @@ race the restore, then scale it back up afterwards.
 ## Scheduled backups
 
 `deploy/backup/cronjob.yaml` is a sample daily backup at 03:15 UTC. It creates a
-ServiceAccount, a namespaced Role allowing `pods/exec` on `postgres-0`, a 20Gi
+ServiceAccount, a namespaced Role allowing `pods/exec` on
+`tradepost-postgres-0`, a 20Gi
 PVC, and a CronJob that keeps the newest 7 dumps (7-day retention). Adjust the
 namespace, pod name, storage class and image for your cluster before applying:
 

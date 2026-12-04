@@ -5,7 +5,7 @@
 set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-tradepost}"
-POD="${POD:-postgres-0}"
+POD="${POD:-tradepost-postgres-0}"
 CONTAINER="${CONTAINER:-}"
 DB_NAME="${DB_NAME:-tradepost}"
 DB_USER="${DB_USER:-tradepost}"
