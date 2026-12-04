@@ -17,7 +17,21 @@ type stateFile struct {
 	LoginCode      string            `json:"login_code,omitempty"`
 	LoginCharacter string            `json:"login_character,omitempty"`
 	LoginExpires   int64             `json:"login_expires,omitempty"`
+	RecentScans    []ScanRecord      `json:"recent_scans,omitempty"`
 }
+
+// ScanRecord is one export scan shown in the dashboard and persisted so the
+// history survives restarts. Uploaded is "", "ok" or "error".
+type ScanRecord struct {
+	Market    string `json:"market"`
+	ScannedAt int64  `json:"scanned_at"`
+	Items     int    `json:"items"`
+	Hash      string `json:"hash,omitempty"`
+	Uploaded  string `json:"uploaded,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+const maxRecentScans = 10
 
 func statePath() string {
 	dir, err := os.UserConfigDir()
@@ -125,5 +139,22 @@ func loadMeta(server, clientID string) map[string]string {
 func saveMeta(server, clientID string, items map[string]string) error {
 	state := stateFor(server, clientID)
 	state.Items = items
+	return writeState(state)
+}
+
+func loadRecentScans(server, clientID string) []ScanRecord {
+	records := stateFor(server, clientID).RecentScans
+	if len(records) > maxRecentScans {
+		records = records[len(records)-maxRecentScans:]
+	}
+	return records
+}
+
+func saveRecentScans(server, clientID string, records []ScanRecord) error {
+	state := stateFor(server, clientID)
+	if len(records) > maxRecentScans {
+		records = records[len(records)-maxRecentScans:]
+	}
+	state.RecentScans = records
 	return writeState(state)
 }

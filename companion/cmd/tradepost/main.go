@@ -18,6 +18,7 @@ import (
 	"github.com/babo96/tradepost/companion/internal/browser"
 	"github.com/babo96/tradepost/companion/internal/config"
 	"github.com/babo96/tradepost/companion/internal/dashboard"
+	"github.com/babo96/tradepost/companion/internal/notify"
 	syncsvc "github.com/babo96/tradepost/companion/internal/sync"
 	"github.com/babo96/tradepost/companion/internal/tray"
 	"github.com/babo96/tradepost/companion/internal/update"
@@ -28,6 +29,9 @@ var version = "0.2.25"
 
 func main() {
 	setupLogging()
+	// Windows notifications reuse the tray balloon; other platforms use their
+	// own notifier and ignore the presenter.
+	notify.SetPresenter(tray.ShowBalloon)
 	if len(os.Args) < 2 {
 		// Opening tradepost.exe starts the companion and tray icon.
 		os.Args = append(os.Args, "run")

@@ -16,6 +16,7 @@ import (
 	"github.com/babo96/tradepost/companion/internal/api"
 	"github.com/babo96/tradepost/companion/internal/config"
 	"github.com/babo96/tradepost/companion/internal/export"
+	"github.com/babo96/tradepost/companion/internal/notify"
 	"github.com/babo96/tradepost/companion/internal/wow"
 )
 
@@ -33,24 +34,32 @@ const (
 )
 
 type Status struct {
-	Running        bool   `json:"running"`
-	LastSync       int64  `json:"last_sync"`
-	LastUpload     int64  `json:"last_upload"`
-	LastDownload   int64  `json:"last_download"`
-	Market         string `json:"market"`
-	Version        int64  `json:"version"`
-	Items          int    `json:"items"`
-	Accepted       int    `json:"accepted"`
-	Rejected       int    `json:"rejected"`
-	Meta           int    `json:"meta"`
-	Watch          int    `json:"watch"`
-	LoginCode      string `json:"login_code,omitempty"`
-	LoginCharacter string `json:"login_character,omitempty"`
-	LoginExpires   int64  `json:"login_expires,omitempty"`
-	RingSlot       string `json:"ring_slot"`
-	Error          string `json:"error"`
-	Account        string `json:"account"`
-	SavedVariables string `json:"saved_variables"`
+	Running        bool          `json:"running"`
+	LastSync       int64         `json:"last_sync"`
+	LastUpload     int64         `json:"last_upload"`
+	LastDownload   int64         `json:"last_download"`
+	Market         string        `json:"market"`
+	Version        int64         `json:"version"`
+	Items          int           `json:"items"`
+	Accepted       int           `json:"accepted"`
+	Rejected       int           `json:"rejected"`
+	Meta           int           `json:"meta"`
+	Watch          int           `json:"watch"`
+	LoginCode      string        `json:"login_code,omitempty"`
+	LoginCharacter string        `json:"login_character,omitempty"`
+	LoginExpires   int64         `json:"login_expires,omitempty"`
+	Character      string        `json:"character,omitempty"`
+	RingSlot       string        `json:"ring_slot"`
+	Error          string        `json:"error"`
+	Account        string        `json:"account"`
+	SavedVariables string        `json:"saved_variables"`
+	Share          int           `json:"share"`
+	Active24       int           `json:"active_24h"`
+	LocalItems     int           `json:"local_items"`
+	LocalLastScan  int64         `json:"local_last_scan"`
+	RecentScans    []ScanRecord  `json:"recent_scans"`
+	Alerts         []api.Alert   `json:"alerts"`
+	Coverage       *api.Coverage `json:"coverage,omitempty"`
 }
 
 type Service struct {
@@ -79,6 +88,7 @@ type Service struct {
 	dataAddonAt       time.Time
 	watch             []string
 	watchAt           int64
+	lastUploadError   string
 	status            Status
 }
 
@@ -127,6 +137,8 @@ func New(cfg config.Config) (*Service, error) {
 			LoginCharacter: loginCharacter,
 			LoginExpires:   loginExpires,
 			SavedVariables: wow.SavedVariablesFile(cfg.WowDir, account),
+			RecentScans:    loadRecentScans(cfg.Server, cfg.ClientID),
+			Alerts:         []api.Alert{},
 		},
 	}
 	return service, nil
@@ -177,11 +189,18 @@ func (s *Service) sync(ctx context.Context) error {
 	if data.Active != "" {
 		s.mu.Lock()
 		s.activeCharacter = data.Active
+		s.status.Character = data.Active
 		s.mu.Unlock()
 	}
 	if data.ActiveMarket != "" {
 		s.mu.Lock()
 		s.activeMarket = data.ActiveMarket
+		s.mu.Unlock()
+	}
+	if latest := latestScan(data.Scans); latest != nil {
+		s.mu.Lock()
+		s.status.LocalItems = len(latest.Items)
+		s.status.LocalLastScan = latest.ScannedAt
 		s.mu.Unlock()
 	}
 	shareMarket := s.activeMarket
@@ -196,6 +215,8 @@ func (s *Service) sync(ctx context.Context) error {
 			changed := suggestion.Share != s.share || suggestion.Active24h != s.active24
 			s.share = suggestion.Share
 			s.active24 = suggestion.Active24h
+			s.status.Share = suggestion.Share
+			s.status.Active24 = suggestion.Active24h
 			latest, addonURL := s.addonLatest, s.addonURL
 			share, active := s.share, s.active24
 			s.mu.Unlock()
@@ -204,6 +225,11 @@ func (s *Service) sync(ctx context.Context) error {
 					log.Printf("companion status: %v", err)
 				}
 			}
+		}
+		if coverage, err := s.client.Coverage(ctx, shareMarket); err == nil {
+			s.mu.Lock()
+			s.status.Coverage = &coverage
+			s.mu.Unlock()
 		}
 	}
 	if data.CompanionRequest > s.lastCompanionReq {
@@ -219,6 +245,7 @@ func (s *Service) sync(ctx context.Context) error {
 	s.applyRingRequest(data.RingRequest)
 	s.syncAuth(ctx, data)
 	s.syncWatch(ctx, data)
+	s.syncAlerts(ctx)
 	newScans := make([]export.Scan, 0, len(data.Scans))
 	for _, scan := range data.Scans {
 		if !s.uploaded[scan.Hash] {
@@ -309,8 +336,15 @@ func (s *Service) sync(ctx context.Context) error {
 		}
 		result, err := s.client.Ingest(ctx, payload, newMeta)
 		if err != nil {
+			s.notifyUploadError(err)
+			errs := map[string]string{}
+			for _, scan := range newScans {
+				errs[scan.Hash] = err.Error()
+			}
+			s.recordRecentScans(data.Scans, errs)
 			return fmt.Errorf("upload: %w", err)
 		}
+		s.lastUploadError = ""
 		if batch != nil {
 			// The server accepted the batch; let the addon advance. If this
 			// write fails, the batch stays pending and will be re-sent.
@@ -341,6 +375,8 @@ func (s *Service) sync(ctx context.Context) error {
 		s.status.Meta = result.Meta
 		s.mu.Unlock()
 	}
+
+	s.recordRecentScans(data.Scans, nil)
 
 	meta, err := s.client.Meta(ctx)
 	if err != nil {
@@ -590,6 +626,113 @@ func (s *Service) syncWatch(ctx context.Context, data export.Data) {
 	s.watchAt = remote.UpdatedAt
 	s.mu.Lock()
 	s.status.Watch = len(remote.Items)
+	s.mu.Unlock()
+}
+
+func (s *Service) syncAlerts(ctx context.Context) {
+	pending, err := s.client.AlertsPending(ctx)
+	if err != nil {
+		log.Printf("alerts: %v", err)
+		return
+	}
+	s.mu.Lock()
+	s.status.Alerts = pending.Alerts
+	s.mu.Unlock()
+	if len(pending.Alerts) == 0 || !s.cfg.Notifications {
+		return
+	}
+	ids := make([]int64, 0, len(pending.Alerts))
+	for _, alert := range pending.Alerts {
+		notify.Notify("TradePost alert", alertBody(alert))
+		ids = append(ids, alert.ID)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if _, err := s.client.AlertsAck(ctx, ids); err != nil {
+		log.Printf("alerts ack: %v", err)
+	}
+}
+
+func alertBody(alert api.Alert) string {
+	direction := alert.Direction
+	if direction == "" {
+		direction = "near"
+	}
+	return fmt.Sprintf("%s: %s is %s the %.2fg threshold (now %.2fg)",
+		alert.Character, alert.Key, direction, float64(alert.Threshold)/10000, float64(alert.Price)/10000)
+}
+
+func (s *Service) notifyUploadError(err error) {
+	message := err.Error()
+	if message == s.lastUploadError {
+		return
+	}
+	s.lastUploadError = message
+	notify.Notify("TradePost upload failed", message)
+}
+
+func latestScan(scans []export.Scan) *export.Scan {
+	var latest *export.Scan
+	for i := range scans {
+		if latest == nil || scans[i].ScannedAt >= latest.ScannedAt {
+			latest = &scans[i]
+		}
+	}
+	return latest
+}
+
+// recordRecentScans rebuilds the dashboard history from the export and keeps
+// upload outcomes. Empty exports leave the previous persisted history intact.
+func (s *Service) recordRecentScans(scans []export.Scan, errs map[string]string) {
+	if len(scans) == 0 {
+		return
+	}
+	s.mu.Lock()
+	previous := make(map[string]ScanRecord, len(s.status.RecentScans))
+	for _, record := range s.status.RecentScans {
+		previous[record.Hash] = record
+	}
+	s.mu.Unlock()
+
+	records := make([]ScanRecord, 0, len(scans))
+	for _, scan := range scans {
+		record := ScanRecord{
+			Market:    scan.Market,
+			ScannedAt: scan.ScannedAt,
+			Items:     len(scan.Items),
+			Hash:      scan.Hash,
+		}
+		switch {
+		case s.uploaded[scan.Hash]:
+			record.Uploaded = "ok"
+		case errs[scan.Hash] != "":
+			record.Uploaded = "error"
+			record.Error = errs[scan.Hash]
+		case previous[scan.Hash].Uploaded != "":
+			record.Uploaded = previous[scan.Hash].Uploaded
+			record.Error = previous[scan.Hash].Error
+		}
+		records = append(records, record)
+	}
+	sort.Slice(records, func(i, j int) bool {
+		if records[i].ScannedAt != records[j].ScannedAt {
+			return records[i].ScannedAt < records[j].ScannedAt
+		}
+		return records[i].Hash < records[j].Hash
+	})
+	if len(records) > maxRecentScans {
+		records = records[len(records)-maxRecentScans:]
+	}
+	// Persist and expose newest first for the dashboard.
+	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
+		records[i], records[j] = records[j], records[i]
+	}
+	if err := saveRecentScans(s.cfg.Server, s.cfg.ClientID, records); err != nil {
+		log.Printf("recent scans: %v", err)
+	}
+	s.mu.Lock()
+	s.status.RecentScans = records
 	s.mu.Unlock()
 }
 

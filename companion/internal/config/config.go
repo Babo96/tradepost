@@ -26,6 +26,7 @@ type Config struct {
 	IntervalSeconds int    `json:"interval_seconds"`
 	DashboardAddr   string `json:"dashboard_addr"`
 	AddonSource     string `json:"addon_source"`
+	Notifications   bool   `json:"notifications"`
 }
 
 // SetupRequest is the payload submitted by the setup wizard or the settings
@@ -37,6 +38,7 @@ type SetupRequest struct {
 	RingSlots       int    `json:"ring_slots"`
 	IntervalSeconds int    `json:"interval_seconds"`
 	AddonSource     string `json:"addon_source"`
+	Notifications   *bool  `json:"notifications,omitempty"`
 }
 
 func DefaultPath() string {
@@ -56,6 +58,7 @@ func Defaults() Config {
 		IntervalSeconds: 60,
 		DashboardAddr:   DefaultAddr,
 		AddonSource:     "",
+		Notifications:   true,
 	}
 }
 

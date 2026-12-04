@@ -9,6 +9,7 @@ import (
 	"context"
 	"log"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -29,10 +30,13 @@ const (
 	trayCallbackMessage = 0x8000 + 1
 	trayUID             = 1
 	nimAdd              = 0
+	nimModify           = 1
 	nimDelete           = 2
 	nifMessage          = 0x00000001
 	nifIcon             = 0x00000002
 	nifTip              = 0x00000004
+	nifInfo             = 0x00000010
+	niifInfo            = 0x00000001
 	mfString            = 0x00000000
 	tpmRightButton      = 0x0002
 	tpmReturnCmd        = 0x0100
@@ -118,6 +122,7 @@ var (
 	trayApp  *app.App
 	trayURL  string
 	trayQuit func()
+	trayMu   sync.Mutex
 	trayNID  notifyIconData
 )
 
@@ -139,6 +144,27 @@ func Stop() {
 	if hwnd != 0 {
 		procPostMessageW.Call(hwnd, wmClose, 0, 0)
 	}
+}
+
+// ShowBalloon displays a notification-area balloon on the existing tray icon.
+// It is safe to call from any goroutine and does nothing before the icon exists.
+func ShowBalloon(title, body string) {
+	if atomic.LoadUintptr(&trayWindow) == 0 {
+		return
+	}
+	trayMu.Lock()
+	defer trayMu.Unlock()
+	if trayNID.CbSize == 0 {
+		return
+	}
+	nid := trayNID
+	nid.UFlags = nifInfo
+	nid.DwInfoFlags = niifInfo
+	title16, _ := syscall.UTF16FromString(title)
+	body16, _ := syscall.UTF16FromString(body)
+	copy(nid.SzInfoTitle[:], title16)
+	copy(nid.SzInfo[:], body16)
+	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
 }
 
 func run() {
@@ -172,6 +198,7 @@ func run() {
 	if icon == 0 {
 		icon, _, _ = procLoadIconW.Call(0, 32512) // IDI_APPLICATION
 	}
+	trayMu.Lock()
 	trayNID = notifyIconData{
 		HWnd:             syscall.Handle(hwnd),
 		UID:              trayUID,
@@ -182,7 +209,9 @@ func run() {
 	trayNID.CbSize = uint32(unsafe.Sizeof(trayNID))
 	tip, _ := syscall.UTF16FromString("TradePost Companion")
 	copy(trayNID.SzTip[:], tip)
-	if ok, _, err := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&trayNID))); ok == 0 {
+	ok, _, err := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&trayNID)))
+	trayMu.Unlock()
+	if ok == 0 {
 		log.Printf("tray: Shell_NotifyIcon add failed: %v", err)
 		procDestroyWindow.Call(hwnd)
 		return
@@ -217,11 +246,13 @@ func windowProc(hwnd syscall.Handle, message uint32, wParam, lParam uintptr) uin
 		procDestroyWindow.Call(uintptr(hwnd))
 		return 0
 	case wmDestroy:
+		trayMu.Lock()
 		if trayNID.CbSize != 0 {
 			trayNID.UFlags = 0
 			procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&trayNID)))
 			trayNID.CbSize = 0
 		}
+		trayMu.Unlock()
 		atomic.StoreUintptr(&trayWindow, 0)
 		procPostQuitMessage.Call(0)
 		if trayQuit != nil {

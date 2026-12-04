@@ -49,7 +49,25 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradePost Companion</title>
-<style>` + baseCSS + `</style>
+<style>` + baseCSS + `
+  .grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .card .value.small { font-size: 15px; }
+  .status-ok { color: #86efac; } .status-err { color: #fca5a5; } .status-pending { color: #fcd34d; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #374151; }
+  th { color: #9ca3af; font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  tr:last-child td { border-bottom: 0; }
+  .table-wrap { overflow-x: auto; }
+  ul.alerts { list-style: none; margin: 0; padding: 0; }
+  ul.alerts li { padding: 8px 0; border-bottom: 1px solid #374151; }
+  ul.alerts li:last-child { border-bottom: 0; }
+  .section { margin-top: 16px; }
+  @media (max-width: 560px) {
+    main { margin: 20px auto; padding: 0 14px 40px; }
+    .value { font-size: 16px; }
+    th, td { padding: 6px; }
+  }
+` + `</style>
 </head>
 <body>
 <main>
@@ -59,12 +77,17 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
   {{if .Setup}}<div class="notice bad">Setup required: {{.Reason}} — <a href="/setup" style="color:#fca5a5">open the setup wizard</a>.</div>{{end}}
 
   <div class="grid">
-    <div class="card"><div class="label">Server</div><div class="value" id="server">–</div></div>
+    <div class="card"><div class="label">Companion</div><div class="value" id="companion">–</div></div>
     <div class="card"><div class="label">Active market</div><div class="value" id="market">–</div></div>
-    <div class="card"><div class="label">Last sync</div><div class="value" id="lastSync">–</div></div>
+    <div class="card"><div class="label">Active character</div><div class="value" id="character">–</div></div>
     <div class="card"><div class="label">Snapshot</div><div class="value" id="snapshot">–</div></div>
-    <div class="card"><div class="label">Last upload</div><div class="value" id="lastUpload">–</div></div>
-    <div class="card"><div class="label">Last download</div><div class="value" id="lastDownload">–</div></div>
+    <div class="card"><div class="label">Local prices</div><div class="value" id="localItems">–</div><div class="muted" id="localScanAge"></div></div>
+    <div class="card"><div class="label">Suggested share</div><div class="value" id="share">–</div></div>
+    <div class="card"><div class="label">Active users (24h)</div><div class="value" id="active24">–</div></div>
+    <div class="card"><div class="label">Last upload</div><div class="value small" id="lastUpload">–</div></div>
+    <div class="card"><div class="label">Last download</div><div class="value small" id="lastDownload">–</div></div>
+    <div class="card"><div class="label">Last sync</div><div class="value small" id="lastSync">–</div></div>
+    <div class="card"><div class="label">Notifications</div><div class="value small" id="notifications">–</div></div>
     <div class="card" id="loginCard" style="display:none">
       <div class="label">Login code</div>
       <div class="value" id="loginCode" style="font-family: ui-monospace, monospace; letter-spacing: 2px; user-select: all;">–</div>
@@ -78,7 +101,28 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     <span id="message" class="sub" style="align-self:center"></span>
   </p>
 
-  <section class="card" id="updateCard" style="margin-bottom:16px">
+  <section class="card section" id="coverageCard">
+    <div class="label">Coverage</div>
+    <div class="value" id="coverage">–</div>
+    <div class="muted" id="coverageMeta"></div>
+  </section>
+
+  <section class="card section">
+    <div class="label" style="margin-bottom:8px">Recent scans</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Market</th><th>Scanned</th><th>Items</th><th>Upload</th></tr></thead>
+        <tbody id="scansBody"><tr><td colspan="4" class="muted">No scans yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card section">
+    <div class="label" style="margin-bottom:8px">Alerts</div>
+    <ul class="alerts" id="alertsList"><li class="muted">No pending alerts.</li></ul>
+  </section>
+
+  <section class="card" id="updateCard" style="margin-top:16px">
     <div class="row" style="justify-content:space-between;align-items:center">
       <div>
         <div class="label">Companion update</div>
@@ -96,12 +140,21 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     </div>
   </section>
 
-  <pre id="json">loading…</pre>
+  <pre id="json" style="margin-top:16px">loading…</pre>
   <footer>Local dashboard. No data leaves this machine except scans sent to your server.</footer>
 </main>
 <script>
 const TOKEN = "{{.Token}}";
 const fmt = (ts) => ts ? new Date(ts * 1000).toLocaleString() : 'never';
+const gold = (copper) => (Number(copper || 0) / 10000).toFixed(2) + 'g';
+function age(ts) {
+  if (!ts) return 'no scan yet';
+  const seconds = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return Math.floor(seconds / 60) + ' min ago';
+  if (seconds < 86400) return Math.floor(seconds / 3600) + ' h ago';
+  return Math.floor(seconds / 86400) + ' d ago';
+}
 function renderUpdate(u) {
   u = u || {};
   document.getElementById('updateCurrent').textContent = u.current ? ('v' + u.current) : '–';
@@ -130,6 +183,62 @@ function renderUpdate(u) {
     notes.style.display = 'none';
   }
 }
+function renderScans(scans) {
+  const body = document.getElementById('scansBody');
+  body.textContent = '';
+  if (!scans || !scans.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 4;
+    cell.className = 'muted';
+    cell.textContent = 'No scans yet.';
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const scan of scans) {
+    const row = document.createElement('tr');
+    const market = document.createElement('td'); market.textContent = scan.market || '–';
+    const when = document.createElement('td'); when.textContent = fmt(scan.scanned_at);
+    const items = document.createElement('td'); items.textContent = String(scan.items || 0);
+    const upload = document.createElement('td');
+    if (scan.uploaded === 'ok') { upload.textContent = 'uploaded'; upload.className = 'status-ok'; }
+    else if (scan.uploaded === 'error') { upload.textContent = 'error'; upload.className = 'status-err'; upload.title = scan.error || ''; }
+    else { upload.textContent = 'pending'; upload.className = 'status-pending'; }
+    row.appendChild(market); row.appendChild(when); row.appendChild(items); row.appendChild(upload);
+    body.appendChild(row);
+  }
+}
+function renderAlerts(alerts) {
+  const list = document.getElementById('alertsList');
+  list.textContent = '';
+  if (!alerts || !alerts.length) {
+    const item = document.createElement('li');
+    item.className = 'muted';
+    item.textContent = 'No pending alerts.';
+    list.appendChild(item);
+    return;
+  }
+  for (const alert of alerts) {
+    const item = document.createElement('li');
+    item.textContent = (alert.character || '') + ' · ' + (alert.key || '') + ' ' +
+      (alert.direction || '') + ' ' + gold(alert.threshold) + ' (now ' + gold(alert.price) + ')';
+    list.appendChild(item);
+  }
+}
+function renderCoverage(coverage, market) {
+  const value = document.getElementById('coverage');
+  const meta = document.getElementById('coverageMeta');
+  if (!coverage || !coverage.totals) {
+    value.textContent = 'Not available' + (market ? ' for ' + market : '');
+    meta.textContent = '';
+    return;
+  }
+  const totals = coverage.totals;
+  value.textContent = (totals.items || 0) + ' items · ' + (totals.offers || 0) + ' offers';
+  meta.textContent = (totals.fresh || 0) + ' fresh · ' + (totals.stale || 0) + ' stale · fresh window ' +
+    (coverage.fresh_hours || 24) + ' h' + (coverage.market ? ' · ' + coverage.market : '');
+}
 async function postUpdate(path) {
   const res = await fetch(path, {
     method: 'POST',
@@ -151,12 +260,20 @@ async function refresh() {
   const data = await res.json();
   const c = data.config || {};
   const s = data.status || {};
-  document.getElementById('server').textContent = c.server || '–';
-  document.getElementById('market').textContent = c.market || '–';
-  document.getElementById('lastSync').textContent = fmt(s.last_sync);
+  const current = (data.update && data.update.current) ? 'v' + data.update.current : '–';
+  document.getElementById('companion').textContent = current + (data.setup_required ? ' · setup' : ' · online');
+  document.getElementById('market').textContent = s.market || c.market || '–';
+  document.getElementById('character').textContent = s.character || '–';
   document.getElementById('snapshot').textContent = s.version ? ('v' + s.version + ' · ' + (s.items || 0) + ' items') : '–';
+  document.getElementById('localItems').textContent = String(s.local_items || 0) + ' items';
+  document.getElementById('localScanAge').textContent = age(s.local_last_scan);
+  document.getElementById('share').textContent = (s.share != null ? s.share + '%' : '–') +
+    (s.active_24h ? ' · ' + s.active_24h + ' active' : '');
+  document.getElementById('active24').textContent = String(s.active_24h || 0);
   document.getElementById('lastUpload').textContent = fmt(s.last_upload);
   document.getElementById('lastDownload').textContent = fmt(s.last_download);
+  document.getElementById('lastSync').textContent = fmt(s.last_sync);
+  document.getElementById('notifications').textContent = c.notifications ? 'on' : 'off';
   const loginCard = document.getElementById('loginCard');
   if (s.login_code && (!s.login_expires || s.login_expires * 1000 > Date.now())) {
     loginCard.style.display = '';
@@ -166,6 +283,9 @@ async function refresh() {
   } else {
     loginCard.style.display = 'none';
   }
+  renderScans(s.recent_scans);
+  renderAlerts(s.alerts);
+  renderCoverage(s.coverage, s.market || c.market);
   renderUpdate(data.update);
   if (data.setup_required) {
     location.href = '/setup';
@@ -478,6 +598,10 @@ var settingsTemplate = template.Must(template.New("settings").Parse(`<!doctype h
         <input id="interval" type="number" min="5" max="3600" value="{{.Config.IntervalSeconds}}">
       </div>
     </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:14px">
+      <input id="notifications" type="checkbox" style="width:auto" {{if .Config.Notifications}}checked{{end}}>
+      Desktop notifications for alerts and upload errors
+    </label>
     <label for="addonSource">Addon source folder (advanced)</label>
     <input id="addonSource" value="{{.Config.AddonSource}}" autocomplete="off">
     <div class="actions">
@@ -515,7 +639,8 @@ function request() {
     market: $('market').value.trim(),
     ring_slots: parseInt($('ringSlots').value, 10),
     interval_seconds: parseInt($('interval').value, 10),
-    addon_source: $('addonSource').value.trim()
+    addon_source: $('addonSource').value.trim(),
+    notifications: $('notifications').checked
   };
 }
 $('validate').addEventListener('click', async () => {
