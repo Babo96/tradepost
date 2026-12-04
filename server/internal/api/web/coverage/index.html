@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coverage — TradePost</title>
+  <meta name="description" content="How much of the World of Warcraft: Forever auction house TradePost covers: items, offers, fresh and stale scans per item class and metadata gaps.">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="theme-color" content="#0d1117">
+  <meta property="og:title" content="Coverage — TradePost">
+  <meta property="og:description" content="Fresh and stale price coverage per item class, with metadata gaps, for the TradePost auction house.">
+  <meta property="og:image" content="https://tradepost.b4b0.de/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+  <link rel="stylesheet" href="coverage.css">
+</head>
+<body class="page-shell coverage-page">
+  <header class="page-header">
+    <a class="brand" href="/" aria-label="TradePost prices">
+      <img class="brand-icon" src="../icon.svg" alt="" width="28" height="28">
+      TradePost <span>Auction Data</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/">Prices</a>
+      <a href="/stats/">Stats</a>
+      <a href="/coverage/" aria-current="page">Coverage</a>
+      <a href="/watch/">Watch</a>
+      <a href="/api/">API</a>
+      <a href="/download/">Download</a>
+    </nav>
+    <label class="market">Market
+      <select id="market" aria-label="Auction house market"></select>
+    </label>
+    <span class="page-state" id="page-state" hidden></span>
+  </header>
+
+  <main class="page-main">
+    <section class="page-hero has-aside" aria-labelledby="coverage-title">
+      <div class="hero-copy">
+        <p class="kicker">Scan health</p>
+        <h1 class="page-title" id="coverage-title">Market <span>coverage</span></h1>
+        <p class="lede">
+          Every price key in this market, split by item class. A key is fresh when a companion
+          scanned it in the last 24 hours; older prices stay visible but are marked stale.
+        </p>
+        <div class="hero-meta">
+          <span class="market-badge" id="coverage-market"></span>
+          <span class="hero-chip" id="coverage-window">Fresh after 24h</span>
+          <a class="hero-link" href="/stats/">Market stats <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="/">Browse prices <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+
+      <aside class="fresh-card" aria-label="Fresh price share">
+        <div class="fresh-ring" id="fresh-ring" style="--pct: 0">
+          <span class="fresh-ring-value" id="fresh-pct">—</span>
+          <span class="fresh-ring-label">fresh keys</span>
+        </div>
+        <dl class="fresh-legend">
+          <div class="is-fresh">
+            <dt>Fresh</dt>
+            <dd id="ring-fresh">—</dd>
+          </div>
+          <div class="is-stale">
+            <dt>Stale</dt>
+            <dd id="ring-stale">—</dd>
+          </div>
+        </dl>
+        <p class="fresh-note" id="ring-note">Waiting for coverage data…</p>
+      </aside>
+    </section>
+
+    <div class="notice" id="notice" role="status" aria-live="polite" hidden>
+      <span class="notice-mark" aria-hidden="true">!</span>
+      <p class="notice-text" id="notice-text"></p>
+      <button type="button" id="retry" class="btn-quiet notice-action">Retry</button>
+    </div>
+
+    <section class="coverage-tape" id="totals" aria-label="Coverage totals">
+      <div class="tape-cell is-lead">
+        <span class="tape-label">Items</span>
+        <span class="tape-value" id="total-items"><span class="skel is-lg"></span></span>
+        <span class="tape-sub">distinct item ids</span>
+      </div>
+      <div class="tape-cell">
+        <span class="tape-label">Offers</span>
+        <span class="tape-value" id="total-offers"><span class="skel is-lg"></span></span>
+        <span class="tape-sub">price keys</span>
+      </div>
+      <div class="tape-cell">
+        <span class="tape-label">Fresh</span>
+        <span class="tape-value" id="total-fresh"><span class="skel is-lg"></span></span>
+        <span class="tape-sub" id="total-fresh-sub">scanned in 24h</span>
+      </div>
+      <div class="tape-cell">
+        <span class="tape-label">Stale</span>
+        <span class="tape-value" id="total-stale"><span class="skel is-lg"></span></span>
+        <span class="tape-sub" id="total-stale-sub">older than 24h</span>
+      </div>
+      <div class="tape-cell">
+        <span class="tape-label">Details</span>
+        <span class="tape-value" id="total-details"><span class="skel is-lg"></span></span>
+        <span class="tape-sub" id="total-details-sub">items with metadata</span>
+      </div>
+      <div class="tape-cell">
+        <span class="tape-label">Stats</span>
+        <span class="tape-value" id="total-stats"><span class="skel is-lg"></span></span>
+        <span class="tape-sub" id="total-stats-sub">items with stats</span>
+      </div>
+    </section>
+
+    <section class="panel coverage-panel" aria-labelledby="class-title">
+      <header class="panel-head">
+        <div>
+          <p class="eyebrow">By item class</p>
+          <h2 id="class-title">Where the prices are</h2>
+        </div>
+        <p class="panel-note">
+          <span class="note-wide">Sorted by items · bar is fresh share</span>
+          <span class="note-narrow">Swipe table for offers, freshness and scans →</span>
+        </p>
+      </header>
+      <div class="table-wrap">
+        <table class="coverage-table">
+          <caption class="sr-only">Item coverage per class and subclass, sorted by item count</caption>
+          <thead>
+            <tr>
+              <th scope="col">Class</th>
+              <th scope="col" class="num">Items</th>
+              <th scope="col" class="num">Offers</th>
+              <th scope="col">Freshness</th>
+              <th scope="col" class="num">Stale</th>
+              <th scope="col" class="num">Last scan</th>
+            </tr>
+          </thead>
+          <tbody id="coverage-body">
+            <tr><td colspan="6" class="empty-row">Loading coverage…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="coverage-foot">
+        <span><i class="foot-fresh" aria-hidden="true"></i> fresh = scanned in the last 24 hours</span>
+        <span><i class="foot-stale" aria-hidden="true"></i> stale = still listed, older scan</span>
+      </footer>
+    </section>
+
+    <section class="panel metadata-panel" aria-labelledby="metadata-title">
+      <header class="panel-head">
+        <div>
+          <p class="eyebrow">Item metadata</p>
+          <h2 id="metadata-title">Details and stats</h2>
+        </div>
+        <p class="panel-note" id="metadata-note">Waiting for data…</p>
+      </header>
+      <div class="metadata-body">
+        <div class="metadata-row">
+          <div class="metadata-label">
+            <span>Details</span>
+            <strong id="meta-details-value">—</strong>
+          </div>
+          <div class="metadata-track" id="meta-details-track">
+            <i id="meta-details-bar" style="width: 0%"></i>
+          </div>
+          <span class="metadata-pct" id="meta-details-pct">—</span>
+        </div>
+        <div class="metadata-row">
+          <div class="metadata-label">
+            <span>With stats</span>
+            <strong id="meta-stats-value">—</strong>
+          </div>
+          <div class="metadata-track" id="meta-stats-track">
+            <i class="is-stats" id="meta-stats-bar" style="width: 0%"></i>
+          </div>
+          <span class="metadata-pct" id="meta-stats-pct">—</span>
+        </div>
+        <p class="metadata-gaps" id="metadata-gaps">
+          Item details are name, quality and item level. Stats power the stat filters.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <noscript>
+    <p class="empty">Coverage needs JavaScript to load the latest scan.</p>
+  </noscript>
+
+  <script src="coverage.js"></script>
+</body>
+</html>

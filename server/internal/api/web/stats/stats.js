@@ -25,9 +25,16 @@ const MONTHS = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 const REFRESH_MS = 60_000;
+const RANGE_HOURS = [24, 168, 720];
+
+function initialHours() {
+  const stored = Number(localStorage.getItem("tradepost-stats-hours"));
+  return RANGE_HOURS.includes(stored) ? stored : 24;
+}
 
 const state = {
   market: localStorage.getItem("tradepost-market") || "",
+  hours: initialHours(),
   data: null,
   meta: [],
   loading: false,
@@ -1095,6 +1102,29 @@ function renderHeavyweights(data) {
 
 /* ---------- Freshness ---------- */
 
+function renderStaleNote(data) {
+  const note = $("#stale-note");
+  note.textContent = "";
+  note.hidden = true;
+
+  const freshness = data.freshness || {};
+  const lastAge = toNum(freshness.last_scan_age_min);
+  const ref = referenceInfo(data.window || {});
+  let text = "";
+  if (lastAge !== null && lastAge > 24 * 60) {
+    text = `The last scan was ${ageFromMinutes(lastAge)}. New prices become stale after 24 hours.`;
+  } else if (ref && ref.hours > Math.max(48, state.hours)) {
+    text = `The reference scan is ${Math.round(ref.hours)}h old, so the comparison is loose.`;
+  }
+  if (!text) return;
+
+  note.append(document.createTextNode(`${text} `));
+  const link = el("a", "", "See coverage →");
+  link.href = "/coverage/";
+  note.append(link);
+  note.hidden = false;
+}
+
 function renderFreshness(data) {
   const freshness = data.freshness || {};
   const scanAge = toNum(freshness.last_scan_age_min);
@@ -1138,6 +1168,7 @@ function render(data) {
   renderBands(data);
   renderHeavyweights(data);
   renderFreshness(data);
+  renderStaleNote(data);
   updateNotice();
 }
 
@@ -1202,6 +1233,7 @@ function renderLoading() {
     $(id).textContent = "—";
   }
   $("#fresh-time").textContent = "";
+  $("#stale-note").hidden = true;
 }
 
 function renderUnavailable() {
@@ -1258,6 +1290,7 @@ function renderUnavailable() {
     $(id).textContent = "—";
   }
   $("#fresh-time").textContent = "";
+  $("#stale-note").hidden = true;
 }
 
 /* ---------- Loading ---------- */
@@ -1308,7 +1341,7 @@ async function loadStats({ silent = false } = {}) {
   if (!silent) setStatus("Loading…", false);
   else if (state.data) setStatus("Refreshing…", false);
 
-  const params = new URLSearchParams({ hours: "24" });
+  const params = new URLSearchParams({ hours: String(state.hours) });
   if (state.market) params.set("market", state.market);
 
   try {
@@ -1350,6 +1383,26 @@ async function loadStats({ silent = false } = {}) {
 
 /* ---------- Boot ---------- */
 
+function markRange(hours) {
+  for (const button of document.querySelectorAll("#range-switch button[data-hours]")) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.hours) === hours));
+  }
+}
+
+function changeRange(hours) {
+  if (!RANGE_HOURS.includes(hours) || hours === state.hours) return;
+  state.hours = hours;
+  localStorage.setItem("tradepost-stats-hours", String(hours));
+  markRange(hours);
+  state.data = null;
+  state.lastError = "";
+  state.chartSeen = false;
+  renderLoading();
+  hideNotice();
+  updateRefreshUI();
+  loadStats();
+}
+
 function changeMarket(market) {
   state.market = market;
   localStorage.setItem("tradepost-market", market);
@@ -1378,6 +1431,13 @@ function boot() {
     const market = event.target.value;
     if (!market || market === state.market) return;
     changeMarket(market);
+  });
+
+  markRange(state.hours);
+  $("#range-switch").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-hours]");
+    if (!button || state.loading) return;
+    changeRange(Number(button.dataset.hours));
   });
 
   $("#refresh").addEventListener("click", () => {

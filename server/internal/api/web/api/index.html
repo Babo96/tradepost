@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Public API — TradePost</title>
+  <meta name="description" content="TradePost public read-only API: markets, item search, details, price history, stats and coverage. No auth, JSON, ETag caching and a 60 req/min rate limit.">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="theme-color" content="#0d1117">
+  <meta property="og:title" content="Public API — TradePost">
+  <meta property="og:description" content="Read-only auction house data for World of Warcraft: Forever. JSON, no auth, CORS enabled.">
+  <meta property="og:image" content="https://tradepost.b4b0.de/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+  <link rel="stylesheet" href="api.css">
+</head>
+<body class="page-shell api-page">
+  <header class="page-header">
+    <a class="brand" href="/" aria-label="TradePost prices">
+      <img class="brand-icon" src="../icon.svg" alt="" width="28" height="28">
+      TradePost <span>Auction Data</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/">Prices</a>
+      <a href="/stats/">Stats</a>
+      <a href="/coverage/">Coverage</a>
+      <a href="/watch/">Watch</a>
+      <a href="/api/" aria-current="page">API</a>
+      <a href="/download/">Download</a>
+    </nav>
+    <span class="page-state is-live" id="api-state">v1 · read only</span>
+  </header>
+
+  <main class="docs-main">
+    <section class="page-hero docs-hero" aria-labelledby="api-title">
+      <div class="hero-copy">
+        <p class="kicker">Public read API</p>
+        <h1 class="page-title" id="api-title">Auction data, <span>plain JSON</span></h1>
+        <p class="lede">
+          Markets, item search, details, price history, market stats and scan coverage from
+          TradePost companions. Read-only, no account, no key. Use it from a spreadsheet,
+          a Discord bot or your own price tool.
+        </p>
+        <div class="hero-meta">
+          <span class="badge green dot">No auth</span>
+          <span class="badge blue">GET only</span>
+          <span class="hero-chip">Base URL: this site, <code>/v1/public</code></span>
+          <a class="hero-link" href="/coverage/">Coverage <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="/stats/">Stats <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <div class="docs-layout">
+      <aside class="docs-toc" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <nav>
+          <a href="#quickstart">Quick start</a>
+          <a href="#endpoints">Endpoints</a>
+          <a href="#parameters">Parameters</a>
+          <a href="#markets">Markets</a>
+          <a href="#items">Item search</a>
+          <a href="#detail">Item detail</a>
+          <a href="#history">Price history</a>
+          <a href="#item-markets">Market compare</a>
+          <a href="#stats">Market stats</a>
+          <a href="#coverage">Coverage</a>
+          <a href="#limits">Rate limits</a>
+          <a href="#caching">Caching &amp; ETag</a>
+          <a href="#cors">CORS</a>
+          <a href="#errors">Errors</a>
+        </nav>
+      </aside>
+
+      <article class="docs-article">
+        <section id="quickstart" class="doc-section">
+          <p class="eyebrow">01 · Quick start</p>
+          <h2>One request, one JSON body</h2>
+          <p>
+            Start with the market list, then search items inside one market. Every endpoint is a
+            <code>GET</code> returning <code>application/json</code>. Prices are copper integers
+            (10,000 copper = 1 gold).
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Shell</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>curl -s https://tradepost.b4b0.de/v1/public/markets</code></pre>
+          </div>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>[
+  {
+    "market": "eu:pve:horde",
+    "version": 1042,
+    "items": 12409,
+    "last_scan": 1796420000,
+    "updated_at": 1796420004
+  }
+]</code></pre>
+          </div>
+          <p class="doc-note">
+            The public endpoints mirror the site's own data. They are aliases of the read routes
+            under <code>/v1</code>, so shapes are identical.
+          </p>
+        </section>
+
+        <section id="endpoints" class="doc-section">
+          <p class="eyebrow">02 · Endpoints</p>
+          <h2>What you can read</h2>
+          <div class="table-wrap">
+            <table class="param-table">
+              <caption class="sr-only">Public API endpoints</caption>
+              <thead>
+                <tr><th scope="col">Endpoint</th><th scope="col">Returns</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>GET /v1/public/markets</code></td><td>Connected auction houses and their last scan.</td></tr>
+                <tr><td><code>GET /v1/public/items</code></td><td>Paged item search with prices, stock and filters.</td></tr>
+                <tr><td><code>GET /v1/public/item/detail</code></td><td>One price key with item metadata and tooltip details.</td></tr>
+                <tr><td><code>GET /v1/public/item/history</code></td><td>Hourly or bucketed min/max price history.</td></tr>
+                <tr><td><code>GET /v1/public/item/markets</code></td><td>The same key compared across markets.</td></tr>
+                <tr><td><code>GET /v1/public/stats</code></td><td>Market index, movers, stock, composition and freshness.</td></tr>
+                <tr><td><code>GET /v1/public/coverage</code></td><td>Fresh vs stale price keys per class, plus metadata gaps.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="parameters" class="doc-section">
+          <p class="eyebrow">03 · Parameters</p>
+          <h2>Shared query parameters</h2>
+          <p>
+            <code>market</code> is required on every market-scoped endpoint. Format:
+            <code>region:type:faction</code>, for example <code>eu:pve:horde</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="param-table">
+              <caption class="sr-only">Query parameters</caption>
+              <thead>
+                <tr><th scope="col">Name</th><th scope="col">Used by</th><th scope="col">Meaning</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>market</code></td><td>all except markets</td><td>Auction house key, URL-encoded.</td></tr>
+                <tr><td><code>q</code></td><td>items</td><td>Item name or numeric item ID.</td></tr>
+                <tr><td><code>quality</code></td><td>items</td><td>Comma-separated quality ids, e.g. <code>3,4</code>.</td></tr>
+                <tr><td><code>class_id</code>, <code>subclass_id</code></td><td>items</td><td>Item class and subclass ids.</td></tr>
+                <tr><td><code>min_ilvl</code>, <code>max_ilvl</code></td><td>items</td><td>Item level range.</td></tr>
+                <tr><td><code>min_req_level</code>, <code>max_req_level</code></td><td>items</td><td>Required level range.</td></tr>
+                <tr><td><code>min_price</code>, <code>max_price</code></td><td>items</td><td>Unit price in copper.</td></tr>
+                <tr><td><code>in_stock</code></td><td>items</td><td><code>1</code> keeps keys with quantity.</td></tr>
+                <tr><td><code>has_stats</code></td><td>items</td><td><code>1</code> keeps items with known stats.</td></tr>
+                <tr><td><code>stat</code></td><td>items</td><td>Single stat key, e.g. <code>ITEM_MOD_STAMINA_SHORT</code>.</td></tr>
+                <tr><td><code>min_stat</code>, <code>max_stat</code></td><td>items</td><td>Value range for <code>stat</code>.</td></tr>
+                <tr><td><code>stats</code></td><td>items</td><td>Repeatable <code>KEY:MIN:MAX</code> filters; all must match.</td></tr>
+                <tr><td><code>sort</code>, <code>dir</code></td><td>items</td><td><code>price</code>, <code>name</code>, <code>ilvl</code>, <code>quality</code>, <code>scanned</code>; <code>asc</code> or <code>desc</code>.</td></tr>
+                <tr><td><code>page</code>, <code>limit</code></td><td>items</td><td>1-based page; limit 1–200, default 50.</td></tr>
+                <tr><td><code>key</code></td><td>detail, history, item markets</td><td>Price key: <code>i:2589</code> or <code>g:2589:60</code>.</td></tr>
+                <tr><td><code>range</code></td><td>history</td><td><code>12h</code>, <code>7d</code> or <code>all</code>.</td></tr>
+                <tr><td><code>hours</code></td><td>stats, coverage</td><td>Stats window 1–720; coverage freshness 1–168.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="markets" class="doc-section">
+          <p class="eyebrow">04 · Markets</p>
+          <h2><code>/v1/public/markets</code></h2>
+          <p>No parameters. Returns an array; an empty array means no scans have been ingested yet.</p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>[
+  {
+    "market": "eu:pve:horde",
+    "version": 1042,
+    "items": 12409,
+    "last_scan": 1796420000,
+    "updated_at": 1796420004
+  }
+]</code></pre>
+          </div>
+        </section>
+
+        <section id="items" class="doc-section">
+          <p class="eyebrow">05 · Item search</p>
+          <h2><code>/v1/public/items</code></h2>
+          <p>
+            Search within one market. The response repeats the query and the paging values so a
+            client can show “page 2 of 18” without extra state.
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Request</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>GET /v1/public/items?market=eu%3Apve%3Ahorde&amp;q=wool&amp;quality=1&amp;min_price=10000&amp;sort=price&amp;dir=asc&amp;page=1&amp;limit=50</code></pre>
+          </div>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "market": "eu:pve:horde",
+  "query": "wool",
+  "items": [
+    {
+      "key": "i:2589",
+      "item_id": 2589,
+      "name": "Wool Cloth",
+      "quality": 1,
+      "price": 12000,
+      "quantity": 40,
+      "listings": 3,
+      "scanned": 1796419000,
+      "item_level": 12,
+      "required_level": 0,
+      "class_id": 7,
+      "subclass_id": 5,
+      "has_details": true,
+      "has_stats": false
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "limit": 50
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="detail" class="doc-section">
+          <p class="eyebrow">06 · Item detail</p>
+          <h2><code>/v1/public/item/detail</code></h2>
+          <p>
+            Requires <code>market</code> and <code>key</code>. Returns the item metadata, the current
+            price and the tooltip details the companion learned in game. Details and stats may be
+            absent for items that no companion has inspected yet.
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "id": 2589,
+  "name": "Wool Cloth",
+  "quality": 1,
+  "class_id": 7,
+  "subclass_id": 5,
+  "item_level": 12,
+  "price": 12000,
+  "quantity": 40,
+  "listings": 3,
+  "scanned": 1796419000,
+  "stats": {},
+  "details": { "description": "A trade good." }
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="history" class="doc-section">
+          <p class="eyebrow">07 · Price history</p>
+          <h2><code>/v1/public/item/history</code></h2>
+          <p>
+            Returns the min/max price per bucket for one key. <code>12h</code> uses minute buckets,
+            <code>7d</code> fifteen-minute buckets and <code>all</code> hourly buckets.
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "market": "eu:pve:horde",
+  "key": "i:2589",
+  "name": "Wool Cloth",
+  "resolution": "hour",
+  "range": "all",
+  "points": [
+    { "t": 1796416800, "min": 11000, "max": 14000, "quantity": 120, "listings": 9, "samples": 4 }
+  ]
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="item-markets" class="doc-section">
+          <p class="eyebrow">08 · Market compare</p>
+          <h2><code>/v1/public/item/markets</code></h2>
+          <p>Requires <code>key</code>. One row per market that has a price for that key.</p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "markets": [
+    { "market": "eu:pve:horde", "price": 12000, "quantity": 40, "listings": 3, "scanned": 1796419000 },
+    { "market": "eu:pve:alliance", "price": 13500, "quantity": 22, "listings": 2, "scanned": 1796410200 }
+  ]
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="stats" class="doc-section">
+          <p class="eyebrow">09 · Market stats</p>
+          <h2><code>/v1/public/stats</code></h2>
+          <p>
+            Requires <code>market</code>; optional <code>hours</code> from 1 to 720 (default 24).
+            The body powers the stats page: index, breadth, movers, stock, composition and freshness.
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200 (trimmed)</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "market": "eu:pve:horde",
+  "generated_at": 1796420000,
+  "window": {
+    "target_hours": 24,
+    "current_bucket": 1796416800,
+    "reference_bucket": 1796330400,
+    "reference_hours": 24,
+    "first_bucket": 1796330400
+  },
+  "index": { "change_pct": 1.8, "matched": 11000, "points": [] },
+  "totals": {
+    "items": 12409, "items_prev": 12300,
+    "offers": 12345, "offers_prev": 12200,
+    "quantity": 409221, "quantity_prev": 401000,
+    "value": 881200000, "value_prev": 870000000
+  },
+  "freshness": {
+    "last_scan": 1796419000,
+    "last_scan_age_min": 16.6,
+    "scans_24h": 42,
+    "clients_24h": 6
+  }
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="coverage" class="doc-section">
+          <p class="eyebrow">10 · Coverage</p>
+          <h2><code>/v1/public/coverage</code></h2>
+          <p>
+            Requires <code>market</code>. A key is fresh when its <code>scanned_at</code> is inside the
+            freshness window (24 hours by default, optional <code>hours</code> 1–168). Units are
+            sorted by class and subclass; counts are distinct items and price keys.
+          </p>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Response · 200</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{
+  "market": "eu:pve:horde",
+  "generated_at": 1796420000,
+  "fresh_hours": 24,
+  "units": [
+    {
+      "class_id": 4, "subclass_id": 1,
+      "items": 1200, "offers": 1500,
+      "fresh": 1100, "stale": 400,
+      "last_scan": 1796419000
+    }
+  ],
+  "totals": { "items": 12409, "offers": 12345, "fresh": 10000, "stale": 2409 },
+  "metadata": {
+    "items": 12409, "details": 7118, "with_stats": 4491,
+    "missing_details": 126, "missing_stats": 174
+  }
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="limits" class="doc-section">
+          <p class="eyebrow">11 · Rate limits</p>
+          <h2>60 requests per minute</h2>
+          <ul class="doc-list">
+            <li><strong>60 requests/min per IP</strong>, with a burst of <strong>20</strong>.</li>
+            <li>Over the limit returns <code>429 Too Many Requests</code> with a <code>Retry-After</code> header in seconds.</li>
+            <li>Every response includes <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>.</li>
+            <li>Back off on 429; do not retry in a tight loop. Cache responses locally where you can.</li>
+          </ul>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>429 response</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>HTTP/1.1 429 Too Many Requests
+Retry-After: 12
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 0
+Content-Type: application/json
+
+{ "error": "rate limit exceeded" }</code></pre>
+          </div>
+        </section>
+
+        <section id="caching" class="doc-section">
+          <p class="eyebrow">12 · Caching &amp; ETag</p>
+          <h2>Cheap refreshes</h2>
+          <p>
+            Read endpoints return an <code>ETag</code>. Send it back as <code>If-None-Match</code> and
+            receive <code>304 Not Modified</code> with no body when nothing changed.
+          </p>
+          <ul class="doc-list">
+            <li><code>Cache-Control: public, max-age=30</code> for coverage, stats and markets.</li>
+            <li><code>Cache-Control: public, max-age=15</code> for item search and history.</li>
+            <li>A 304 keeps the body you already have; do not clear your local copy.</li>
+          </ul>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Conditional request</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>curl -s -o /dev/null -w "%{http_code}\n" \
+  -H 'If-None-Match: "7f3c9a"' \
+  'https://tradepost.b4b0.de/v1/public/coverage?market=eu%3Apve%3Ahorde'
+
+# 304 when unchanged, 200 with a fresh body otherwise</code></pre>
+          </div>
+        </section>
+
+        <section id="cors" class="doc-section">
+          <p class="eyebrow">13 · CORS</p>
+          <h2>Use it from the browser</h2>
+          <p>
+            Public GET responses send <code>Access-Control-Allow-Origin: *</code>. There are no
+            credentials and no preflight for simple GET requests, so a static page or a userscript
+            can call the API directly.
+          </p>
+        </section>
+
+        <section id="errors" class="doc-section">
+          <p class="eyebrow">14 · Errors</p>
+          <h2>What failure looks like</h2>
+          <div class="table-wrap">
+            <table class="param-table">
+              <caption class="sr-only">Error status codes</caption>
+              <thead>
+                <tr><th scope="col">Status</th><th scope="col">When</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>400</code></td><td>Missing or invalid market, key, filter or hours.</td></tr>
+                <tr><td><code>404</code></td><td>No price for that market and key.</td></tr>
+                <tr><td><code>429</code></td><td>Rate limit exceeded; wait for Retry-After.</td></tr>
+                <tr><td><code>500</code></td><td>Database or server problem. Try again later.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="code-block" data-code>
+            <div class="code-head"><span>Error body</span><button type="button" class="code-copy">Copy</button></div>
+            <pre><code>{ "error": "invalid market" }</code></pre>
+          </div>
+          <p class="doc-note">
+            Need install instructions? See <a href="/download/">Download</a>. Want a human view of the
+            data? Try <a href="/coverage/">Coverage</a>, <a href="/stats/">Stats</a> and the
+            <a href="/">price search</a>.
+          </p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <noscript>
+    <p class="empty">The docs are static; only the copy buttons need JavaScript.</p>
+  </noscript>
+
+  <script src="api.js"></script>
+</body>
+</html>

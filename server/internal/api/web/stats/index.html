@@ -34,8 +34,11 @@
     </span>
     <nav class="page-nav" aria-label="Primary">
       <a href="/">Prices</a>
-      <a href="/download/">Download</a>
       <a href="/stats/" aria-current="page">Stats</a>
+      <a href="/coverage/">Coverage</a>
+      <a href="/watch/">Watch</a>
+      <a href="/api/">API</a>
+      <a href="/download/">Download</a>
     </nav>
   </header>
 
@@ -46,8 +49,18 @@
         <h1 id="stats-title">Market <span>stats</span></h1>
         <p class="window-line" id="window-line">Loading the latest scan window…</p>
         <span class="market-badge" id="market-badge" hidden></span>
+        <p class="stale-note" id="stale-note" hidden></p>
+        <p class="intro-links">
+          <a href="/coverage/">Item coverage <span aria-hidden="true">→</span></a>
+          <a href="/watch/">Watchlist alerts <span aria-hidden="true">→</span></a>
+        </p>
       </div>
       <div class="refresh-box">
+        <div class="range-switch" id="range-switch" role="group" aria-label="Stats window">
+          <button type="button" data-hours="24" aria-pressed="true">24h</button>
+          <button type="button" data-hours="168" aria-pressed="false">7d</button>
+          <button type="button" data-hours="720" aria-pressed="false">30d</button>
+        </div>
         <span class="refresh-state" id="refresh-state" role="status" aria-live="off">Loading…</span>
         <button type="button" id="refresh" class="ghost">Refresh now</button>
       </div>

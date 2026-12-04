@@ -15,16 +15,22 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
+  <header class="prices-header">
     <div class="brand"><img class="brand-icon" src="icon.svg" alt="" width="28" height="28">TradePost <span>Auction Data</span></div>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/" aria-current="page">Prices</a>
+      <a href="/stats/">Stats</a>
+      <a href="/coverage/">Coverage</a>
+      <a href="/watch/">Watch</a>
+      <a href="/api/">API</a>
+      <a href="/download/">Download</a>
+    </nav>
     <label class="market">Market
       <select id="market"></select>
     </label>
     <div id="meta" class="meta"></div>
     <span id="live" class="live" hidden
       title="Companions that requested a login code in the last 10 minutes"></span>
-    <a class="download-link" href="/download/">Download</a>
-    <a class="download-link" href="/stats/">Stats</a>
     <div id="auth-area" class="auth">
       <button type="button" id="auth-open" class="ghost">Sync watch</button>
     </div>
@@ -190,6 +196,8 @@
           <label class="watch-toggle">
             <input id="watch-only" type="checkbox"> Watchlist only
           </label>
+          <button type="button" id="copy-link" class="ghost copy-link"
+                  title="Copy a link with these filters">Copy link</button>
         </div>
         <div class="results-meta">
           <span id="status" class="status"></span>

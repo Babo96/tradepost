@@ -443,7 +443,8 @@ async function loadLive() {
     const data = await api("/v1/live");
     const count = Number(data.live_clients) || 0;
     const el = $("#live");
-    el.textContent = `${count} live contributor${count === 1 ? "" : "s"}`;
+    el.textContent = `${count} live`;
+    el.title = `${count} companion${count === 1 ? "" : "s"} requested a login code in the last 10 minutes`;
     el.hidden = false;
   } catch (_) {
     $("#live").hidden = true;
@@ -472,8 +473,11 @@ async function loadMeta() {
 
   const selected = markets.find((market) => market.market === state.market);
   if (selected) {
-    $("#meta").textContent =
-      `${selected.items.toLocaleString()} items · snapshot v${selected.version} · ${ageText(selected.last_scan)}`;
+    const meta = $("#meta");
+    meta.textContent =
+      `${selected.items.toLocaleString()} items · ${ageText(selected.last_scan)}`;
+    meta.title =
+      `${selected.market} · snapshot v${selected.version} · last scan ${ageText(selected.last_scan)}`;
   }
 }
 
@@ -1429,6 +1433,250 @@ function sortDir() {
   return active ? active.dataset.dir : "asc";
 }
 
+// ---------- Shareable filters ----------
+
+const URL_FILTER_KEYS = [
+  "q", "quality", "class_id", "subclass_id", "min_ilvl", "max_ilvl",
+  "min_req", "max_req", "min_price", "max_price", "in_stock", "has_stats",
+  "stat", "min_stat", "max_stat", "sort", "dir", "page", "market",
+];
+
+function rawNumber(selector) {
+  const raw = $(selector).value.trim();
+  if (!raw) return "";
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? raw : "";
+}
+
+// URL params are the reader-facing form: gold for prices and min_req/max_req
+// for required level. currentParams() still sends copper and the server names.
+function shareParams() {
+  const params = new URLSearchParams();
+  if (state.market) params.set("market", state.market);
+
+  const q = $("#query").value.trim();
+  if (q) params.set("q", q);
+
+  const qualities = [...document.querySelectorAll("#quality-list input:checked")]
+    .map((input) => input.value);
+  if (qualities.length) params.set("quality", qualities.join(","));
+  if ($("#class-id").value !== "") params.set("class_id", $("#class-id").value);
+  const subclass = selectedSubclass();
+  if (subclass !== "") params.set("subclass_id", subclass);
+
+  const ranges = [
+    ["min_ilvl", "#min-ilvl"], ["max_ilvl", "#max-ilvl"],
+    ["min_req", "#min-req-level"], ["max_req", "#max-req-level"],
+    ["min_price", "#min-price-gold"], ["max_price", "#max-price-gold"],
+  ];
+  for (const [key, selector] of ranges) {
+    const value = rawNumber(selector);
+    if (value !== "") params.set(key, value);
+  }
+
+  if ($("#in-stock").checked) params.set("in_stock", "1");
+  if ($("#has-stats").checked) params.set("has_stats", "1");
+
+  for (const entry of statEntries()) {
+    params.append("stat", entry.key);
+    params.append("min_stat", entry.min);
+    params.append("max_stat", entry.max);
+  }
+
+  const sort = $("#sort").value;
+  params.set("sort", sort);
+  params.set("dir", sortDir());
+  if (state.page > 1) params.set("page", String(state.page));
+  return params;
+}
+
+function buildShareURL() {
+  const url = new URL(window.location.href);
+  for (const key of URL_FILTER_KEYS) url.searchParams.delete(key);
+  for (const [key, value] of shareParams()) url.searchParams.append(key, value);
+  return url.toString();
+}
+
+function syncShareURL() {
+  try {
+    history.replaceState(null, "", buildShareURL());
+  } catch (_) { /* replaceState is best-effort */ }
+}
+
+function statEntries() {
+  const entries = [];
+  for (const row of statRows()) {
+    const key = row.querySelector(".stat-key").value;
+    if (!key) continue;
+    entries.push({
+      key,
+      min: statBound(row, ".stat-min"),
+      max: statBound(row, ".stat-max"),
+    });
+  }
+  return entries;
+}
+
+function humanStat(key) {
+  return String(key)
+    .replace(/^ITEM_MOD_/i, "")
+    .replace(/_SHORT$/i, "")
+    .replace(/^RESISTANCE(\d+)_NAME$/i, (_, index) => `Resistance ${index}`)
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+function ensureOption(select, value, label) {
+  if (!select || value === undefined || value === null || value === "") return;
+  if ([...select.options].some((option) => option.value === value)) return;
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label || value;
+  select.append(option);
+}
+
+function inputNode(target) {
+  return typeof target === "string" ? $(target) : target;
+}
+
+function setNumberInput(target, raw, integer) {
+  const input = inputNode(target);
+  if (!input || raw === null) return;
+  const value = String(raw).trim();
+  if (!value) {
+    input.value = "";
+    return;
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return;
+  input.value = integer ? String(Math.floor(number)) : value;
+}
+
+function applyShareParams(params) {
+  const market = (params.get("market") || "").trim();
+  if (market) state.market = market;
+
+  const q = params.get("q");
+  if (q !== null) $("#query").value = q.trim();
+
+  const quality = params.get("quality");
+  if (quality !== null) {
+    const wanted = new Set(quality.split(",").map((value) => value.trim()));
+    document.querySelectorAll("#quality-list input").forEach((input) => {
+      input.checked = wanted.has(input.value) && Number(input.value) >= 0 &&
+        Number(input.value) < QUALITY.length;
+    });
+  }
+
+  const classID = (params.get("class_id") || "").trim();
+  if (classID !== "" && Object.prototype.hasOwnProperty.call(CLASS_NAMES, classID)) {
+    $("#class-id").value = classID;
+  }
+  syncSubclassFilter();
+
+  const subclass = (params.get("subclass_id") || "").trim();
+  if (subclass !== "") {
+    if ($("#subclass-select-field").hidden) {
+      $("#subclass-id").value = subclass;
+    } else {
+      const label = subclassName($("#class-id").value, subclass) || `Subclass ${subclass}`;
+      ensureOption($("#subclass-select"), subclass, label);
+      $("#subclass-select").value = subclass;
+    }
+  }
+
+  setNumberInput("#min-ilvl", params.get("min_ilvl"), true);
+  setNumberInput("#max-ilvl", params.get("max_ilvl"), true);
+  setNumberInput("#min-req-level", params.get("min_req"), true);
+  setNumberInput("#max-req-level", params.get("max_req"), true);
+  setNumberInput("#min-price-gold", params.get("min_price"), false);
+  setNumberInput("#max-price-gold", params.get("max_price"), false);
+
+  const truthy = (value) => value === "1" || value === "true";
+  $("#in-stock").checked = truthy(params.get("in_stock"));
+  $("#has-stats").checked = truthy(params.get("has_stats"));
+
+  const statKeys = params.getAll("stat");
+  const statMins = params.getAll("min_stat");
+  const statMaxs = params.getAll("max_stat");
+  if (!statKeys.length && params.get("stats")) {
+    for (const part of params.get("stats").split(",")) {
+      const [key, min, max] = part.split(":");
+      if (key) {
+        statKeys.push(key);
+        statMins.push(min || "");
+        statMaxs.push(max || "");
+      }
+    }
+  }
+  if (statKeys.length) {
+    $("#stats-rows").textContent = "";
+    let added = 0;
+    statKeys.forEach((key, index) => {
+      if (!key) return;
+      const row = addStatRow();
+      if (!row) return;
+      const select = row.querySelector(".stat-key");
+      ensureOption(select, key, humanStat(key));
+      select.value = key;
+      setNumberInput(row.querySelector(".stat-min"), statMins[index] ?? "", true);
+      setNumberInput(row.querySelector(".stat-max"), statMaxs[index] ?? "", true);
+      syncStatRow(row);
+      added++;
+    });
+    if (!added) addStatRow();
+    relabelStatRows();
+    updateAddStatButton();
+  }
+
+  const sort = params.get("sort");
+  if (sort && [...$("#sort").options].some((option) => option.value === sort)) {
+    $("#sort").value = sort;
+  }
+  const dir = params.get("dir");
+  setSortDir(dir === "desc" || dir === "asc"
+    ? dir
+    : DEFAULT_SORT_DIR[$("#sort").value] || "asc");
+
+  const page = Number(params.get("page"));
+  state.page = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+  updateStatsHint();
+  updateFilterCount();
+}
+
+let copyTimer;
+async function copyShareLink() {
+  const url = buildShareURL();
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (_) { /* fall back to a temporary selection */ }
+  if (!copied) {
+    const area = document.createElement("textarea");
+    area.value = url;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    document.body.append(area);
+    area.select();
+    try { copied = document.execCommand("copy"); } catch (_) { /* ignore */ }
+    area.remove();
+  }
+  const button = $("#copy-link");
+  if (!button) return;
+  clearTimeout(copyTimer);
+  button.textContent = copied ? "Copied ✓" : "Copy failed";
+  button.classList.toggle("copied", copied);
+  copyTimer = setTimeout(() => {
+    button.textContent = "Copy link";
+    button.classList.remove("copied");
+  }, 1600);
+}
+
 function currentParams() {
   const params = {
     market: state.market,
@@ -1680,6 +1928,7 @@ let searchSeq = 0;
 async function search() {
   if (!state.market) return;
   hideCard();
+  syncShareURL();
   const sequence = ++searchSeq;
   $("#status").textContent = "Searching…";
   try {
@@ -1809,6 +2058,7 @@ $("#next-page").addEventListener("click", () => {
 });
 
 $("#watch-only").addEventListener("change", renderResults);
+$("#copy-link").addEventListener("click", copyShareLink);
 
 $("#auth-cancel").addEventListener("click", () => $("#auth-dialog").close());
 $("#auth-form").addEventListener("submit", async (event) => {
@@ -1877,12 +2127,10 @@ updateFilterCount();
 loadLive();
 setInterval(loadLive, 60_000);
 
-// Deep links from the stats page: /?q=<item id or name>&market=<market>.
+// Deep links: /?q=<item id or name>&market=<market>, plus the full filter set
+// written by _shareParams_ (quality, ranges, stats, sort, page…).
 const bootParams = new URLSearchParams(window.location.search);
-const bootQuery = (bootParams.get("q") || "").trim();
-if (bootQuery) $("#query").value = bootQuery;
-const bootMarket = (bootParams.get("market") || "").trim();
-if (bootMarket) state.market = bootMarket;
+applyShareParams(bootParams);
 
 loadMeta()
   .then(initAuth)

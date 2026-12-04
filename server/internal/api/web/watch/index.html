@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchlist — TradePost</title>
+  <meta name="description" content="Your TradePost watchlist: current auction house prices and price alerts for the items you follow, synced with an in-game login code.">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <meta name="theme-color" content="#0d1117">
+  <meta property="og:title" content="Watchlist — TradePost">
+  <meta property="og:description" content="Current prices and price alerts for the items you follow on the TradePost auction house.">
+  <meta property="og:image" content="https://tradepost.b4b0.de/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../pages.css">
+  <link rel="stylesheet" href="watch.css">
+</head>
+<body class="page-shell watch-page">
+  <header class="page-header">
+    <a class="brand" href="/" aria-label="TradePost prices">
+      <img class="brand-icon" src="../icon.svg" alt="" width="28" height="28">
+      TradePost <span>Auction Data</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/">Prices</a>
+      <a href="/stats/">Stats</a>
+      <a href="/coverage/">Coverage</a>
+      <a href="/watch/" aria-current="page">Watch</a>
+      <a href="/api/">API</a>
+      <a href="/download/">Download</a>
+    </nav>
+    <label class="market">Market
+      <select id="market" aria-label="Auction house market"></select>
+    </label>
+    <span class="page-state" id="page-state" hidden></span>
+  </header>
+
+  <main class="page-main">
+    <section class="page-hero" aria-labelledby="watch-title">
+      <div class="hero-copy">
+        <p class="kicker">Synced watchlist</p>
+        <h1 class="page-title" id="watch-title">Your <span>watchlist</span></h1>
+        <p class="lede">
+          Follow the items you care about and get a clear read on their current price.
+          Log in with the short code from <code>/tradepost login</code> in game; the same
+          watchlist then follows this character everywhere.
+        </p>
+        <div class="hero-meta">
+          <span class="market-badge" id="watch-market"></span>
+          <span class="hero-chip">Price alerts: above or below</span>
+          <a class="hero-link" href="/">Browse prices <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="/coverage/">Coverage <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <div class="notice" id="notice" role="status" aria-live="polite" hidden>
+      <span class="notice-mark" aria-hidden="true">!</span>
+      <p class="notice-text" id="notice-text"></p>
+      <button type="button" id="notice-retry" class="btn-quiet notice-action">Retry</button>
+    </div>
+
+    <section class="auth-layout" id="logged-out">
+      <div class="panel auth-panel">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Step one</p>
+            <h2>Log in with a code</h2>
+          </div>
+          <p class="panel-note">No password, no token to store</p>
+        </header>
+        <div class="auth-body">
+          <ol class="login-steps">
+            <li>
+              <span class="step-num" aria-hidden="true">01</span>
+              <div>
+                <strong>Open the game</strong>
+                <span>Type <code>/tradepost login</code> in chat.</span>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" aria-hidden="true">02</span>
+              <div>
+                <strong>Read the short code</strong>
+                <span>The addon shows an 8-character code that expires in 10 minutes.</span>
+              </div>
+            </li>
+            <li>
+              <span class="step-num" aria-hidden="true">03</span>
+              <div>
+                <strong>Enter it here</strong>
+                <span>Your watchlist and alerts load for that character.</span>
+              </div>
+            </li>
+          </ol>
+
+          <form id="login-form" class="login-form" autocomplete="off">
+            <label class="code-field" for="login-code">In-game code</label>
+            <input id="login-code" type="text" maxlength="12" placeholder="ABCD2345"
+                   autocomplete="off" spellcheck="false" inputmode="text"
+                   aria-describedby="login-error">
+            <p id="login-error" class="form-error" role="alert"></p>
+            <button type="submit" id="login-submit">Log in</button>
+          </form>
+
+          <p class="auth-note">
+            The session lives in an HttpOnly cookie. This page never reads or stores your token.
+          </p>
+        </div>
+      </div>
+
+      <aside class="panel auth-aside" aria-labelledby="why-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Good to know</p>
+            <h2 id="why-title">What syncs</h2>
+          </div>
+        </header>
+        <ul class="why-list">
+          <li>
+            <span class="why-mark" aria-hidden="true">★</span>
+            <div>
+              <strong>The items you star</strong>
+              <span>Stars on the prices page and the addon use the same character watchlist.</span>
+            </div>
+          </li>
+          <li>
+            <span class="why-mark" aria-hidden="true">↑</span>
+            <div>
+              <strong>Price alerts</strong>
+              <span>Set a gold threshold above or below the current price; the companion checks it after each scan.</span>
+            </div>
+          </li>
+          <li>
+            <span class="why-mark" aria-hidden="true">⌁</span>
+            <div>
+              <strong>Nothing private</strong>
+              <span>Only the watchlist and alert rules leave the game. No account or password is involved.</span>
+            </div>
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <section id="logged-in" hidden>
+      <div class="account-bar panel">
+        <div class="account-who">
+          <span class="account-glyph" aria-hidden="true">★</span>
+          <div>
+            <span class="account-label">Logged in as</span>
+            <strong id="account-name">—</strong>
+            <span class="account-expiry" id="account-expiry"></span>
+          </div>
+        </div>
+        <div class="account-market">
+          <span class="account-label">Prices from</span>
+          <strong id="account-market">—</strong>
+        </div>
+        <div class="account-actions">
+          <button type="button" id="refresh-watch" class="btn-quiet btn-small">Refresh</button>
+          <button type="button" id="logout" class="btn-quiet btn-small">Log out</button>
+        </div>
+      </div>
+
+      <section class="panel watch-panel" aria-labelledby="watch-list-title">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Watched items</p>
+            <h2 id="watch-list-title">Prices and alerts</h2>
+          </div>
+          <p class="panel-note" id="watch-count">Loading…</p>
+        </header>
+        <div class="watch-list" id="watch-list">
+          <div class="watch-skeleton">
+            <span class="skel is-bar"></span>
+            <span class="skel is-bar"></span>
+            <span class="skel is-bar"></span>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <noscript>
+    <p class="empty">The watchlist needs JavaScript to load prices.</p>
+  </noscript>
+
+  <script src="watch.js"></script>
+</body>
+</html>
