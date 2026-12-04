@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 TRADEPOST_ITEMS = TRADEPOST_ITEMS or {}
 
@@ -189,10 +190,10 @@ local QUALITY_VALUES = { -1, 0, 1, 2, 3, 4, 5, 6, 7 }
 
 local function qualityLabel(value)
   if not value or value < 0 then
-    return "Quality: any"
+    return L["Quality: any"]
   end
   local desc = _G["ITEM_QUALITY" .. value .. "_DESC"]
-  return "Quality: " .. (desc or tostring(value))
+  return string.format(L["Quality: %s"], desc or tostring(value))
 end
 
 -- A row "has stats" when the client reports numeric item stats. Fall back to
@@ -302,7 +303,7 @@ function TP:BuildBrowserData()
       record.itemID = itemID
       record.ilvl = itemLevel or 0
       local meta = self:GetItemMeta(itemID, true)
-      record.name = meta and meta.n or ("Item #" .. itemID)
+      record.name = meta and meta.n or string.format(L["Item #%s"], itemID)
       record.icon = meta and meta.i or DEFAULT_ICON
       record.quality = meta and meta.q or 1
       record.classID = meta and meta.c or nil
@@ -386,15 +387,15 @@ end
 
 local function sortLabel(mode)
   if mode == "price" then
-    return "Sort: price"
+    return L["Sort: price"]
   elseif mode == "age" then
-    return "Sort: age"
+    return L["Sort: age"]
   elseif mode == "quality" then
-    return "Sort: quality"
+    return L["Sort: quality"]
   elseif mode == "ilvl" then
-    return "Sort: ilvl"
+    return L["Sort: ilvl"]
   end
-  return "Sort: name"
+  return L["Sort: name"]
 end
 
 function TP:RefreshBrowser()
@@ -430,7 +431,7 @@ function TP:RefreshBrowser()
       local entry = item.entry
       local age = math.max(0, time() - (entry.t or 0))
       row.icon:SetTexture(item.icon or DEFAULT_ICON)
-      row.name:SetText(item.name or ("Item #" .. tostring(item.itemID)))
+      row.name:SetText(item.name or string.format(L["Item #%s"], tostring(item.itemID)))
       row.name:SetTextColor(qualityColor(item.quality or 1))
       row.price:SetText(self:MoneyText(entry.p))
       row.meta:SetText(string.format(
@@ -470,7 +471,7 @@ function TP:RefreshBrowser()
   end
 
   browser.status:SetText(string.format(
-    "%d / %d items  ·  %s  ·  %s",
+    L["%d / %d items  ·  %s  ·  %s"],
     #filtered, #(browser.all or {}), self:MarketKey(), self:CentralLabel()
   ))
 end
@@ -531,7 +532,7 @@ function TP:CreateBrowser()
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 20, -18)
-  title:SetText("TradePost — Auction Data")
+  title:SetText(L["TradePost — Auction Data"])
 
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -6, -6)
@@ -578,7 +579,7 @@ function TP:CreateBrowser()
 
   local function refreshSortLabels()
     sortButton:SetText(sortLabel(self.browser.sort))
-    dirButton:SetText(self.browser.sortDir == "desc" and "↓ desc" or "↑ asc")
+    dirButton:SetText(self.browser.sortDir == "desc" and L["↓ desc"] or L["↑ asc"])
   end
   refreshSortLabels()
 
@@ -598,8 +599,8 @@ function TP:CreateBrowser()
   end)
   sortButton:SetScript("OnEnter", function(button)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Sort key")
-    GameTooltip:AddLine("Click to cycle name, price, age, quality and item level.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Sort key"])
+    GameTooltip:AddLine(L["Click to cycle name, price, age, quality and item level."], 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
   sortButton:SetScript("OnLeave", function()
@@ -614,8 +615,8 @@ function TP:CreateBrowser()
   end)
   dirButton:SetScript("OnEnter", function(button)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Sort direction")
-    GameTooltip:AddLine("Click to switch between ascending and descending.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Sort direction"])
+    GameTooltip:AddLine(L["Click to switch between ascending and descending."], 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
   dirButton:SetScript("OnLeave", function()
@@ -664,17 +665,17 @@ function TP:CreateBrowser()
   local subclassValues = { -1 }
   local function subclassLabel(value)
     if not value or value < 0 then
-      return "Subclass: any"
+      return L["Subclass: any"]
     end
     local name = itemSubclassInfo(self.browser.classID, value)
-    return "Subclass: " .. (name or tostring(value))
+    return string.format(L["Subclass: %s"], name or tostring(value))
   end
 
   local function classLabel(value)
     if not value or value < 0 then
-      return "Class: any"
+      return L["Class: any"]
     end
-    return "Class: " .. (itemClassInfo(value) or tostring(value))
+    return string.format(L["Class: %s"], itemClassInfo(value) or tostring(value))
   end
 
   local function buildSubclasses()
@@ -716,7 +717,7 @@ function TP:CreateBrowser()
     return checkbox
   end
 
-  local hasStatsCheck = createFilterCheck(492, -78, "Has stats", "hasStats")
+  local hasStatsCheck = createFilterCheck(492, -78, L["Has stats"], "hasStats")
 
   local function copperFromGold(text)
     if text == nil or text == "" then
@@ -777,30 +778,30 @@ function TP:CreateBrowser()
 
   local ilvlLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ilvlLabel:SetPoint("TOPLEFT", 20, -113)
-  ilvlLabel:SetText("ilvl")
+  ilvlLabel:SetText(L["ilvl"])
   local ilvlTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ilvlTo:SetPoint("TOPLEFT", 105, -113)
   ilvlTo:SetText("–")
   local priceLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   priceLabel:SetPoint("TOPLEFT", 176, -113)
-  priceLabel:SetText("price (g)")
+  priceLabel:SetText(L["price (g)"])
   local priceTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   priceTo:SetPoint("TOPLEFT", 306, -113)
   priceTo:SetText("–")
 
-  local inStockCheck = createFilterCheck(398, -108, "In stock", "inStock")
+  local inStockCheck = createFilterCheck(398, -108, L["In stock"], "inStock")
   frame.filterInStock = inStockCheck
   frame.filterHasStats = hasStatsCheck
 
   local headerName = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerName:SetPoint("TOPLEFT", 52, -136)
-  headerName:SetText("ITEM")
+  headerName:SetText(L["ITEM"])
   local headerPrice = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerPrice:SetPoint("TOPRIGHT", -256, -136)
-  headerPrice:SetText("PRICE")
+  headerPrice:SetText(L["PRICE"])
   local headerMeta = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerMeta:SetPoint("TOPRIGHT", -114, -136)
-  headerMeta:SetText("AGE / QTY")
+  headerMeta:SetText(L["AGE / QTY"])
 
   local list = CreateFrame("Frame", nil, frame)
   list:SetPoint("TOPLEFT", 24, -152)
@@ -877,8 +878,8 @@ function TP:CreateBrowser()
     end)
     row.star:SetScript("OnEnter", function(button)
       GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-      GameTooltip:AddLine(button:GetParent().itemKey and "Toggle watchlist" or "Watchlist")
-      GameTooltip:AddLine("Click to watch or unwatch this item", 0.8, 0.8, 0.8)
+      GameTooltip:AddLine(button:GetParent().itemKey and L["Toggle watchlist"] or L["Watchlist"])
+      GameTooltip:AddLine(L["Click to watch or unwatch this item"], 0.8, 0.8, 0.8)
       GameTooltip:Show()
     end)
     row.star:SetScript("OnLeave", function()
@@ -895,10 +896,10 @@ function TP:CreateBrowser()
       local alert = TP.GetAlert and TP:GetAlert(button.itemKey)
       if alert then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(string.format("Alert: %s %s", alert.dir,
+        GameTooltip:AddLine(string.format(L["Alert: %s %s"], L[alert.dir],
           TP:MoneyText(alert.threshold)), 1, 0.82, 0.25)
         if alert.triggered then
-          GameTooltip:AddLine("Triggered", 1, 0.4, 0.4)
+          GameTooltip:AddLine(L["Triggered"], 1, 0.4, 0.4)
         end
       end
       GameTooltip:Show()
@@ -1023,9 +1024,9 @@ function TP:ToggleMinimap()
   local show = not (self.config and self.config.minimap)
   self:SetMinimapVisible(show)
   if show then
-    self:Print("minimap button shown")
+    self:Print(L["minimap button shown"])
   else
-    self:Print("minimap button hidden; /tradepost minimap shows it again")
+    self:Print(L["minimap button hidden; /tradepost minimap shows it again"])
   end
 end
 
@@ -1096,7 +1097,7 @@ function TP:CreateMinimapButton()
     if IsShiftKeyDown() then
       if mouseButton == "RightButton" then
         TP:SetMinimapVisible(false)
-        TP:Print("minimap button hidden; /tradepost minimap or the addon settings bring it back")
+        TP:Print(L["minimap button hidden; /tradepost minimap or the addon settings bring it back"])
       end
       return
     end
@@ -1110,10 +1111,10 @@ function TP:CreateMinimapButton()
   button:SetScript("OnEnter", function(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_LEFT")
     GameTooltip:AddLine("TradePost")
-    GameTooltip:AddLine("Left click: browse auction prices", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Right click: open settings", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Shift + drag: move around the minimap", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Shift + right click: hide the button", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Left click: browse auction prices"], 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Right click: open settings"], 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Shift + drag: move around the minimap"], 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Shift + right click: hide the button"], 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function()

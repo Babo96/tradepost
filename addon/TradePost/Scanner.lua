@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local THROTTLE = 15 * 60
 local REPLICATE_WAIT = 120
@@ -14,10 +15,10 @@ TP.scan = TP.scan or {
 
 local function remaining(seconds)
   if seconds <= 0 then
-    return "now"
+    return L["now"]
   end
   local minutes = math.ceil(seconds / 60)
-  return string.format("%d min", minutes)
+  return string.format(L["%d min"], minutes)
 end
 
 function TP:NextReplicateSeconds()
@@ -72,14 +73,13 @@ function TP:ScanRetryTick(attempt)
   if waited >= THROTTLE then
     self.scan.waiting = false
     self:CancelScanRetry()
-    self:Print("no auction data after 15 min; another addon may hold the scan. " ..
-      "Try again later or /tradepost backup scan.")
+    self:Print(L["no auction data after 15 min; another addon may hold the scan. Try again later or /tradepost backup scan."])
     return
   end
 
   if not self.scan.retryNotified and waited >= REPLICATE_WAIT then
     self.scan.retryNotified = true
-    self:Print("still waiting for auction data; retrying the full scan request...")
+    self:Print(L["still waiting for auction data; retrying the full scan request..."])
   end
 
   if now - (self.scan.lastRequestAt or 0) >= REPLICATE_RETRY then
@@ -98,11 +98,11 @@ end
 
 function TP:TryScan(force)
   if self.scan.running then
-    self:Print("a scan is already running")
+    self:Print(L["a scan is already running"])
     return
   end
   if self.scan.waiting and not force then
-    self:Print("already waiting for auction data; /tradepost scan force reprocesses a cached list")
+    self:Print(L["already waiting for auction data; /tradepost scan force reprocesses a cached list"])
     return
   end
   if force and self.scan.waiting then
@@ -110,8 +110,8 @@ function TP:TryScan(force)
     self:CancelScanRetry()
   end
   if self.scan.suppressUntil and time() < self.scan.suppressUntil then
-    self:Print("Auction House error; scan retry in " ..
-      remaining(self.scan.suppressUntil - time()))
+    self:Print(string.format(L["Auction House error; scan retry in %s"],
+      remaining(self.scan.suppressUntil - time())))
     return
   end
 
@@ -148,14 +148,14 @@ function TP:TryScan(force)
   -- hit the 15-minute replicate throttle and is the way to force a fresh
   -- export for the companion.
   if force and count and count > 0 and sameMarket then
-    self:Print("reprocessing cached list (" .. count .. " auctions)")
+    self:Print(string.format(L["reprocessing cached list (%d auctions)"], count))
     self:StartProcessing(count)
     return
   end
 
   if force and (not count or count == 0) and replicateAge < THROTTLE then
-    self:Print("cached list is empty after restart; client throttle: " ..
-      remaining(THROTTLE - replicateAge))
+    self:Print(string.format(L["cached list is empty after restart; client throttle: %s"],
+      remaining(THROTTLE - replicateAge)))
     self:MaybeStartBackupScan(attempt, "replicate throttled")
     return
   end
@@ -164,8 +164,8 @@ function TP:TryScan(force)
   -- run, or another addon refreshed it). Do not reprocess our own recent scan.
   if not force and count and count > 0 and sameMarket and replicateAge < THROTTLE then
     if recentScan then
-      self:Print("recent scan; next scan in " .. remaining(THROTTLE - lastScanAge) ..
-        " (/tradepost status)")
+      self:Print(string.format(L["recent scan; next scan in %s (/tradepost status)"],
+        remaining(THROTTLE - lastScanAge)))
       return
     end
     self:StartProcessing(count)
@@ -176,14 +176,14 @@ function TP:TryScan(force)
   -- market; request a fresh replicate if the throttle allows.
   if not force and replicateAge < THROTTLE then
     if count and count > 0 and not sameMarket then
-      self:Print("cached auction list is from another market; client throttle: " ..
-        remaining(THROTTLE - replicateAge))
+      self:Print(string.format(L["cached auction list is from another market; client throttle: %s"],
+        remaining(THROTTLE - replicateAge)))
     elseif count and count > 0 then
-      self:Print("cached auction list is stale; client throttle: " ..
-        remaining(THROTTLE - replicateAge))
+      self:Print(string.format(L["cached auction list is stale; client throttle: %s"],
+        remaining(THROTTLE - replicateAge)))
     else
-      self:Print("client throttle active; next replicate in " ..
-        remaining(THROTTLE - replicateAge))
+      self:Print(string.format(L["client throttle active; next replicate in %s"],
+        remaining(THROTTLE - replicateAge)))
     end
     self:MaybeStartBackupScan(attempt, "replicate throttled")
     return
@@ -198,13 +198,13 @@ function TP:TryScan(force)
   end
   local ok, err = pcall(C_AuctionHouse.ReplicateItems)
   if not ok then
-    self:Print("could not request a scan: " .. tostring(err))
+    self:Print(string.format(L["could not request a scan: %s"], tostring(err)))
     self:MaybeStartBackupScan(attempt, "replicate request failed")
     return
   end
 
   self.scan.waiting = true
-  self:Print("scan requested; waiting for auction data...")
+  self:Print(L["scan requested; waiting for auction data..."])
 
   -- Run the browse crawl next to the replicate request, but give the replicate
   -- request a minute first: browse queries share the AH message system and can
@@ -223,7 +223,7 @@ function TP:TryScan(force)
   -- REPLICATE_ITEM_LIST_UPDATE be harvested; the retry ticker keeps asking.
   C_Timer.After(30, function()
     if self.scan.waiting and TP.scan.attemptId == attempt then
-      self:Print("still waiting for auction data; the server can take a minute or two...")
+      self:Print(L["still waiting for auction data; the server can take a minute or two..."])
     end
   end)
 end
@@ -273,7 +273,7 @@ function TP:StartProcessing(total)
   self.scan.lastEventCount = total
   self.scan.suppressUntil = nil
 
-  self:Print("scanning " .. total .. " auctions...")
+  self:Print(string.format(L["scanning %d auctions..."], total))
 
   self.scan.ticker = C_Timer.NewTicker(0, function()
     local index = self.scan.index
@@ -433,16 +433,16 @@ function TP:CommitScan(acc, auctions, missing, elapsed, source, marketKey, detai
 
   if source == "shard" then
     self:Print(string.format(
-      "shard scan 1/%d (shard %d) stored %d auctions, %d items in %.1f s",
+      L["shard scan 1/%d (shard %d) stored %d auctions, %d items in %.1f s"],
       detail and detail.share or 0, (detail and detail.shard or 0) + 1,
       auctions or 0, unique, (elapsed or 0) / 1000))
   elseif source == "backup" then
     self:Print(string.format(
-      "backup scan stored %d auctions, %d items in %.1f s (browse crawl)",
+      L["backup scan stored %d auctions, %d items in %.1f s (browse crawl)"],
       auctions or 0, unique, (elapsed or 0) / 1000))
   else
     self:Print(string.format(
-      "scanned %d auctions, %d items in %.1f s (%d missing item info)",
+      L["scanned %d auctions, %d items in %.1f s (%d missing item info)"],
       auctions or 0, unique, (elapsed or 0) / 1000, missing or 0))
   end
   return unique

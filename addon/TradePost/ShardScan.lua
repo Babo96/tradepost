@@ -16,6 +16,7 @@
 -- never splits auctions of the same item across players.
 
 local ADDON, TP = ...
+local L = TP.L
 
 local CLASS_IDS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
 
@@ -209,18 +210,18 @@ end
 function TP:ScanShareLabel(share)
   share = tonumber(share) or self:ScanShare()
   if share <= 1 then
-    return "Full scan (replicate)"
+    return L["Full scan (replicate)"]
   end
-  return string.format("1/%d", share)
+  return string.format(L["1/%d"], share)
 end
 
 function TP:ScanShareDetail(share)
   local plan = self:ShardPlan(share)
   local units = plan.classes or 0
   if plan.weight and plan.weight > 0 then
-    return string.format("%d unit%s, ~%d keys", units, units == 1 and "" or "s", plan.weight)
+    return string.format(L["%d unit%s, ~%d keys"], units, units == 1 and "" or "s", plan.weight)
   end
-  return string.format("%d unit%s", units, units == 1 and "" or "s")
+  return string.format(L["%d unit%s"], units, units == 1 and "" or "s")
 end
 
 -- Returns { share, shard, units, thin, thinShard, bucket, classes, weight }.
@@ -310,16 +311,16 @@ function TP:StartShardScan(attempt, force)
     return false
   end
   if not self:CanBackupScan() then
-    self:Print("fractured scans need the browse API; using a full scan from now on")
+    self:Print(L["fractured scans need the browse API; using a full scan from now on"])
     self:SetConfig("scanShare", 1)
     return false
   end
   if not self.atAuctionHouse then
-    self:Print("open the auction house to run a shard scan")
+    self:Print(L["open the auction house to run a shard scan"])
     return false
   end
   if self.browse.state and (self.browse.state.running or self.browse.state.holding) then
-    self:Print("a scan is already running")
+    self:Print(L["a scan is already running"])
     return false
   end
 
@@ -336,10 +337,10 @@ function TP:StartShardScan(attempt, force)
   local plan = self:ShardPlan(share)
   self.scan.attemptId = attempt
   self:Print(string.format(
-    "shard scan %s (shard %d, %d unit%s, ~%d keys%s)",
+    L["shard scan %s (shard %d, %d unit%s, ~%d keys%s)"],
     self:ScanShareLabel(share), plan.shard + 1, plan.classes,
     plan.classes == 1 and "" or "s", plan.weight or 0,
-    plan.thin > 1 and (", 1/" .. plan.thin .. " items") or ""))
+    plan.thin > 1 and string.format(L[", 1/%d items"], plan.thin) or ""))
 
   return self:StartBackupScan(attempt, "shard", {
     mode = "shard",

@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local function mapKey(dbKey)
   if type(dbKey) ~= "string" then
@@ -68,7 +69,7 @@ function TP:InitBridge()
     GetPriceAge = db.GetPriceAge,
   }
   if not originals.GetPrice or not originals.GetFirstPrice then
-    self:Print("Auctionator bridge: unsupported Database layout")
+    self:Print(L["Auctionator bridge: unsupported Database layout"])
     return
   end
 
@@ -153,12 +154,12 @@ function TP:InitBridge()
   end
 
   self:SetConfig("tooltips", false)
-  self:Print("Auctionator display bridge active (our prices replace Auctionator's)")
+  self:Print(L["Auctionator display bridge active (our prices replace Auctionator's)"])
 end
 
 function TP:BridgeOff()
   if not self.bridge or not self.bridge.active then
-    self:Print("Auctionator bridge is not active")
+    self:Print(L["Auctionator bridge is not active"])
     return
   end
 
@@ -184,21 +185,22 @@ function TP:BridgeOff()
   self.bridge = nil
   self:SetConfig("auctionatorBridge", false)
   self:SetConfig("tooltips", true)
-  self:Print("Auctionator display bridge off; TP tooltips re-enabled")
+  self:Print(L["Auctionator display bridge off; TP tooltips re-enabled"])
 end
 
 function TP:BridgeStatus()
   local active = self.bridge and self.bridge.active
-  self:Print("Auctionator bridge: " .. (active and "on" or "off") ..
-    "  (config=" .. tostring(self.config.auctionatorBridge) ..
-    ", TP tooltips=" .. tostring(self.config.tooltips) .. ")")
+  self:Print(string.format(L["Auctionator bridge: %s  (config=%s, TP tooltips=%s)"],
+    (active and L["on"] or L["off"]),
+    tostring(self.config.auctionatorBridge),
+    tostring(self.config.tooltips)))
 end
 
 function TP:BridgeTest(itemID)
   itemID = tonumber(itemID) or 2318
   local db = Auctionator and Auctionator.Database
   if not db then
-    self:Print("Auctionator is not loaded")
+    self:Print(L["Auctionator is not loaded"])
     return
   end
 
@@ -211,14 +213,13 @@ function TP:BridgeTest(itemID)
   local currentPrice = db.GetPrice and db.GetPrice(db, dbKey) or nil
   local currentAge = db.GetPriceAge and db.GetPriceAge(db, dbKey) or nil
 
-  self:Print("bridgetest item=" .. itemID .. " keys=" .. table.concat(keys, ","))
-  self:Print("  our=" .. tostring(our and our.p) ..
-    "  source=" .. tostring(ourSource) ..
-    "  ageSec=" .. tostring(our and our.t and (time() - our.t)))
-  self:Print("  original=" .. tostring(originalPrice) ..
-    "  ageDays=" .. tostring(originalAge))
-  self:Print("  current=" .. tostring(currentPrice) ..
-    "  ageDays=" .. tostring(currentAge))
-  self:Print("  bridge=" .. tostring(self.bridge and self.bridge.active) ..
-    "  tooltips=" .. tostring(self.config.tooltips))
+  self:Print(string.format(L["bridgetest item=%s keys=%s"], itemID, table.concat(keys, ",")))
+  self:Print(string.format(L["  our=%s  source=%s  ageSec=%s"],
+    tostring(our and our.p), tostring(ourSource), tostring(our and our.t and (time() - our.t))))
+  self:Print(string.format(L["  original=%s  ageDays=%s"],
+    tostring(originalPrice), tostring(originalAge)))
+  self:Print(string.format(L["  current=%s  ageDays=%s"],
+    tostring(currentPrice), tostring(currentAge)))
+  self:Print(string.format(L["  bridge=%s  tooltips=%s"],
+    tostring(self.bridge and self.bridge.active), tostring(self.config.tooltips)))
 end

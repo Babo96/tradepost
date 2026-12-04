@@ -11,6 +11,7 @@
 -- totalQuantity and totalNumAuctions, which is exactly the local price shape.
 
 local ADDON, TP = ...
+local L = TP.L
 
 local PAGE_PAUSE = 0.05
 local WATCHDOG_SECONDS = 20
@@ -150,9 +151,9 @@ function TP:UpdateScanInfo(state)
   if current < 1 then
     current = 1
   end
-  local title = state.mode == "shard" and self:ScanShareLabel(state.share) or "Backup scan"
-  info.title:SetText("TradePost scan — " .. title)
-  info.label:SetText(string.format("unit %d/%d · %d keys", current, total, state.seenCount or 0))
+  local title = state.mode == "shard" and self:ScanShareLabel(state.share) or L["Backup scan"]
+  info.title:SetText(string.format(L["TradePost scan — %s"], title))
+  info.label:SetText(string.format(L["unit %d/%d · %d keys"], current, total, state.seenCount or 0))
   info:Show()
 end
 
@@ -212,13 +213,14 @@ function TP:PauseBrowseScan(reason)
   state.suppressRestore = true
 
   if state.mode == "shard" then
-    self:Print("shard scan stopped (" .. tostring(reason) .. "); stored the pages already read")
+    self:Print(string.format(L["shard scan stopped (%s); stored the pages already read"],
+      L[tostring(reason)]))
     self:FinishBackupScan()
   else
     if state.quiet then
       self:Debug("backup scan stopped: " .. tostring(reason))
     else
-      self:Print("backup scan stopped: " .. tostring(reason))
+      self:Print(string.format(L["backup scan stopped: %s"], L[tostring(reason)]))
     end
     self:AbortBackupScan("paused by user interaction")
   end
@@ -227,17 +229,17 @@ end
 function TP:StartBackupScan(attempt, reason, options)
   options = options or {}
   if not self:CanBackupScan() then
-    self:Print("backup scan unavailable: the client has no browse API")
+    self:Print(L["backup scan unavailable: the client has no browse API"])
     return false
   end
   if not self.atAuctionHouse then
-    self:Print("open the auction house before starting a backup scan")
+    self:Print(L["open the auction house before starting a backup scan"])
     return false
   end
 
   local state = self.browse.state
   if state and (state.running or state.holding) then
-    self:Print("backup scan is already running")
+    self:Print(L["backup scan is already running"])
     return false
   end
 
@@ -289,7 +291,7 @@ function TP:StartBackupScan(attempt, reason, options)
   elseif state.quiet then
     self:Debug("backup scan started (partitioned browse crawl)")
   else
-    self:Print("backup scan started (partitioned browse crawl)")
+    self:Print(L["backup scan started (partitioned browse crawl)"])
   end
 
   self:StartNextPartition()
@@ -548,7 +550,7 @@ function TP:BackupWatchdog()
 
     current.lastEvent = debugprofilestop()
     if current.retries >= MAX_RETRIES then
-      self:AbortBackupScan("no auction pages for " .. WATCHDOG_SECONDS .. " s")
+      self:AbortBackupScan(string.format(L["no auction pages for %d s"], WATCHDOG_SECONDS))
       return
     end
     current.retries = current.retries + 1
@@ -584,7 +586,7 @@ function TP:AbortBackupScan(reason)
   if state.quiet then
     self:Debug("backup scan stopped: " .. tostring(reason))
   else
-    self:Print("backup scan stopped: " .. tostring(reason))
+    self:Print(string.format(L["backup scan stopped: %s"], L[tostring(reason)]))
   end
 end
 
@@ -605,7 +607,7 @@ function TP:FinishBackupScan()
     if state.quiet then
       self:Debug("backup scan finished without usable rows")
     else
-      self:Print("backup scan finished without usable rows")
+      self:Print(L["backup scan finished without usable rows"])
     end
     return
   end
@@ -643,7 +645,7 @@ function TP:FinishBackupScan()
     if state.quiet then
       self:Debug("backup scan discarded: the browse cap truncated a partition")
     else
-      self:Print("backup scan discarded: the browse cap truncated a partition")
+      self:Print(L["backup scan discarded: the browse cap truncated a partition"])
     end
     return
   end
@@ -658,7 +660,7 @@ function TP:FinishBackupScan()
         "backup scan discarded: only %d item keys (local market has %d)", unique, prior))
     else
       self:Print(string.format(
-        "backup scan discarded: only %d item keys (local market has %d)", unique, prior))
+        L["backup scan discarded: only %d item keys (local market has %d)"], unique, prior))
     end
     return
   end
@@ -750,14 +752,14 @@ function TP:BackupScanStatus()
   if state and state.running then
     local partition = state.current and state.current.filters and
       state.current.filters[1] and state.current.filters[1].classID
-    return string.format("on, running (%d keys, %d queries, class %s)",
+    return string.format(L["on, running (%d keys, %d queries, class %s)"],
       state.seenCount, state.requests, tostring(partition))
   end
   if state and state.holding then
-    return string.format("on, waiting for the replicate scan (%d keys)", state.unique or 0)
+    return string.format(L["on, waiting for the replicate scan (%d keys)"], state.unique or 0)
   end
   if last > 0 then
-    return string.format("on, last %d min ago", math.floor((time() - last) / 60))
+    return string.format(L["on, last %d min ago"], math.floor((time() - last) / 60))
   end
-  return enabled and "on, not run yet" or "off"
+  return enabled and L["on, not run yet"] or L["off"]
 end

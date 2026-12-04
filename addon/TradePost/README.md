@@ -45,6 +45,13 @@ Horde/Alliance and PvP/PvE alts are supported.
 /tradepost help
 ```
 
+## Languages
+
+The addon ships with English (enUS) and German (deDE) strings. Every other
+locale falls back to English. Technical identifiers, item keys, slash commands,
+addon names and source markers stay untranslated. Type `/tradepost help` to see
+all commands in your client language.
+
 ## Scanning
 
 The primary scan uses the client's full replicate list

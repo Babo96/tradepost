@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 -- The local DB keeps every price; this table is only the upload buffer. One
 -- unacknowledged scan is enough because the companion polls the file every
@@ -18,7 +19,7 @@ end
 function TP:SaveExport()
   local saver = (C_AddOns and C_AddOns.SaveAddOns) or SaveAddOns
   if type(saver) ~= "function" then
-    self:Print("SaveAddOns is not available; export will be written on /reload")
+    self:Print(L["SaveAddOns is not available; export will be written on /reload"])
     return false
   end
   local ok, err = pcall(saver)
@@ -88,7 +89,7 @@ function TP:ClearExport()
   db.scans = {}
   db.lastRecord = nil
   db.lastSize = nil
-  self:Print("export buffer cleared")
+  self:Print(L["export buffer cleared"])
 end
 
 -- Testing helper: turn the current local DB into an export record without
@@ -101,21 +102,21 @@ function TP:ExportLocal()
     count = count + 1
   end
   if count == 0 then
-    self:Print("local DB is empty; run /tradepost scan after the client throttle")
+    self:Print(L["local DB is empty; run /tradepost scan after the client throttle"])
     return
   end
   local timestamp = db.lastScan or time()
   self:RecordExport(self:MarketKey(), timestamp, db.prices)
-  self:Print("exported " .. count .. " local prices for " .. self:MarketKey() ..
-    " (scan " .. date("%H:%M", timestamp) .. ")")
+  self:Print(string.format(L["exported %d local prices for %s (scan %s)"],
+    count, self:MarketKey(), date("%H:%M", timestamp)))
 end
 
 function TP:ExportStatus()
   local db = self:ExportDB()
-  self:Print("export: " .. #db.scans .. " scan(s), last " ..
-    (db.lastRecord and date("%Y-%m-%d %H:%M", db.lastRecord) or "never") ..
-    (db.lastSize and (" (" .. db.lastSize .. " bytes)") or ""))
-  self:Print("live flush: " .. (self.lastSave and ("last " .. date("%H:%M:%S", self.lastSave)) or "not yet") ..
-    " (C_AddOns.SaveAddOns)")
-  self:Print("SavedVariables: TRADEPOST_EXPORT (also written on /reload or logout)")
+  self:Print(string.format(L["export: %d scan(s), last %s"], #db.scans,
+    (db.lastRecord and date("%Y-%m-%d %H:%M", db.lastRecord) or L["never"])) ..
+    (db.lastSize and string.format(L[" (%d bytes)"], db.lastSize) or ""))
+  self:Print(string.format(L["live flush: %s (C_AddOns.SaveAddOns)"],
+    (self.lastSave and string.format(L["last %s"], date("%H:%M:%S", self.lastSave)) or L["not yet"])))
+  self:Print(L["SavedVariables: TRADEPOST_EXPORT (also written on /reload or logout)"])
 end

@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local AUTH_SLOTS = 16
 local AUTH_FIRST_DELAY = 60
@@ -199,7 +200,7 @@ function TP:SyncBlizzardFavorites(announce)
     self:SaveExport()
   end
   if announce then
-    self:Print("Auction House favorites synced: " .. #self:WatchKeys() .. " item(s)")
+    self:Print(string.format(L["Auction House favorites synced: %d item(s)"], #self:WatchKeys()))
   end
   return true
 end
@@ -309,8 +310,8 @@ function TP:SyncAuctionatorFavourites(announce)
     end
   end
   if announce then
-    self:Print("Auctionator favourites: " .. #list .. " item(s), watchlist now " ..
-      #self:WatchKeys() .. " item(s)")
+    self:Print(string.format(L["Auctionator favourites: %d item(s), watchlist now %d item(s)"],
+      #list, #self:WatchKeys()))
   end
   return true
 end
@@ -321,13 +322,13 @@ function TP:SyncAuctionatorWatchList(announce)
   end
   if not Auctionator or type(Auctionator.API) ~= "table" or type(Auctionator.API.v1) ~= "table" then
     if announce then
-      self:Print("Auctionator API is not available")
+      self:Print(L["Auctionator API is not available"])
     end
     return false
   end
   if type(Auctionator.API.v1.CreateShoppingList) ~= "function" then
     if announce then
-      self:Print("Auctionator shopping list API is not available")
+      self:Print(L["Auctionator shopping list API is not available"])
     end
     return false
   end
@@ -362,7 +363,7 @@ function TP:SyncAuctionatorWatchList(announce)
 
   if #names == 0 and #keys > 0 then
     if announce then
-      self:Print("no item names cached yet; hover the items or reopen the browser first")
+      self:Print(L["no item names cached yet; hover the items or reopen the browser first"])
     end
     return false
   end
@@ -382,13 +383,13 @@ function TP:SyncAuctionatorWatchList(announce)
   if not ok then
     self:Debug("auctionator watchlist: " .. tostring(err))
     if announce then
-      self:Print("could not update Auctionator: " .. tostring(err))
+      self:Print(string.format(L["could not update Auctionator: %s"], tostring(err)))
     end
     return false
   end
   if announce then
-    self:Print("Auctionator watchlist updated: " .. #names .. " item(s)" ..
-      (missing > 0 and (" (" .. missing .. " waiting for item data)") or ""))
+    self:Print(string.format(L["Auctionator watchlist updated: %d item(s)"], #names) ..
+      (missing > 0 and string.format(L[" (%d waiting for item data)"], missing) or ""))
   end
   return true
 end
@@ -417,10 +418,10 @@ function TP:ApplyRemoteWatch(items, updated)
 end
 
 function TP:PrintLoginCode(reply)
-  self:Print("login code: |cffffd100" .. tostring(reply.code) .. "|r")
-  self:Print("open https://tradepost.b4b0.de/ and enter it (valid 10 min).")
+  self:Print(string.format(L["login code: |cffffd100%s|r"], tostring(reply.code)))
+  self:Print(L["open https://tradepost.b4b0.de/ and enter it (valid 10 min)."])
   if reply.expires then
-    self:Print("expires at " .. date("%H:%M", reply.expires) .. ".")
+    self:Print(string.format(L["expires at %s."], date("%H:%M", reply.expires)))
   end
 end
 
@@ -499,8 +500,8 @@ end
 
 function TP:PollAuth(seq, tries)
   if tries >= AUTH_POLL_TRIES then
-    self:Print("no login code in game. Open http://127.0.0.1:8787 to read it,")
-    self:Print("or restart the game once and try /tradepost login again.")
+    self:Print(L["no login code in game. Open http://127.0.0.1:8787 to read it,"])
+    self:Print(L["or restart the game once and try /tradepost login again."])
     return
   end
   local delay = tries == 0 and AUTH_FIRST_DELAY or AUTH_POLL_SECONDS
@@ -514,8 +515,8 @@ end
 
 function TP:RequestLogin()
   if not self:CompanionReady() then
-    self:Print("login codes need the TradePost companion (not detected).")
-    self:Print("Install/run it from https://github.com/Babo96/tradepost")
+    self:Print(L["login codes need the TradePost companion (not detected)."])
+    self:Print(L["Install/run it from https://github.com/Babo96/tradepost"])
     return
   end
   -- The companion publishes a fresh code every 8 minutes, so most logins can
@@ -541,8 +542,8 @@ function TP:RequestLogin()
   if self.ScheduleExportRetry then
     self:ScheduleExportRetry()
   end
-  self:Print("requesting a login code from the companion (may take a few minutes)...")
-  self:Print("the code also appears at http://127.0.0.1:8787")
+  self:Print(L["requesting a login code from the companion (may take a few minutes)..."])
+  self:Print(L["the code also appears at http://127.0.0.1:8787"])
   self:PollAuth(auth.seq, 0)
 end
 
@@ -647,10 +648,10 @@ function TP:CheckAlerts(marketKey)
         alert.triggered = true
         local name = self:AlertItemName(key)
         self:Print(string.format(
-          "|cffffd100alert|r %s%s is %s %s (now %s)",
+          L["|cffffd100alert|r %s%s is %s %s (now %s)"],
           key,
           name and (" (" .. name .. ")") or "",
-          alert.dir,
+          L[alert.dir],
           self:MoneyText(alert.threshold),
           self:MoneyText(entry.p)))
         local sound = (SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON) or 856
@@ -668,23 +669,22 @@ function TP:PrintAlerts()
   local marketKey = self:MarketKey()
   local keys = self:AlertKeys(marketKey)
   if #keys == 0 then
-    self:Print("no alerts for " .. marketKey ..
-      ". Use /tradepost alert <id|key> above|below <gold>")
+    self:Print(string.format(L["no alerts for %s. Use /tradepost alert <id|key> above|below <gold>"], marketKey))
     return
   end
   local db = self:LocalDBFor(marketKey)
-  self:Print("alerts (" .. #keys .. ") for " .. marketKey .. ":")
+  self:Print(string.format(L["alerts (%d) for %s:"], #keys, marketKey))
   for _, key in ipairs(keys) do
     local alert = self:GetAlert(key, marketKey)
     local entry = self:DecodePrice(db.prices[key])
     local name = self:AlertItemName(key)
-    local price = entry and entry.p and self:MoneyText(entry.p) or "no local price"
-    self:Print(string.format("  %s%s %s %s  now %s%s",
+    local price = entry and entry.p and self:MoneyText(entry.p) or L["no local price"]
+    self:Print(string.format(L["  %s%s %s %s  now %s%s"],
       key,
       name and (" (" .. name .. ")") or "",
-      alert.dir,
+      L[alert.dir],
       self:MoneyText(alert.threshold),
       price,
-      alert.triggered and "  |cffff5555[triggered]|r" or ""))
+      alert.triggered and L["  |cffff5555[triggered]|r"] or ""))
   end
 end

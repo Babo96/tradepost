@@ -1,27 +1,28 @@
 local ADDON, TP = ...
+local L = TP.L
 
 local PANEL_WIDTH = 620
 local PANEL_HEIGHT = 500
 local HOUSE_LABELS = {
-  auto = "Auto",
-  alliance = "Alliance",
-  horde = "Horde",
-  neutral = "Neutral",
+  auto = L["Auto"],
+  alliance = L["Alliance"],
+  horde = L["Horde"],
+  neutral = L["Neutral"],
 }
 
 local function ageText(timestamp)
   if not timestamp or timestamp <= 0 then
-    return "never"
+    return L["never"]
   end
   local seconds = math.max(0, time() - timestamp)
   if seconds < 60 then
-    return string.format("%ds ago", seconds)
+    return string.format(L["%ds ago"], seconds)
   elseif seconds < 3600 then
-    return string.format("%dm ago", math.floor(seconds / 60))
+    return string.format(L["%dm ago"], math.floor(seconds / 60))
   elseif seconds < 86400 then
-    return string.format("%dh ago", math.floor(seconds / 3600))
+    return string.format(L["%dh ago"], math.floor(seconds / 3600))
   end
-  return string.format("%dd ago", math.floor(seconds / 86400))
+  return string.format(L["%dd ago"], math.floor(seconds / 86400))
 end
 
 local function addTooltip(frame, title, text, command)
@@ -33,7 +34,7 @@ local function addTooltip(frame, title, text, command)
     end
     if command then
       GameTooltip:AddLine(" ")
-      GameTooltip:AddLine("|cff33ff99Command:|r " .. command, 0.7, 0.9, 0.8, true)
+      GameTooltip:AddLine("|cff33ff99" .. L["Command:"] .. "|r " .. command, 0.7, 0.9, 0.8, true)
     end
     GameTooltip:Show()
   end)
@@ -95,7 +96,7 @@ local function createAdminCheckbox(parent, x, y, label, tooltip, onEnable, comma
         if StaticPopup_Show then
           StaticPopup_Show("TRADEPOST_CONFIRM_ADMIN")
         else
-          TP:Print("admin full sync must be enabled from the settings panel")
+          TP:Print(L["admin full sync must be enabled from the settings panel"])
         end
       end
     else
@@ -192,32 +193,32 @@ local function createPanel()
   local refresh -- forward declaration
 
   local y = -16
-  settings.controls.tooltips = createCheckbox(content, 20, y, "Price tooltips", "tooltips",
-    "Show TradePost prices in item tooltips.", nil, "/tradepost tooltips on|off")
-  settings.controls.showAge = createCheckbox(content, 320, y, "Show price age", "showAge",
-    "Append how old the price data is.", nil, "/tradepost age on|off")
+  settings.controls.tooltips = createCheckbox(content, 20, y, L["Price tooltips"], "tooltips",
+    L["Show TradePost prices in item tooltips."], nil, "/tradepost tooltips on|off")
+  settings.controls.showAge = createCheckbox(content, 320, y, L["Show price age"], "showAge",
+    L["Append how old the price data is."], nil, "/tradepost age on|off")
 
   y = y - 28
-  settings.controls.showSupply = createCheckbox(content, 20, y, "Show supply", "showSupply",
-    "Append the total quantity listed on the auction house.", nil, "/tradepost supply on|off")
-  settings.controls.debug = createCheckbox(content, 320, y, "Debug output", "debug",
-    "Print extra diagnostics to the chat frame.", nil, "/tradepost debug (toggles)")
+  settings.controls.showSupply = createCheckbox(content, 20, y, L["Show supply"], "showSupply",
+    L["Append the total quantity listed on the auction house."], nil, "/tradepost supply on|off")
+  settings.controls.debug = createCheckbox(content, 320, y, L["Debug output"], "debug",
+    L["Print extra diagnostics to the chat frame."], nil, "/tradepost debug (toggles)")
 
   y = y - 28
-  settings.controls.tooltipTrend = createCheckbox(content, 20, y, "Tooltip trend", "tooltipTrend",
-    "Append the 24h price change to item tooltips when a previous day's price is known.",
+  settings.controls.tooltipTrend = createCheckbox(content, 20, y, L["Tooltip trend"], "tooltipTrend",
+    L["Append the 24h price change to item tooltips when a previous day's price is known."],
     nil, "/tradepost trend on|off")
 
   y = y - 28
-  settings.controls.ring = createCheckbox(content, 20, y, "Live data ring", "ring",
-    "Load crowd-sourced live price snapshots from the TradePost_Data slots. Requires the companion.",
+  settings.controls.ring = createCheckbox(content, 20, y, L["Live data ring"], "ring",
+    L["Load crowd-sourced live price snapshots from the TradePost_Data slots. Requires the companion."],
     function(value)
       if value then
         TP:InitRing()
       end
     end, "/tradepost ring on|off")
-  settings.controls.auctionatorBridge = createCheckbox(content, 320, y, "Auctionator bridge", "auctionatorBridge",
-    "Replace Auctionator's displayed prices with TradePost prices.",
+  settings.controls.auctionatorBridge = createCheckbox(content, 320, y, L["Auctionator bridge"], "auctionatorBridge",
+    L["Replace Auctionator's displayed prices with TradePost prices."],
     function(value)
       if value then
         TP:InitBridge()
@@ -227,22 +228,22 @@ local function createPanel()
     end, "/tradepost bridge on|off")
 
   y = y - 28
-  settings.controls.auctionatorFavourites = createCheckbox(content, 20, y, "Auctionator favourites sync",
+  settings.controls.auctionatorFavourites = createCheckbox(content, 20, y, L["Auctionator favourites sync"],
     "auctionatorFavourites",
-    "Mirror Auctionator favourites into the TradePost watchlist.",
+    L["Mirror Auctionator favourites into the TradePost watchlist."],
     function(value)
       if value then
         TP:SyncAuctionatorFavourites(true)
       end
     end, "/tradepost favourites on|off")
-  settings.controls.minimap = createCheckbox(content, 320, y, "Minimap button", "minimap",
-    "Show the TradePost button on the minimap. Shift-drag moves it; shift-right-click hides it.",
+  settings.controls.minimap = createCheckbox(content, 320, y, L["Minimap button"], "minimap",
+    L["Show the TradePost button on the minimap. Shift-drag moves it; shift-right-click hides it."],
     function(value)
       TP:SetMinimapVisible(value)
     end, "/tradepost minimap on|off")
 
-  settings.controls.backupScan = createCheckbox(content, 470, y, "Backup scan", "backupScan",
-    "Opt-in: crawl browse pages in parallel with a full scan. Only stored when the full scan fails.",
+  settings.controls.backupScan = createCheckbox(content, 470, y, L["Backup scan"], "backupScan",
+    L["Opt-in: crawl browse pages in parallel with a full scan. Only stored when the full scan fails."],
     nil, "/tradepost backup on|off")
 
   -- Two compact rows: ring slots and scan share side by side, so the panel
@@ -250,12 +251,12 @@ local function createPanel()
   y = y - 34
   local sliderLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   sliderLabel:SetPoint("TOPLEFT", 20, y)
-  sliderLabel:SetText("Ring slots")
+  sliderLabel:SetText(L["Ring slots"])
   settings.sliderLabel = sliderLabel
 
   local shareLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   shareLabel:SetPoint("TOPLEFT", 320, y)
-  shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
+  shareLabel:SetText(string.format(L["Scan share: %s"], TP:ScanShareLabel(TP:ScanShare())))
   settings.shareLabel = shareLabel
 
   y = y - 22
@@ -273,14 +274,14 @@ local function createPanel()
       return
     end
     TP:SetConfig("ringSlots", value)
-    sliderLabel:SetText("Ring slots: " .. value)
+    sliderLabel:SetText(string.format(L["Ring slots: %s"], value))
     if TP.ring then
       TP.ring.lastWindow = nil
       TP.ring.lastSeq = 0
     end
   end)
-  addTooltip(slider, "Ring slots",
-    "Number of TradePost_Data ring slots. Changing it requires a /reload to reset loaded slots.",
+  addTooltip(slider, L["Ring slots"],
+    L["Number of TradePost_Data ring slots. Changing it requires a /reload to reset loaded slots."],
     "/tradepost ring count N")
   settings.slider = slider
   addSliderTrack(slider)
@@ -310,14 +311,10 @@ local function createPanel()
     local share = sliderShares[index]
     TP:SetConfig("scanShare", share)
     TP:SetConfig("scanShareManual", true)
-    shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(share) .. " (manual)")
+    shareLabel:SetText(string.format(L["Scan share: %s"], TP:ScanShareLabel(share) .. L[" (manual)"]))
   end)
-  addTooltip(shareSlider, "Scan share",
-    "Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads a weighted " ..
-    "browse slice: units come from the local/central item counts, large classes are split into " ..
-    "subclasses, and every shard covers roughly the same number of keys. The server suggests a " ..
-    "share from the active players; moving the slider overrides it. Use /tradepost share auto " ..
-    "to follow the server again.",
+  addTooltip(shareSlider, L["Scan share"],
+    L["Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads a weighted browse slice: units come from the local/central item counts, large classes are split into subclasses, and every shard covers roughly the same number of keys. The server suggests a share from the active players; moving the slider overrides it. Use /tradepost share auto to follow the server again."],
     "/tradepost share N|auto")
   settings.shareSlider = shareSlider
   addSliderTrack(shareSlider)
@@ -329,7 +326,7 @@ local function createPanel()
   y = y - 64
   local houseLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   houseLabel:SetPoint("TOPLEFT", 20, y)
-  houseLabel:SetText("Auction house override")
+  houseLabel:SetText(L["Auction house override"])
   settings.houseLabel = houseLabel
 
   y = y - 24
@@ -352,7 +349,7 @@ local function createPanel()
       end
     end)
     addTooltip(button, HOUSE_LABELS[value],
-      "Force this auction house market instead of detecting it from your faction and zone.",
+      L["Force this auction house market instead of detecting it from your faction and zone."],
       "/tradepost house " .. value)
     settings.houseButtons[value] = button
   end
@@ -360,7 +357,7 @@ local function createPanel()
   y = y - 38
   local statusHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   statusHeading:SetPoint("TOPLEFT", 20, y)
-  statusHeading:SetText("Status")
+  statusHeading:SetText(L["Status"])
 
   y = y - 20
   local status = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -374,41 +371,41 @@ local function createPanel()
   y = y - 84
   local actionHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   actionHeading:SetPoint("TOPLEFT", 20, y)
-  actionHeading:SetText("Actions")
+  actionHeading:SetText(L["Actions"])
 
   y = y - 26
-  createButton(content, 20, y, 182, "Scan now", "Request an auction house scan now (the client throttle still applies).",
+  createButton(content, 20, y, 182, L["Scan now"], L["Request an auction house scan now (the client throttle still applies)."],
     function()
       TP:TryScan(true)
     end, "/tradepost scan")
-  createButton(content, 212, y, 182, "Browse", "Open the auction data browser.",
+  createButton(content, 212, y, 182, L["Browse"], L["Open the auction data browser."],
     function()
       TP:ToggleBrowser()
     end, "/tradepost browse")
-  createButton(content, 404, y, 182, "Auctionator list sync", "Rebuild the Auctionator shopping/wish list from the TradePost watchlist.",
+  createButton(content, 404, y, 182, L["Auctionator list sync"], L["Rebuild the Auctionator shopping/wish list from the TradePost watchlist."],
     function()
       TP:SyncAuctionatorWatchList(true)
     end, "/tradepost watch sync")
 
   y = y - 30
-  createButton(content, 20, y, 182, "AH favorites sync", "Push the TradePost watchlist into the default Auction House favorites (requires the AH).",
+  createButton(content, 20, y, 182, L["AH favorites sync"], L["Push the TradePost watchlist into the default Auction House favorites (requires the AH)."],
     function()
       TP:SyncBlizzardFavorites(true)
     end, "/tradepost favorites sync")
-  settings.crowdButtons.login = createButton(content, 212, y, 182, "Login code",
-    "Request a short login code for the TradePost companion site. Requires the companion.",
+  settings.crowdButtons.login = createButton(content, 212, y, 182, L["Login code"],
+    L["Request a short login code for the TradePost companion site. Requires the companion."],
     function()
       TP:RequestLogin()
     end, "/tradepost login")
-  createButton(content, 404, y, 182, "Export save", "Flush the export buffer to SavedVariables so the companion can pick it up.",
+  createButton(content, 404, y, 182, L["Export save"], L["Flush the export buffer to SavedVariables so the companion can pick it up."],
     function()
       if TP:SaveExport() then
-        TP:Print("export saved to disk")
+        TP:Print(L["export saved to disk"])
       end
     end, "/tradepost export save")
 
   y = y - 30
-  createButton(content, 20, y, 182, "Clear local data", "Delete all locally scanned prices for the current market.",
+  createButton(content, 20, y, 182, L["Clear local data"], L["Delete all locally scanned prices for the current market."],
     function()
       if not StaticPopupDialogs or not StaticPopup_Show then
         TP:ClearLocal()
@@ -424,7 +421,7 @@ local function createPanel()
   y = y - 44
   local adminHeading = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   adminHeading:SetPoint("TOPLEFT", 20, y)
-  adminHeading:SetText("|cffff5555Advanced / Admin|r")
+  adminHeading:SetText(L["|cffff5555Advanced / Admin|r"])
 
   y = y - 22
   local adminWarning = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -433,14 +430,12 @@ local function createPanel()
   adminWarning:SetHeight(42)
   adminWarning:SetJustifyH("LEFT")
   adminWarning:SetJustifyV("TOP")
-  adminWarning:SetText("|cffff5555WARNING:|r Full metadata sync collects complete item " ..
-    "tooltips (all lines and stats). This can make SavedVariables and uploads very " ..
-    "large, and the client will load the companion acknowledgement addons while it runs.")
+  adminWarning:SetText(L["|cffff5555WARNING:|r Full metadata sync collects complete item tooltips (all lines and stats). This can make SavedVariables and uploads very large, and the client will load the companion acknowledgement addons while it runs."])
 
   y = y - 50
   settings.controls.adminFullSync = createAdminCheckbox(content, 20, y,
-    "|cffff5555Enable full metadata sync|r", "Advanced/admin: backfill complete item " ..
-    "tooltip details for every known item. Off by default because the payload is large. Requires the companion.",
+    L["|cffff5555Enable full metadata sync|r"],
+    L["Advanced/admin: backfill complete item tooltip details for every known item. Off by default because the payload is large. Requires the companion."],
     function()
       TP:MetaStart(false)
     end, "/tradepost meta enable|disable")
@@ -450,24 +445,24 @@ local function createPanel()
   settings.adminStatus:SetPoint("TOPLEFT", 20, y)
   settings.adminStatus:SetWidth(PANEL_WIDTH - 40)
   settings.adminStatus:SetJustifyH("LEFT")
-  settings.adminStatus:SetText("Admin full sync: off")
+  settings.adminStatus:SetText(L["Admin full sync: off"])
 
   y = y - 24
-  settings.crowdButtons.metaStart = createButton(content, 20, y, 130, "Meta start",
-    "Start the metadata backfill now, even if it already ran today. Requires the companion.",
+  settings.crowdButtons.metaStart = createButton(content, 20, y, 130, L["Meta start"],
+    L["Start the metadata backfill now, even if it already ran today. Requires the companion."],
     function()
       TP:MetaStart(false, true)
     end, "/tradepost meta start")
-  settings.crowdButtons.metaStop = createButton(content, 158, y, 130, "Meta stop",
-    "Stop the metadata backfill. The pending batch and queue are kept. Requires the companion.",
+  settings.crowdButtons.metaStop = createButton(content, 158, y, 130, L["Meta stop"],
+    L["Stop the metadata backfill. The pending batch and queue are kept. Requires the companion."],
     function()
       TP:MetaStop()
     end, "/tradepost meta stop")
-  settings.crowdButtons.metaForce = createButton(content, 296, y, 160, "Force refresh all",
-    "Discard the pending batch and requeue every known item for a full refresh. Requires the companion.",
+  settings.crowdButtons.metaForce = createButton(content, 296, y, 160, L["Force refresh all"],
+    L["Discard the pending batch and requeue every known item for a full refresh. Requires the companion."],
     function()
       if not (TP.config and TP.config.adminFullSync) then
-        TP:Print("enable full metadata sync first")
+        TP:Print(L["enable full metadata sync first"])
         return
       end
       if StaticPopup_Show then
@@ -520,7 +515,7 @@ local function createPanel()
     local slots = tonumber(config.ringSlots) or 64
     slots = math.max(8, math.min(128, math.floor(slots + 0.5)))
     settings.slider:SetValue(slots)
-    settings.sliderLabel:SetText("Ring slots: " .. slots)
+    settings.sliderLabel:SetText(string.format(L["Ring slots: %s"], slots))
 
     local share = TP:ScanShare()
     local shareIndex = #TP.SCAN_SHARES
@@ -539,20 +534,20 @@ local function createPanel()
       end
       if share > 1 then
         if TP:ScanShareIsManual() then
-          shareText = shareText .. " (manual)"
+          shareText = shareText .. L[" (manual)"]
         elseif TP:ScanShareSuggestion() then
-          shareText = shareText .. " (server)"
+          shareText = shareText .. L[" (server)"]
         end
       end
-      settings.shareLabel:SetText("Scan share: " .. shareText)
+      settings.shareLabel:SetText(string.format(L["Scan share: %s"], shareText))
     end
     if settings.suggestionLabel then
       local suggested = TP:ScanShareSuggestion()
       if suggested then
         local active = TP.companion and TP.companion.active24
-        local suggestedText = suggested <= 1 and "Full scan" or TP:ScanShareLabel(suggested)
-        settings.suggestionLabel:SetText("Server suggests: " .. suggestedText ..
-          (active and (" (" .. active .. " active)") or ""))
+        local suggestedText = suggested <= 1 and L["Full scan"] or TP:ScanShareLabel(suggested)
+        settings.suggestionLabel:SetText(string.format(L["Server suggests: %s"], suggestedText ..
+          (active and string.format(L[" (%d active)"], active) or "")))
       else
         settings.suggestionLabel:SetText("")
       end
@@ -586,31 +581,31 @@ local function createPanel()
       end
     end
 
-    local addonState = "Addon: v" .. tostring(TP.version)
+    local addonState = string.format(L["Addon: v%s"], tostring(TP.version))
     if TP.interfaceOutdated then
-      addonState = addonState .. " |cffff5555(outdated for client)|r"
+      addonState = addonState .. " |cffff5555" .. L[" (outdated for client)"] .. "|r"
     end
     if TP:AddonUpdateAvailable() then
-      addonState = addonState .. " |cff33ff99(v" ..
-        tostring(TP:AddonLatest()) .. " available)|r"
+      addonState = addonState .. " |cff33ff99" ..
+        string.format(L[" (v%s available)"], tostring(TP:AddonLatest())) .. "|r"
     end
     settings.status:SetText(table.concat({
-      ready and "Companion: |cff33ff99running|r" or "Companion: |cffff5555not detected|r (local data only)",
+      ready and L["Companion: |cff33ff99running|r"] or L["Companion: |cffff5555not detected|r (local data only)"],
       addonState,
-      "Market: " .. TP:MarketLabel() .. "  [" .. TP:MarketKey() .. "]",
-      "Local: " .. TP:CountLocal() .. " items, last scan " .. ageText(db.lastScan),
-      "Central: " .. TP:CentralLabel(),
-      "Live ring: seq " .. tostring(live and live.seq or 0) .. " (" .. liveCount .. " items)",
+      string.format(L["Market: %s  [%s]"], TP:MarketLabel(), TP:MarketKey()),
+      string.format(L["Local: %d items, last scan %s"], TP:CountLocal(), ageText(db.lastScan)),
+      string.format(L["Central: %s"], TP:CentralLabel()),
+      string.format(L["Live ring: seq %s (%d items)"], tostring(live and live.seq or 0), liveCount),
     }, "\n"))
 
     if settings.adminStatus then
       local adminText
       if not ready then
-        adminText = "|cffff5555Admin full sync: companion not detected|r"
+        adminText = L["|cffff5555Admin full sync: companion not detected|r"]
       elseif TP.MetaStatusText then
         adminText = TP:MetaStatusText()
       else
-        adminText = "Admin full sync: off"
+        adminText = L["Admin full sync: off"]
       end
       settings.adminStatus:SetText(adminText)
     end
@@ -660,7 +655,7 @@ end
 
 if StaticPopupDialogs then
   StaticPopupDialogs["TRADEPOST_CONFIRM_CLEAR"] = {
-    text = "Clear all locally scanned TradePost prices for %s?",
+    text = L["Clear all locally scanned TradePost prices for %s?"],
     button1 = YES,
     button2 = NO,
     OnAccept = function()
@@ -676,9 +671,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["TRADEPOST_CONFIRM_ADMIN"] = {
-    text = "|cffff5555WARNING:|r Full metadata sync collects complete item tooltip " ..
-      "text for every known item. This can make SavedVariables and uploads very " ..
-      "large. Enable the advanced/admin backfill?",
+    text = L["|cffff5555WARNING:|r Full metadata sync collects complete item tooltip text for every known item. This can make SavedVariables and uploads very large. Enable the advanced/admin backfill?"],
     button1 = YES,
     button2 = NO,
     OnAccept = function()
@@ -708,8 +701,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["TRADEPOST_CONFIRM_ADMIN_FORCE"] = {
-    text = "Force a full metadata refresh? The pending batch is discarded and every " ..
-      "known item is queued again.",
+    text = L["Force a full metadata refresh? The pending batch is discarded and every known item is queued again."],
     button1 = YES,
     button2 = NO,
     OnAccept = function()

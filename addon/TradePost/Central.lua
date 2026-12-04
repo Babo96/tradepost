@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 TP.central = TP.central or {}
 
@@ -44,10 +45,10 @@ end
 
 function TP:CentralLabel()
   local market = self.central[self:MarketKey()]
-  local base = market and ("base v" .. tostring(market.version)) or "base none"
+  local base = market and string.format(L["base v%s"], tostring(market.version)) or L["base none"]
   local live = self.live and self.live[self:MarketKey()]
   if live and live.seq > 0 then
-    return "live seq " .. tostring(live.seq) .. " + " .. base
+    return string.format(L["live seq %s + %s"], tostring(live.seq), base)
   end
   return base
 end

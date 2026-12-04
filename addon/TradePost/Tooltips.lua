@@ -1,4 +1,5 @@
 local ADDON, TP = ...
+local L = TP.L
 
 function TP:GetPrice(keys)
   local localEntry = self:GetLocalPrice(keys)
@@ -76,7 +77,7 @@ function TP:AddPriceLines(tooltip, link)
       else
         color = "ff9ca3af"
       end
-      left = left .. "  |c" .. color .. string.format("24h: %+.1f%%", rounded) .. "|r"
+      left = left .. "  |c" .. color .. string.format(L["24h: %+.1f%%"], rounded) .. "|r"
     end
   end
   if source == "central" then
@@ -123,7 +124,7 @@ local function safeTooltip(tooltip, data)
     TP:SetConfig("tooltips", false)
     if not TP.tooltipErrorShown then
       TP.tooltipErrorShown = true
-      TP:Print("tooltips disabled after an error; /tradepost tooltips on to retry")
+      TP:Print(L["tooltips disabled after an error; /tradepost tooltips on to retry"])
     end
   end
 end
