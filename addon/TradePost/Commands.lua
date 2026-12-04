@@ -85,6 +85,7 @@ function TP:PrintHelp()
   self:Print("  /tradepost house auto/alliance/horde/neutral")
   self:Print("  /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc")
   self:Print("  /tradepost tooltips on/off  price tooltips")
+  self:Print("  /tradepost trend on/off     show the 24h price change in tooltips")
   self:Print("  /tradepost age on/off       show price age")
   self:Print("  /tradepost supply on/off    show total supply")
   self:Print("  /tradepost ring [now/on/off/count N]  live data ring")
@@ -94,6 +95,9 @@ function TP:PrintHelp()
   self:Print("  /tradepost minimap [on/off] show or hide the minimap button")
   self:Print("  /tradepost watch [id/key]   toggle a watched item / list the watchlist")
   self:Print("  /tradepost watch sync       rebuild the Auctionator watchlist")
+  self:Print("  /tradepost alert <id|key> above|below <gold>  set a local price alert")
+  self:Print("  /tradepost alert clear <id|key>  remove a local price alert")
+  self:Print("  /tradepost alerts           list local price alerts")
   self:Print("  /tradepost favourites on/off mirror Auctionator favourites into the watchlist")
   self:Print("  /tradepost favorites sync   push the watchlist into the default AH stars")
   self:Print("  /tradepost login            get a short web login code")
@@ -210,6 +214,9 @@ SlashCmdList["TRADEPOST"] = function(msg)
   elseif command == "tooltips" then
     TP:SetConfig("tooltips", rest ~= "off")
     TP:Print("tooltips: " .. tostring(TP.config.tooltips))
+  elseif command == "trend" then
+    TP:SetConfig("tooltipTrend", rest ~= "off")
+    TP:Print("tooltip trend: " .. tostring(TP.config.tooltipTrend))
   elseif command == "age" then
     TP:SetConfig("showAge", rest ~= "off")
     TP:Print("show age: " .. tostring(TP.config.showAge))
@@ -287,6 +294,34 @@ SlashCmdList["TRADEPOST"] = function(msg)
       local watched = TP:ToggleWatch(key)
       TP:Print((watched and "watching " or "unwatched ") .. key)
     end
+  elseif command == "alert" then
+    local sub = string.match(rest or "", "^(%S*)")
+    if sub == "clear" then
+      local arg = string.match(rest or "", "^%S+%s*(.*)$")
+      local key = TP:AlertKeyFromInput(arg)
+      if not key then
+        TP:Print("usage: /tradepost alert clear <id|key>")
+        return
+      end
+      if TP:ClearAlert(key) then
+        TP:Print("alert cleared for " .. key)
+      else
+        TP:Print("no alert for " .. key)
+      end
+    else
+      local target, dir, gold = string.match(rest or "", "^(%S+)%s+(%S+)%s+(%S+)$")
+      local key = target and TP:AlertKeyFromInput(target) or nil
+      local amount = gold and tonumber(gold) or nil
+      if not key or (dir ~= "above" and dir ~= "below") or not amount or amount <= 0 then
+        TP:Print("usage: /tradepost alert <id|key> above|below <gold>")
+        return
+      end
+      local alert = TP:SetAlert(key, dir, math.floor(amount * 10000 + 0.5))
+      TP:Print(string.format("alert set: %s %s %s",
+        key, dir, TP:MoneyText(alert.threshold)))
+    end
+  elseif command == "alerts" then
+    TP:PrintAlerts()
   elseif command == "favourites" or command == "favorites" then
     if rest == "sync" then
       TP:SyncBlizzardFavorites(true)

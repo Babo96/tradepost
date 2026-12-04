@@ -5,7 +5,7 @@ TRADEPOST_ITEMS = TRADEPOST_ITEMS or {}
 local ROW_HEIGHT = 26
 local VISIBLE_ROWS = 16
 local BROWSER_WIDTH = 640
-local BROWSER_HEIGHT = 540
+local BROWSER_HEIGHT = 640
 local LIST_WIDTH = 528
 local DEFAULT_ICON = 134400 -- inv_misc_questionmark
 
@@ -153,6 +153,119 @@ local function sourceRank(source)
   return 1
 end
 
+local function itemClassInfo(classID)
+  if C_Item and type(C_Item.GetItemClassInfo) == "function" then
+    local ok, name = pcall(C_Item.GetItemClassInfo, classID)
+    if ok then
+      return name
+    end
+  end
+  if type(GetItemClassInfo) == "function" then
+    local ok, name = pcall(GetItemClassInfo, classID)
+    if ok then
+      return name
+    end
+  end
+  return nil
+end
+
+local function itemSubclassInfo(classID, subclassID)
+  if C_Item and type(C_Item.GetItemSubClassInfo) == "function" then
+    local ok, name = pcall(C_Item.GetItemSubClassInfo, classID, subclassID)
+    if ok then
+      return name
+    end
+  end
+  if type(GetItemSubClassInfo) == "function" then
+    local ok, name = pcall(GetItemSubClassInfo, classID, subclassID)
+    if ok then
+      return name
+    end
+  end
+  return nil
+end
+
+local QUALITY_VALUES = { -1, 0, 1, 2, 3, 4, 5, 6, 7 }
+
+local function qualityLabel(value)
+  if not value or value < 0 then
+    return "Quality: any"
+  end
+  local desc = _G["ITEM_QUALITY" .. value .. "_DESC"]
+  return "Quality: " .. (desc or tostring(value))
+end
+
+-- A row "has stats" when the client reports numeric item stats. Fall back to
+-- the optional metadata table when the client cannot resolve the item yet.
+local function itemHasStats(item)
+  if item.hasStats ~= nil then
+    return item.hasStats
+  end
+  local link
+  if C_Item and type(C_Item.GetItemInfo) == "function" then
+    local ok, _, itemLink = pcall(C_Item.GetItemInfo, item.itemID)
+    if ok then
+      link = itemLink
+    end
+  end
+  link = link or ("item:" .. tostring(item.itemID))
+  local result = false
+  if C_Item and type(C_Item.GetItemStats) == "function" then
+    local ok, stats = pcall(C_Item.GetItemStats, link)
+    if ok and type(stats) == "table" then
+      for _, value in pairs(stats) do
+        if type(value) == "number" then
+          result = true
+          break
+        end
+      end
+    end
+  end
+  if not result then
+    local detail = TRADEPOST_ITEM_DETAILS and TRADEPOST_ITEM_DETAILS[item.itemID]
+    if detail and type(detail.stats) == "table" and next(detail.stats) then
+      result = true
+    end
+  end
+  item.hasStats = result
+  return result
+end
+
+local function matchesFilters(item, browser)
+  if browser.quality and browser.quality >= 0
+    and (item.quality or 1) ~= browser.quality then
+    return false
+  end
+  if browser.classID and browser.classID >= 0
+    and (item.classID or 0) ~= browser.classID then
+    return false
+  end
+  if browser.subclassID and browser.subclassID >= 0
+    and (item.subclassID or 0) ~= browser.subclassID then
+    return false
+  end
+  if browser.minIlvl and (item.ilvl or 0) < browser.minIlvl then
+    return false
+  end
+  if browser.maxIlvl and (item.ilvl or 0) > browser.maxIlvl then
+    return false
+  end
+  local price = item.entry and item.entry.p or 0
+  if browser.minPrice and price < browser.minPrice then
+    return false
+  end
+  if browser.maxPrice and price > browser.maxPrice then
+    return false
+  end
+  if browser.inStock and (item.entry.q or 0) <= 0 then
+    return false
+  end
+  if browser.hasStats and not itemHasStats(item) then
+    return false
+  end
+  return true
+end
+
 function TP:BuildBrowserData()
   local marketKey = self:MarketKey()
   local merged = {}
@@ -192,6 +305,8 @@ function TP:BuildBrowserData()
       record.name = meta and meta.n or ("Item #" .. itemID)
       record.icon = meta and meta.i or DEFAULT_ICON
       record.quality = meta and meta.q or 1
+      record.classID = meta and meta.c or nil
+      record.subclassID = meta and meta.s or nil
       items[#items + 1] = record
     end
   end
@@ -199,19 +314,27 @@ function TP:BuildBrowserData()
   self:FilterBrowser()
 end
 
-local function browserSort(a, b, mode)
+local function browserSort(a, b, mode, direction)
+  local left, right
   if mode == "price" then
-    if a.entry.p == b.entry.p then
-      return (a.name or "") < (b.name or "")
-    end
-    return a.entry.p < b.entry.p
+    left, right = a.entry.p or 0, b.entry.p or 0
   elseif mode == "age" then
-    if (a.entry.t or 0) == (b.entry.t or 0) then
-      return (a.name or "") < (b.name or "")
-    end
-    return (a.entry.t or 0) > (b.entry.t or 0)
+    left, right = a.entry.t or 0, b.entry.t or 0
+  elseif mode == "quality" then
+    left, right = a.quality or 1, b.quality or 1
+  elseif mode == "ilvl" then
+    left, right = a.ilvl or 0, b.ilvl or 0
+  else
+    left = (a.name or ""):lower()
+    right = (b.name or ""):lower()
   end
-  return (a.name or ""):lower() < (b.name or ""):lower()
+  if left == right then
+    return (a.name or ""):lower() < (b.name or ""):lower()
+  end
+  if direction == "desc" then
+    return left > right
+  end
+  return left < right
 end
 
 function TP:FilterBrowser()
@@ -232,13 +355,13 @@ function TP:FilterBrowser()
     else
       matches = item.name and item.name:lower():find(query, 1, true) ~= nil
     end
-    if matches then
+    if matches and matchesFilters(item, browser) then
       filtered[#filtered + 1] = item
     end
   end
 
   table.sort(filtered, function(a, b)
-    return browserSort(a, b, browser.sort)
+    return browserSort(a, b, browser.sort, browser.sortDir)
   end)
   browser.filtered = filtered
   browser.offset = 0
@@ -266,6 +389,10 @@ local function sortLabel(mode)
     return "Sort: price"
   elseif mode == "age" then
     return "Sort: age"
+  elseif mode == "quality" then
+    return "Sort: quality"
+  elseif mode == "ilvl" then
+    return "Sort: ilvl"
   end
   return "Sort: name"
 end
@@ -315,6 +442,18 @@ function TP:RefreshBrowser()
       row.itemID = item.itemID
       row.itemLevel = item.ilvl
       row.itemKey = item.key
+      local alert = self.GetAlert and self:GetAlert(item.key) or nil
+      if alert then
+        row.alert:SetText(alert.dir == "above" and "▲" or "▼")
+        if alert.triggered then
+          row.alert:SetTextColor(1, 0.3, 0.3)
+        else
+          row.alert:SetTextColor(1, 0.82, 0.25)
+        end
+        row.alert:Show()
+      else
+        row.alert:Hide()
+      end
       local watched = self:IsWatched(item.key)
       row.star.text:SetText(watched and "★" or "☆")
       if watched then
@@ -361,7 +500,13 @@ function TP:CreateBrowser()
     filtered = {},
     query = "",
     offset = 0,
+    quality = -1,
+    classID = -1,
+    subclassID = -1,
+    inStock = false,
+    hasStats = false,
     sort = (self.config and self.config.browserSort) or "name",
+    sortDir = (self.config and self.config.browserSortDir == "desc") and "desc" or "asc",
   }
 
   local frame = CreateFrame("Frame", "TradePostBrowser", UIParent, "BackdropTemplate")
@@ -423,11 +568,22 @@ function TP:CreateBrowser()
   frame.search = search
 
   local sortButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  sortButton:SetSize(120, 24)
-  sortButton:SetPoint("TOPRIGHT", -20, -49)
+  sortButton:SetSize(104, 24)
+  sortButton:SetPoint("TOPRIGHT", -78, -49)
   sortButton:SetText(sortLabel(self.browser.sort))
-  sortButton:SetScript("OnClick", function(button)
-    local order = { "name", "price", "age" }
+
+  local dirButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  dirButton:SetSize(52, 24)
+  dirButton:SetPoint("TOPRIGHT", -20, -49)
+
+  local function refreshSortLabels()
+    sortButton:SetText(sortLabel(self.browser.sort))
+    dirButton:SetText(self.browser.sortDir == "desc" and "↓ desc" or "↑ asc")
+  end
+  refreshSortLabels()
+
+  sortButton:SetScript("OnClick", function()
+    local order = { "name", "price", "age", "quality", "ilvl" }
     local nextSort = "name"
     for index, value in ipairs(order) do
       if value == self.browser.sort then
@@ -437,23 +593,217 @@ function TP:CreateBrowser()
     end
     self.browser.sort = nextSort
     self:SetConfig("browserSort", nextSort)
-    button:SetText(sortLabel(nextSort))
+    refreshSortLabels()
     self:FilterBrowser()
   end)
+  sortButton:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Sort key")
+    GameTooltip:AddLine("Click to cycle name, price, age, quality and item level.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  sortButton:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  dirButton:SetScript("OnClick", function()
+    self.browser.sortDir = self.browser.sortDir == "desc" and "asc" or "desc"
+    self:SetConfig("browserSortDir", self.browser.sortDir)
+    refreshSortLabels()
+    self:FilterBrowser()
+  end)
+  dirButton:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Sort direction")
+    GameTooltip:AddLine("Click to switch between ascending and descending.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  dirButton:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
   frame.sortButton = sortButton
+  frame.dirButton = dirButton
+
+  -- Filter panel ---------------------------------------------------------
+  local function cycleValue(values, current)
+    local index = 1
+    for i, value in ipairs(values) do
+      if value == current then
+        index = i
+        break
+      end
+    end
+    return values[index % #values + 1]
+  end
+
+  local qualityButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  qualityButton:SetSize(140, 22)
+  qualityButton:SetPoint("TOPLEFT", 20, -80)
+  qualityButton:SetText(qualityLabel(self.browser.quality))
+  qualityButton:SetScript("OnClick", function(button)
+    self.browser.quality = cycleValue(QUALITY_VALUES, self.browser.quality)
+    button:SetText(qualityLabel(self.browser.quality))
+    self:FilterBrowser()
+  end)
+
+  local classValues = { -1 }
+  for classID = 0, 19 do
+    if itemClassInfo(classID) then
+      classValues[#classValues + 1] = classID
+    end
+  end
+
+  local classButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  classButton:SetSize(150, 22)
+  classButton:SetPoint("TOPLEFT", 166, -80)
+
+  local subclassButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  subclassButton:SetSize(162, 22)
+  subclassButton:SetPoint("TOPLEFT", 322, -80)
+
+  local subclassValues = { -1 }
+  local function subclassLabel(value)
+    if not value or value < 0 then
+      return "Subclass: any"
+    end
+    local name = itemSubclassInfo(self.browser.classID, value)
+    return "Subclass: " .. (name or tostring(value))
+  end
+
+  local function classLabel(value)
+    if not value or value < 0 then
+      return "Class: any"
+    end
+    return "Class: " .. (itemClassInfo(value) or tostring(value))
+  end
+
+  local function buildSubclasses()
+    subclassValues = { -1 }
+    if (self.browser.classID or -1) >= 0 then
+      for subclassID = 0, 20 do
+        if itemSubclassInfo(self.browser.classID, subclassID) then
+          subclassValues[#subclassValues + 1] = subclassID
+        end
+      end
+    end
+  end
+
+  classButton:SetText(classLabel(self.browser.classID))
+  classButton:SetScript("OnClick", function(button)
+    self.browser.classID = cycleValue(classValues, self.browser.classID)
+    self.browser.subclassID = -1
+    button:SetText(classLabel(self.browser.classID))
+    buildSubclasses()
+    subclassButton:SetText(subclassLabel(-1))
+    self:FilterBrowser()
+  end)
+  buildSubclasses()
+  subclassButton:SetText(subclassLabel(self.browser.subclassID))
+  subclassButton:SetScript("OnClick", function(button)
+    self.browser.subclassID = cycleValue(subclassValues, self.browser.subclassID)
+    button:SetText(subclassLabel(self.browser.subclassID))
+    self:FilterBrowser()
+  end)
+
+  local function createFilterCheck(x, y, label, key)
+    local checkbox = CreateFrame("CheckButton", nil, frame, "InterfaceOptionsCheckButtonTemplate")
+    checkbox:SetPoint("TOPLEFT", x, y)
+    checkbox.Text:SetText(label)
+    checkbox:SetScript("OnClick", function(button)
+      self.browser[key] = button:GetChecked() and true or false
+      self:FilterBrowser()
+    end)
+    return checkbox
+  end
+
+  local hasStatsCheck = createFilterCheck(492, -78, "Has stats", "hasStats")
+
+  local function copperFromGold(text)
+    if text == nil or text == "" then
+      return nil
+    end
+    local value = tonumber(text)
+    if not value or value < 0 then
+      return nil
+    end
+    return math.floor(value * 10000 + 0.5)
+  end
+
+  local function numberFrom(text)
+    if text == nil or text == "" then
+      return nil
+    end
+    local value = tonumber(text)
+    if not value or value < 0 then
+      return nil
+    end
+    return math.floor(value)
+  end
+
+  local function createFilterEdit(x, y, width, onChange)
+    local edit = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    edit:SetSize(width, 20)
+    edit:SetPoint("TOPLEFT", x, y)
+    edit:SetAutoFocus(false)
+    edit:SetMaxLetters(12)
+    edit:SetScript("OnEscapePressed", function(box)
+      box:ClearFocus()
+    end)
+    edit:SetScript("OnEnterPressed", function(box)
+      box:ClearFocus()
+    end)
+    edit:SetScript("OnTextChanged", function(box)
+      onChange(box:GetText())
+    end)
+    return edit
+  end
+
+  createFilterEdit(52, -110, 48, function(text)
+    self.browser.minIlvl = numberFrom(text)
+    self:FilterBrowser()
+  end)
+  createFilterEdit(118, -110, 48, function(text)
+    self.browser.maxIlvl = numberFrom(text)
+    self:FilterBrowser()
+  end)
+  createFilterEdit(236, -110, 66, function(text)
+    self.browser.minPrice = copperFromGold(text)
+    self:FilterBrowser()
+  end)
+  createFilterEdit(320, -110, 66, function(text)
+    self.browser.maxPrice = copperFromGold(text)
+    self:FilterBrowser()
+  end)
+
+  local ilvlLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ilvlLabel:SetPoint("TOPLEFT", 20, -113)
+  ilvlLabel:SetText("ilvl")
+  local ilvlTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ilvlTo:SetPoint("TOPLEFT", 105, -113)
+  ilvlTo:SetText("–")
+  local priceLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  priceLabel:SetPoint("TOPLEFT", 176, -113)
+  priceLabel:SetText("price (g)")
+  local priceTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  priceTo:SetPoint("TOPLEFT", 306, -113)
+  priceTo:SetText("–")
+
+  local inStockCheck = createFilterCheck(398, -108, "In stock", "inStock")
+  frame.filterInStock = inStockCheck
+  frame.filterHasStats = hasStatsCheck
 
   local headerName = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  headerName:SetPoint("TOPLEFT", 52, -84)
+  headerName:SetPoint("TOPLEFT", 52, -136)
   headerName:SetText("ITEM")
   local headerPrice = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  headerPrice:SetPoint("TOPRIGHT", -256, -84)
+  headerPrice:SetPoint("TOPRIGHT", -256, -136)
   headerPrice:SetText("PRICE")
   local headerMeta = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  headerMeta:SetPoint("TOPRIGHT", -114, -84)
+  headerMeta:SetPoint("TOPRIGHT", -114, -136)
   headerMeta:SetText("AGE / QTY")
 
   local list = CreateFrame("Frame", nil, frame)
-  list:SetPoint("TOPLEFT", 24, -100)
+  list:SetPoint("TOPLEFT", 24, -152)
   list:SetSize(LIST_WIDTH, VISIBLE_ROWS * ROW_HEIGHT)
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(_, delta)
@@ -507,6 +857,12 @@ function TP:CreateBrowser()
     row.meta:SetPoint("RIGHT", row, "RIGHT", -26, 0)
     row.meta:SetJustifyH("RIGHT")
 
+    row.alert = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.alert:SetPoint("RIGHT", row, "RIGHT", -112, 0)
+    row.alert:SetWidth(14)
+    row.alert:SetJustifyH("RIGHT")
+    row.alert:Hide()
+
     row.star = CreateFrame("Button", nil, row)
     row.star:SetSize(18, 18)
     row.star:SetPoint("RIGHT", row, "RIGHT", -2, 0)
@@ -536,6 +892,15 @@ function TP:CreateBrowser()
       end
       GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(itemLink(button.itemID))
+      local alert = TP.GetAlert and TP:GetAlert(button.itemKey)
+      if alert then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(string.format("Alert: %s %s", alert.dir,
+          TP:MoneyText(alert.threshold)), 1, 0.82, 0.25)
+        if alert.triggered then
+          GameTooltip:AddLine("Triggered", 1, 0.4, 0.4)
+        end
+      end
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()

@@ -204,6 +204,11 @@ local function createPanel()
     "Print extra diagnostics to the chat frame.", nil, "/tradepost debug (toggles)")
 
   y = y - 28
+  settings.controls.tooltipTrend = createCheckbox(content, 20, y, "Tooltip trend", "tooltipTrend",
+    "Append the 24h price change to item tooltips when a previous day's price is known.",
+    nil, "/tradepost trend on|off")
+
+  y = y - 28
   settings.controls.ring = createCheckbox(content, 20, y, "Live data ring", "ring",
     "Load crowd-sourced live price snapshots from the TradePost_Data slots. Requires the companion.",
     function(value)
