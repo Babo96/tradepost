@@ -230,9 +230,9 @@ different players cover different parts over time. The **server suggests a
 share** from the number of active scanners in the last 24 hours (about one
 shard per 20 players); that suggestion is the default until you move the
 slider. `/tradepost share auto` returns to it, `/tradepost share 1` forces a
-full scan. Fractured scans cover the auction house list with a TradePost
-progress panel (Cancel included) and restore your previous search afterwards;
-full scans through `ReplicateItems` are silent.
+full scan. Fractured scans show a small TradePost status panel below the
+auction house window and restore your previous search afterwards; full scans
+through `ReplicateItems` are silent.
 
 **No live prices yet.**
 Open the auction house once so the addon scans. The companion uploads the scan,

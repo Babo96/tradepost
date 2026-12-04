@@ -96,79 +96,76 @@ function TP:RestoreBrowseSearch(saved)
   end)
 end
 
-function TP:EnsureScanOverlay()
-  if self.scanOverlay then
-    return self.scanOverlay
+function TP:EnsureScanInfo()
+  if self.scanInfo then
+    return self.scanInfo
   end
   local ah = AuctionHouseFrame
-  local results = ah and ah.BrowseResultsFrame
-  if not results then
+  if not ah then
     return nil
   end
-  local overlay = CreateFrame("Frame", "TradePostScanOverlay", results)
-  overlay:SetAllPoints(results)
-  overlay:SetFrameLevel(results:GetFrameLevel() + 20)
-  overlay:EnableMouse(true)
 
-  local bg = overlay:CreateTexture(nil, "BACKGROUND")
+  local info = CreateFrame("Frame", "TradePostScanInfo", ah)
+  info:SetSize(230, 50)
+  info:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 0, -6)
+  info:SetFrameLevel(ah:GetFrameLevel() + 20)
+  info:SetClampedToScreen(true)
+
+  local bg = info:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(0.02, 0.03, 0.05, 0.97)
+  bg:SetColorTexture(0.03, 0.04, 0.06, 0.92)
 
-  local title = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  title:SetPoint("CENTER", 0, 24)
-  title:SetText("TradePost scan")
+  local top = info:CreateTexture(nil, "BORDER")
+  top:SetPoint("TOPLEFT", 0, 0)
+  top:SetPoint("TOPRIGHT", 0, 0)
+  top:SetHeight(1)
+  top:SetColorTexture(0.62, 0.48, 0.16, 0.9)
 
-  local label = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  label:SetPoint("TOP", title, "BOTTOM", 0, -8)
-  label:SetWidth(340)
-  label:SetJustifyH("CENTER")
-  overlay.label = label
+  local title = info:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  title:SetPoint("TOPLEFT", 10, -7)
+  info.title = title
 
-  local cancel = CreateFrame("Button", nil, overlay, "UIPanelButtonTemplate")
-  cancel:SetSize(100, 22)
-  cancel:SetPoint("TOP", label, "BOTTOM", 0, -16)
-  cancel:SetText("Cancel")
-  cancel:SetScript("OnClick", function()
-    TP:AbortBackupScan("cancelled")
-  end)
+  local label = info:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  label:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+  label:SetWidth(210)
+  label:SetJustifyH("LEFT")
+  info.label = label
 
-  self.scanOverlay = overlay
-  return overlay
+  self.scanInfo = info
+  return info
 end
 
-function TP:UpdateScanOverlay(state)
+function TP:UpdateScanInfo(state)
   if not state then
     return
   end
-  local overlay = self:EnsureScanOverlay()
-  if not overlay then
+  local info = self:EnsureScanInfo()
+  if not info then
     return
   end
+
   local total = state.totalUnits or 1
   local current = total - #state.queue
   if current < 1 then
     current = 1
   end
   local title = state.mode == "shard" and self:ScanShareLabel(state.share) or "Backup scan"
-  overlay.label:SetText(string.format("%s · unit %d/%d · %d keys",
-    title, current, total, state.seenCount or 0))
+  info.title:SetText("TradePost scan — " .. title)
+  info.label:SetText(string.format("unit %d/%d · %d keys", current, total, state.seenCount or 0))
+  info:Show()
 end
 
-function TP:ShowScanOverlay(state)
+function TP:ShowScanInfo(state)
   if not state then
     return
   end
   state.savedSearch = self:CaptureBrowseSearch()
-  local overlay = self:EnsureScanOverlay()
-  if overlay then
-    overlay.label:SetText("Preparing scan…")
-    overlay:Show()
-  end
+  self:UpdateScanInfo(state)
 end
 
-function TP:HideScanOverlay(state)
-  if self.scanOverlay then
-    self.scanOverlay:Hide()
+function TP:HideScanInfo(state)
+  if self.scanInfo then
+    self.scanInfo:Hide()
   end
   if state and state.savedSearch then
     self:RestoreBrowseSearch(state.savedSearch)
@@ -230,7 +227,7 @@ function TP:StartBackupScan(attempt, reason, options)
   end
   self.browse.state = state
   state.totalUnits = #state.queue
-  self:ShowScanOverlay(state)
+  self:ShowScanInfo(state)
 
   if TRADEPOST_DB then
     TRADEPOST_DB.lastBackupScan = time()
@@ -269,7 +266,7 @@ function TP:StartNextPartition()
     return
   end
 
-  self:UpdateScanOverlay(state)
+  self:UpdateScanInfo(state)
 
   state.requests = state.requests + 1
   local query = {
@@ -526,7 +523,7 @@ function TP:AbortBackupScan(reason)
     state.timer:Cancel()
     state.timer = nil
   end
-  self:HideScanOverlay(state)
+  self:HideScanInfo(state)
   if state.holdTimer then
     state.holdTimer:Cancel()
     state.holdTimer = nil
@@ -550,7 +547,7 @@ function TP:FinishBackupScan()
     state.timer:Cancel()
     state.timer = nil
   end
-  self:HideScanOverlay(state)
+  self:HideScanInfo(state)
 
   if #state.rows == 0 then
     if state.quiet then
