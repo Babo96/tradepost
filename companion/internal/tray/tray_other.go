@@ -9,3 +9,6 @@ func Start(*app.App, string, func()) {}
 
 // Stop is a no-op outside Windows.
 func Stop() {}
+
+// ShowBalloon is a no-op outside Windows.
+func ShowBalloon(string, string) {}

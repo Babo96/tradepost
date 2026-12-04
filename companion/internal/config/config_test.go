@@ -71,7 +71,24 @@ func TestLoadFillsDefaults(t *testing.T) {
 	if cfg.Server != DefaultServer || cfg.Market != DefaultMarket {
 		t.Fatalf("server/market defaults not applied: %+v", cfg)
 	}
+	if !cfg.Notifications {
+		t.Fatal("notifications should default to true")
+	}
 	if !cfg.Complete() {
 		t.Fatalf("expected complete, missing %v", cfg.Missing())
+	}
+}
+
+func TestNotificationsCanBeDisabled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"token":"t","wow_dir":"/wow","notifications":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Notifications {
+		t.Fatal("notifications should stay disabled")
 	}
 }

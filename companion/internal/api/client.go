@@ -330,6 +330,133 @@ func (c *Client) Snapshot(ctx context.Context, market string) (Snapshot, error) 
 	return snapshot, nil
 }
 
+// Alert is one triggered price alert returned by the companion bearer API.
+type Alert struct {
+	ID          int64  `json:"id"`
+	Character   string `json:"character"`
+	Key         string `json:"key"`
+	Direction   string `json:"direction"`
+	Threshold   int64  `json:"threshold"`
+	Price       int64  `json:"price"`
+	TriggeredAt int64  `json:"triggered_at"`
+}
+
+type AlertsPendingResponse struct {
+	Alerts []Alert `json:"alerts"`
+}
+
+type AlertsAckResponse struct {
+	Acked int `json:"acked"`
+}
+
+// AlertsPending fetches unacknowledged alerts for this client.
+func (c *Client) AlertsPending(ctx context.Context) (AlertsPendingResponse, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/alerts/pending", nil)
+	if err != nil {
+		return AlertsPendingResponse{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return AlertsPendingResponse{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return AlertsPendingResponse{}, responseError(resp)
+	}
+	var result AlertsPendingResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return AlertsPendingResponse{}, err
+	}
+	return result, nil
+}
+
+// AlertsAck marks triggered alerts as delivered so they are not sent again.
+func (c *Client) AlertsAck(ctx context.Context, ids []int64) (AlertsAckResponse, error) {
+	body, err := json.Marshal(struct {
+		IDs []int64 `json:"ids"`
+	}{IDs: ids})
+	if err != nil {
+		return AlertsAckResponse{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/v1/alerts/ack", bytes.NewReader(body))
+	if err != nil {
+		return AlertsAckResponse{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return AlertsAckResponse{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return AlertsAckResponse{}, responseError(resp)
+	}
+	var result AlertsAckResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return AlertsAckResponse{}, err
+	}
+	return result, nil
+}
+
+type CoverageUnit struct {
+	ClassID    int   `json:"class_id"`
+	SubclassID int   `json:"subclass_id"`
+	Items      int   `json:"items"`
+	Offers     int   `json:"offers"`
+	Fresh      int   `json:"fresh"`
+	Stale      int   `json:"stale"`
+	LastScan   int64 `json:"last_scan"`
+}
+
+type CoverageTotals struct {
+	Items  int `json:"items"`
+	Offers int `json:"offers"`
+	Fresh  int `json:"fresh"`
+	Stale  int `json:"stale"`
+}
+
+type CoverageMetadata struct {
+	Items          int `json:"items"`
+	Details        int `json:"details"`
+	WithStats      int `json:"with_stats"`
+	MissingDetails int `json:"missing_details"`
+	MissingStats   int `json:"missing_stats"`
+}
+
+type Coverage struct {
+	Market      string           `json:"market"`
+	GeneratedAt int64            `json:"generated_at"`
+	FreshHours  int              `json:"fresh_hours"`
+	Units       []CoverageUnit   `json:"units"`
+	Totals      CoverageTotals   `json:"totals"`
+	Metadata    CoverageMetadata `json:"metadata"`
+}
+
+// Coverage fetches the public per-market coverage summary. The endpoint is
+// optional; callers should treat errors as non-fatal.
+func (c *Client) Coverage(ctx context.Context, market string) (Coverage, error) {
+	endpoint := c.BaseURL + "/v1/coverage?market=" + url.QueryEscape(market)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return Coverage{}, err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return Coverage{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return Coverage{}, responseError(resp)
+	}
+	var result Coverage
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return Coverage{}, err
+	}
+	return result, nil
+}
+
 func responseError(resp *http.Response) error {
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 	return fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(data)))

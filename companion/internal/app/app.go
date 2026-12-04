@@ -434,6 +434,9 @@ func applyRequest(cfg *config.Config, req config.SetupRequest) {
 	if source := strings.TrimSpace(req.AddonSource); source != "" {
 		cfg.AddonSource = source
 	}
+	if req.Notifications != nil {
+		cfg.Notifications = *req.Notifications
+	}
 	if cfg.RingSlots < 1 {
 		cfg.RingSlots = config.DefaultRings
 	}

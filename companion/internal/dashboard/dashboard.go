@@ -197,6 +197,7 @@ func (s *Server) statusPayload() statusResponse {
 			"ring_slots":       cfg.RingSlots,
 			"interval_seconds": cfg.IntervalSeconds,
 			"dashboard":        cfg.DashboardAddr,
+			"notifications":    cfg.Notifications,
 			"client_id":        cfg.ClientID,
 			"has_token":        cfg.Token != "",
 			"config_path":      s.backend.ConfigPath(),
