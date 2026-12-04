@@ -408,8 +408,8 @@ func (p *Postgres) Stats(ctx context.Context, market string, hours int) (Stats, 
 	if hours < 1 {
 		hours = 1
 	}
-	if hours > 168 {
-		hours = 168
+	if hours > 720 {
+		hours = 720
 	}
 	now := time.Now()
 

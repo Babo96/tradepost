@@ -88,6 +88,35 @@ CREATE INDEX IF NOT EXISTS items_name_lower
 CREATE INDEX IF NOT EXISTS prices_latest_item_id
   ON prices_latest ((split_part(item_key, ':', 2)::bigint));
 
+-- Per-key staleness reporting scans one market ordered by scan time.
+CREATE INDEX IF NOT EXISTS prices_latest_market_scanned
+  ON prices_latest (market, scanned_at);
+
+-- Cross-market alert evaluation and item market lookups.
+CREATE INDEX IF NOT EXISTS prices_latest_key_scanned
+  ON prices_latest (item_key, scanned_at);
+
+CREATE TABLE IF NOT EXISTS alerts (
+  id bigserial PRIMARY KEY,
+  client_id text NOT NULL REFERENCES clients(id),
+  character text NOT NULL,
+  item_key text NOT NULL,
+  direction text NOT NULL,
+  threshold bigint NOT NULL,
+  armed boolean NOT NULL DEFAULT true,
+  triggered_at timestamptz,
+  price bigint,
+  acked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (client_id, character, item_key)
+);
+
+CREATE INDEX IF NOT EXISTS alerts_client
+  ON alerts (client_id);
+
+CREATE INDEX IF NOT EXISTS alerts_item_key
+  ON alerts (item_key);
+
 CREATE TABLE IF NOT EXISTS login_codes (
   code_hash bytea PRIMARY KEY,
   client_id text NOT NULL REFERENCES clients(id),

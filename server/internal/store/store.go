@@ -377,6 +377,82 @@ type WatchList struct {
 	UpdatedAt int64    `json:"updated_at"`
 }
 
+// CoverageUnit aggregates the price keys of one item class/subclass.
+type CoverageUnit struct {
+	ClassID    int   `json:"class_id"`
+	SubclassID int   `json:"subclass_id"`
+	Items      int   `json:"items"`
+	Offers     int   `json:"offers"`
+	Fresh      int   `json:"fresh"`
+	Stale      int   `json:"stale"`
+	LastScan   int64 `json:"last_scan"`
+}
+
+// CoverageTotals sums the units of one market.
+type CoverageTotals struct {
+	Items  int `json:"items"`
+	Offers int `json:"offers"`
+	Fresh  int `json:"fresh"`
+	Stale  int `json:"stale"`
+}
+
+// MetadataCounts describes tooltip/stat coverage for the item ids in a market.
+type MetadataCounts struct {
+	Items            int     `json:"items"`
+	Details          int     `json:"details"`
+	WithStats        int     `json:"with_stats"`
+	MissingDetails   int     `json:"missing_details"`
+	MissingStats     int     `json:"missing_stats"`
+	MissingDetailIDs []int64 `json:"missing_detail_ids,omitempty"`
+}
+
+// Coverage is the staleness and metadata report for one market.
+type Coverage struct {
+	Market      string         `json:"market"`
+	GeneratedAt int64          `json:"generated_at"`
+	FreshHours  int            `json:"fresh_hours"`
+	Units       []CoverageUnit `json:"units"`
+	Totals      CoverageTotals `json:"totals"`
+	Metadata    MetadataCounts `json:"metadata"`
+}
+
+// ScanRecord is one audit row for the admin scan list.
+type ScanRecord struct {
+	Market        string `json:"market"`
+	ClientID      string `json:"client_id"`
+	ScannedAt     int64  `json:"scanned_at"`
+	Items         int    `json:"items"`
+	ClientVersion string `json:"client_version"`
+}
+
+// AdminJob is one ingest job for the admin job list.
+type AdminJob struct {
+	ID        int64  `json:"id"`
+	Market    string `json:"market"`
+	ClientID  string `json:"client_id"`
+	Status    string `json:"status"`
+	Attempts  int    `json:"attempts"`
+	Error     string `json:"error"`
+	ScannedAt int64  `json:"scanned_at"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+// Alert is one price threshold alert for a character. It has no market: the
+// newest price across all markets is used for evaluation and display.
+type Alert struct {
+	ID          int64
+	ClientID    string
+	Character   string
+	Key         string
+	Direction   string
+	Threshold   int64
+	Armed       bool
+	TriggeredAt int64
+	Price       int64
+	AckedAt     int64
+	CreatedAt   int64
+}
+
 type Store interface {
 	Ping(ctx context.Context) error
 	CreateClient(ctx context.Context, id string, tokenHash []byte) error
@@ -399,6 +475,16 @@ type Store interface {
 	ActiveScanners(ctx context.Context, market string, since time.Time) (int, error)
 	CleanupHistory(ctx context.Context) error
 	ItemMarkets(ctx context.Context, key string) ([]MarketPrice, error)
+
+	Coverage(ctx context.Context, market string, freshHours int) (Coverage, error)
+	MetadataCounts(ctx context.Context, market string, limit int) (MetadataCounts, error)
+	RecentScans(ctx context.Context, market string, limit int) ([]ScanRecord, error)
+	RecentJobs(ctx context.Context, limit int) ([]AdminJob, error)
+
+	Alerts(ctx context.Context, clientID, character string) ([]Alert, error)
+	SetAlerts(ctx context.Context, clientID, character string, alerts []Alert) ([]Alert, error)
+	PendingAlerts(ctx context.Context, clientID string) ([]Alert, error)
+	AckAlerts(ctx context.Context, clientID string, ids []int64) (int64, error)
 
 	CreateLoginCode(ctx context.Context, codeHash []byte, clientID, character string, expires time.Time) error
 	RedeemLoginCode(ctx context.Context, codeHash []byte, now time.Time) (LoginGrant, error)

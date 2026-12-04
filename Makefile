@@ -14,6 +14,12 @@ MARKET ?= eu:pve:horde
 ITEMS ?= i:2589,1234,50,2
 SERVER ?= http://127.0.0.1:8080
 DB_URL ?= postgres://tradepost:tradepost@localhost:5432/tradepost?sslmode=disable
+DB_NAMESPACE ?= tradepost
+DB_POD ?= postgres-0
+DB_NAME ?= tradepost
+DB_USER ?= tradepost
+BACKUP_DIR ?= backups
+BACKUP_FILE ?=
 KEY ?= CTRL-ALT-SHIFT-F1
 COMMAND ?= ACTIONBUTTON1
 ACCOUNT ?=
@@ -24,7 +30,7 @@ WINDOWS_LDFLAGS := $(COMPANION_LDFLAGS) -H=windowsgui
 
 PROBE_ADDONS := TradePostProbe TPProbeDataA TPProbeDataB TPProbeDataC TPProbeDataD
 
-.PHONY: help addon-install addon-update addon-uninstall ring-install ring-uninstall ring-write db-up db-down server-build server-run server-test companion-build companion-build-windows icon windows-icon release-windows companion-install companion-enroll companion-run companion-test go-lint probe-install probe-uninstall probe-show probe-bind probe-ring probe-meta probe-set probe-clear probe-reset probe-restore lint test check
+.PHONY: help addon-install addon-update addon-uninstall ring-install ring-uninstall ring-write db-up db-down db-backup db-restore server-build server-run server-test companion-build companion-build-windows icon windows-icon release-windows companion-install companion-enroll companion-run companion-test go-lint probe-install probe-uninstall probe-show probe-bind probe-ring probe-meta probe-set probe-clear probe-reset probe-restore lint test check
 
 help:
 	@echo "TradePost"
@@ -38,6 +44,8 @@ help:
 	@echo "  make ring-write             write one test slot (MARKET, ITEMS, SEQ)"
 	@echo
 	@echo "  make db-up / db-down        local Postgres for the server"
+	@echo "  make db-backup              pg_dump the cluster Postgres (kubectl)"
+	@echo "  make db-restore             restore BACKUP_FILE (CONFIRM is set)"
 	@echo "  make server-run             run the API on :8080"
 	@echo "  make server-test            go test the API"
 	@echo "  make companion-build        build dist/tradepost (host platform)"
@@ -90,6 +98,15 @@ db-up:
 
 db-down:
 	@docker compose -f server/docker-compose.yml down
+
+db-backup:
+	@NAMESPACE="$(DB_NAMESPACE)" POD="$(DB_POD)" DB_NAME="$(DB_NAME)" DB_USER="$(DB_USER)" \
+	  BACKUP_DIR="$(BACKUP_DIR)" ./deploy/backup/backup.sh
+
+db-restore:
+	@test -n "$(BACKUP_FILE)" || (echo "set BACKUP_FILE=path/to/dump.sql.gz" >&2; exit 1)
+	@CONFIRM=yes NAMESPACE="$(DB_NAMESPACE)" POD="$(DB_POD)" DB_NAME="$(DB_NAME)" DB_USER="$(DB_USER)" \
+	  ./deploy/backup/restore.sh "$(BACKUP_FILE)"
 
 server-build:
 	@mkdir -p dist

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -45,6 +46,14 @@ type Server struct {
 
 	statsMu    sync.Mutex
 	statsCache map[string]statsCacheEntry
+
+	adminToken string
+
+	pubMu    sync.Mutex
+	pubCache map[string]publicCacheEntry
+
+	rateMu sync.Mutex
+	rates  map[string]*rateBucket
 }
 
 type statsCacheEntry struct {
@@ -57,6 +66,9 @@ func New(st store.Store) *Server {
 		store:      st,
 		mux:        http.NewServeMux(),
 		statsCache: map[string]statsCacheEntry{},
+		adminToken: os.Getenv("TRADEPOST_ADMIN_TOKEN"),
+		pubCache:   map[string]publicCacheEntry{},
+		rates:      map[string]*rateBucket{},
 	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("POST /v1/enroll", s.handleEnroll)
@@ -78,8 +90,33 @@ func New(st store.Store) *Server {
 	s.mux.HandleFunc("GET /v1/watch", s.handleWatchGet)
 	s.mux.HandleFunc("PUT /v1/watch", s.handleWatchPut)
 	s.mux.HandleFunc("GET /v1/stats", s.handleStats)
+	s.mux.HandleFunc("GET /v1/coverage", s.public(s.handleCoverage, 30))
+
+	s.mux.HandleFunc("GET /v1/public/markets", s.public(s.handleMeta, 30))
+	s.mux.HandleFunc("GET /v1/public/items", s.public(s.handleItems, 15))
+	s.mux.HandleFunc("GET /v1/public/item/detail", s.public(s.handleItemDetail, 15))
+	s.mux.HandleFunc("GET /v1/public/item/history", s.public(s.handleItemHistory, 15))
+	s.mux.HandleFunc("GET /v1/public/item/markets", s.public(s.handleItemMarkets, 15))
+	s.mux.HandleFunc("GET /v1/public/stats", s.public(s.handleStats, 30))
+	s.mux.HandleFunc("GET /v1/public/coverage", s.public(s.handleCoverage, 30))
+
+	s.mux.HandleFunc("GET /v1/alerts", s.handleAlertsGet)
+	s.mux.HandleFunc("PUT /v1/alerts", s.handleAlertsPut)
+	s.mux.HandleFunc("GET /v1/alerts/pending", s.handleAlertsPending)
+	s.mux.HandleFunc("POST /v1/alerts/ack", s.handleAlertsAck)
+
+	s.mux.HandleFunc("GET /v1/admin/coverage", s.adminAuth(s.handleAdminCoverage))
+	s.mux.HandleFunc("GET /v1/admin/metadata", s.adminAuth(s.handleAdminMetadata))
+	s.mux.HandleFunc("GET /v1/admin/scans", s.adminAuth(s.handleAdminScans))
+	s.mux.HandleFunc("GET /v1/admin/jobs", s.adminAuth(s.handleAdminJobs))
+
 	s.mux.Handle("GET /", s.webHandler())
 	return s
+}
+
+// SetAdminToken overrides the admin bearer token, primarily for tests.
+func (s *Server) SetAdminToken(token string) {
+	s.adminToken = token
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -589,8 +626,8 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	}
 	if hours < 1 {
 		hours = 1
-	} else if hours > 168 {
-		hours = 168
+	} else if hours > 720 {
+		hours = 720
 	}
 
 	key := market + "|" + strconv.Itoa(hours)

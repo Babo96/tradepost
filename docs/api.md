@@ -1,0 +1,232 @@
+# TradePost API
+
+Go + Postgres API for crowd-sourced auction-house prices. Everything under
+`/v1` is JSON unless noted. Market keys are `region:ruleset:house`, for example
+`eu:pve:horde`.
+
+This page documents the public read-only API, coverage, alerts and the
+read-only admin endpoints. The companion upload API and website auth are
+covered in [../server/README.md](../server/README.md).
+
+## Authentication summary
+
+| Route group | Auth |
+| --- | --- |
+| `/v1/public/**`, `/v1/coverage` | none |
+| `/v1/items`, `/v1/item/**`, `/v1/stats`, `/v1/meta` | none (existing) |
+| `/v1/alerts` (GET/PUT) | website session cookie, or bearer + `?character=` |
+| `/v1/alerts/pending`, `/v1/alerts/ack` | companion bearer token |
+| `/v1/admin/**` | `Authorization: Bearer $TRADEPOST_ADMIN_TOKEN` |
+
+## Public read-only API
+
+`/v1/public/**` mirrors the internal read endpoints and adds CORS, caching and
+rate limiting. The JSON is identical to the corresponding `/v1` route.
+
+| Method | Path | Same as |
+| --- | --- | --- |
+| `GET` | `/v1/public/markets` | `/v1/meta` |
+| `GET` | `/v1/public/items?<search>` | `/v1/items` |
+| `GET` | `/v1/public/item/detail?market&key` | `/v1/item/detail` |
+| `GET` | `/v1/public/item/history?market&key&range` | `/v1/item/history` |
+| `GET` | `/v1/public/item/markets?key` | `/v1/item/markets` |
+| `GET` | `/v1/public/stats?market&hours` | `/v1/stats`, `hours` 1..720 |
+| `GET` | `/v1/public/coverage?market` | coverage (below) |
+
+`/v1/public/items` accepts the same filters, sort keys, direction and paging as
+the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
+`min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level`, `min_price`,
+`max_price`, `in_stock=1`, `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`, `sort`,
+`dir`, `page`, `limit` (max 200).
+
+### Rate limits
+
+Public routes allow **60 requests/minute per IP with a burst of 20**. The
+bucket is keyed by the first hop of `X-Forwarded-For`, otherwise the socket
+address. Every response carries:
+
+```
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 19
+```
+
+When the bucket is empty the API returns `429 Too Many Requests` with a
+`Retry-After` header (seconds) and `X-RateLimit-Remaining: 0`.
+
+### CORS, caching and ETags
+
+Every public GET carries `Access-Control-Allow-Origin: *`, so browsers can call
+the API directly. Responses include:
+
+- `Cache-Control: public, max-age=30` for coverage, stats and markets.
+- `Cache-Control: public, max-age=15` for items, item detail, history and
+  item markets.
+- A strong `ETag`. Send it back as `If-None-Match` to get `304 Not Modified`
+  with no body.
+
+Identical paths and query strings are served from a 30-second in-memory cache,
+so repeated polls are cheap and consistent. Cache keys include the full query.
+
+Example:
+
+```sh
+curl -sD - 'https://tradepost.b4b0.de/v1/public/stats?market=eu:pve:horde&hours=168'
+# ...
+# etag: "3f9c..."
+# cache-control: public, max-age=30
+
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H 'If-None-Match: "3f9c..."' \
+  'https://tradepost.b4b0.de/v1/public/stats?market=eu:pve:horde&hours=168'
+# 304
+```
+
+## Coverage and staleness
+
+Freshness is per price key, derived from `prices_latest.scanned_at`, not from
+the market's last scan. A key is fresh when its scan is within `fresh_hours`
+(default 24, accepted range 1..168).
+
+`GET /v1/coverage?market=eu:pve:horde` (alias `/v1/public/coverage`):
+
+```json
+{
+  "market": "eu:pve:horde",
+  "generated_at": 1796420000,
+  "fresh_hours": 24,
+  "units": [
+    {"class_id": 4, "subclass_id": 1, "items": 1200, "offers": 1500,
+     "fresh": 1100, "stale": 400, "last_scan": 1796419000}
+  ],
+  "totals": {"items": 12409, "offers": 12345, "fresh": 10000, "stale": 2409},
+  "metadata": {"items": 12409, "details": 7118, "with_stats": 4491,
+               "missing_details": 5291, "missing_stats": 7918}
+}
+```
+
+- A unit is the item class/subclass (from `items`) of the keys in
+  `prices_latest` for the market. Empty subclass ids are `0`.
+- `items` counts distinct item ids in the unit; `offers` counts price keys
+  (equipment variants such as `g:12345:70` are separate offers of one item).
+- `fresh`/`stale` count keys; `last_scan` is the newest `scanned_at` in the
+  unit. Units are ordered by `class_id`, then `subclass_id`.
+- `metadata` counts the item ids present in the market. `missing_details` and
+  `missing_stats` are `items - details` and `items - with_stats`.
+- `hours` may be passed to widen or tighten the freshness window.
+
+Index `prices_latest (market, scanned_at)` supports the report.
+
+## Alerts
+
+Alerts compare the newest price for a key (across markets) with a copper
+threshold. `direction` is `above` or `below`. Alerts are evaluated after each
+ingest, only for the uploading client's own alerts. On a crossing the alert is
+disarmed and becomes pending; when the condition stops holding it re-arms
+automatically.
+
+### Website session
+
+`GET /v1/alerts`
+
+```json
+{"character": "Name-Realm", "alerts": [
+  {"key": "i:2589", "direction": "below", "threshold": 10000,
+   "armed": true, "triggered_at": 0, "price": 12000}
+]}
+```
+
+`PUT /v1/alerts` replaces the character's whole set (an empty array removes
+all). Each entry has `key`, `direction` and `threshold`; `price` is the current
+price and `triggered_at` is 0 until the alert fires. Alerts whose direction and
+threshold are unchanged keep their state; changing either re-arms the alert.
+
+```json
+{"alerts": [
+  {"key": "i:2589", "direction": "below", "threshold": 10000},
+  {"key": "i:3820", "direction": "above", "threshold": 500000}
+]}
+```
+
+### Companion bearer
+
+`GET /v1/alerts/pending` returns fired, unacknowledged alerts:
+
+```json
+{"alerts": [
+  {"id": 1, "character": "Name-Realm", "key": "i:2589",
+   "direction": "below", "threshold": 10000, "price": 9000,
+   "triggered_at": 1796420000}
+]}
+```
+
+`POST /v1/alerts/ack` acknowledges ids for the authenticated client:
+
+```json
+{"ids": [1, 2]}
+```
+
+```json
+{"acked": 2}
+```
+
+Acknowledged alerts are not returned by `pending` again. They re-arm (and can
+fire again) once the condition is false.
+
+## Admin (read-only)
+
+Set `TRADEPOST_ADMIN_TOKEN` in the server environment. If it is empty the admin
+API is disabled. Every admin request needs `Authorization: Bearer <token>`;
+anything else is `401`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/v1/admin/coverage?market` | coverage including per-unit fresh/stale key counts |
+| `GET` | `/v1/admin/metadata?market` | metadata counts plus up to 200 `missing_detail_ids` |
+| `GET` | `/v1/admin/scans?market&limit` | newest audit scan rows |
+| `GET` | `/v1/admin/jobs?limit` | newest ingest jobs |
+
+`GET /v1/admin/metadata?market=eu:pve:horde`:
+
+```json
+{
+  "items": 12409,
+  "details": 7118,
+  "with_stats": 4491,
+  "missing_details": 5291,
+  "missing_stats": 7918,
+  "missing_detail_ids": [1234, 5678]
+}
+```
+
+`GET /v1/admin/scans?market=eu:pve:horde&limit=2`:
+
+```json
+[
+  {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
+   "items": 12000, "client_version": "0.2.26"}
+]
+```
+
+`GET /v1/admin/jobs?limit=2`:
+
+```json
+[
+  {"id": 42, "market": "eu:pve:horde", "client_id": "abc", "status": "done",
+   "attempts": 0, "error": "", "scanned_at": 1796420000,
+   "created_at": 1796420001}
+]
+```
+
+`limit` is clamped to 1..500 (default 50). There are no mutating admin routes
+in this release.
+
+## Errors
+
+Errors are JSON with a message:
+
+```json
+{"error": "invalid market"}
+```
+
+`400` invalid parameters, `401` missing/invalid auth, `404` unknown item or
+market, `429` rate limit, `500` internal failure.

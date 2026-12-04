@@ -253,6 +253,12 @@ func (p *Postgres) ProcessIngestJob(ctx context.Context, job IngestJob) error {
 		return err
 	}
 
+	// Alert crossings use the prices_latest rows just written, but only for the
+	// uploading client's own alerts.
+	if err := evaluateAlerts(ctx, tx, job.ClientID); err != nil {
+		return err
+	}
+
 	if _, err := tx.Exec(ctx,
 		`UPDATE markets SET version = version + 1, updated_at = now() WHERE id = $1`,
 		payload.Market,

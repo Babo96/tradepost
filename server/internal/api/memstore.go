@@ -37,6 +37,9 @@ type MemStore struct {
 	used      map[string]bool
 	sessions  map[string]store.WebSession
 	watches   map[string]store.WatchList
+	alertRows map[int64]store.Alert
+	alertSeq  int64
+	scanLog   []store.ScanRecord
 }
 
 func NewMemStore() *MemStore {
@@ -57,6 +60,7 @@ func NewMemStore() *MemStore {
 		used:      map[string]bool{},
 		sessions:  map[string]store.WebSession{},
 		watches:   map[string]store.WatchList{},
+		alertRows: map[int64]store.Alert{},
 	}
 }
 
@@ -156,6 +160,14 @@ func (m *MemStore) ProcessIngestJob(_ context.Context, job store.IngestJob) erro
 	m.processed[key] = true
 
 	m.applyScanLocked(payload.Market, scannedAt, payload.Items)
+	m.scanLog = append(m.scanLog, store.ScanRecord{
+		Market:        payload.Market,
+		ClientID:      job.ClientID,
+		ScannedAt:     scannedAt.Unix(),
+		Items:         len(payload.Items),
+		ClientVersion: payload.ClientVersion,
+	})
+	m.evaluateAlertsLocked(job.ClientID)
 	job.Status = "done"
 	job.Error = ""
 	job.UpdatedAt = time.Now()
@@ -677,8 +689,8 @@ func (m *MemStore) Stats(_ context.Context, market string, hours int) (store.Sta
 	if hours < 1 {
 		hours = 1
 	}
-	if hours > 168 {
-		hours = 168
+	if hours > 720 {
+		hours = 720
 	}
 	now := time.Now()
 	hist := m.history[market]
@@ -1101,4 +1113,324 @@ func (m *MemStore) Markets(context.Context) ([]string, error) {
 	}
 	sort.Strings(markets)
 	return markets, nil
+}
+
+func (m *MemStore) Coverage(_ context.Context, market string, freshHours int) (store.Coverage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if freshHours < 1 {
+		freshHours = 1
+	}
+	cutoff := time.Now().Add(-time.Duration(freshHours) * time.Hour).Unix()
+
+	type unitAgg struct {
+		items  map[int64]bool
+		offers int
+		fresh  int
+		stale  int
+		last   int64
+	}
+	byUnit := map[[2]int]*unitAgg{}
+	for key, item := range m.markets[market] {
+		id := store.ItemID(key)
+		meta := m.items[id]
+		unit := [2]int{meta.ClassID, meta.SubclassID}
+		agg := byUnit[unit]
+		if agg == nil {
+			agg = &unitAgg{items: map[int64]bool{}}
+			byUnit[unit] = agg
+		}
+		agg.items[id] = true
+		agg.offers++
+		if item.Scanned >= cutoff {
+			agg.fresh++
+		} else {
+			agg.stale++
+		}
+		if item.Scanned > agg.last {
+			agg.last = item.Scanned
+		}
+	}
+
+	units := make([][2]int, 0, len(byUnit))
+	for unit := range byUnit {
+		units = append(units, unit)
+	}
+	sort.Slice(units, func(i, j int) bool {
+		if units[i][0] != units[j][0] {
+			return units[i][0] < units[j][0]
+		}
+		return units[i][1] < units[j][1]
+	})
+
+	coverage := store.Coverage{
+		Market:      market,
+		GeneratedAt: time.Now().Unix(),
+		FreshHours:  freshHours,
+		Units:       []store.CoverageUnit{},
+		Metadata:    m.metadataCountsLocked(market, 0),
+	}
+	for _, unit := range units {
+		agg := byUnit[unit]
+		row := store.CoverageUnit{
+			ClassID:    unit[0],
+			SubclassID: unit[1],
+			Items:      len(agg.items),
+			Offers:     agg.offers,
+			Fresh:      agg.fresh,
+			Stale:      agg.stale,
+			LastScan:   agg.last,
+		}
+		coverage.Units = append(coverage.Units, row)
+		coverage.Totals.Items += row.Items
+		coverage.Totals.Offers += row.Offers
+		coverage.Totals.Fresh += row.Fresh
+		coverage.Totals.Stale += row.Stale
+	}
+	return coverage, nil
+}
+
+func (m *MemStore) MetadataCounts(_ context.Context, market string, limit int) (store.MetadataCounts, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.metadataCountsLocked(market, limit), nil
+}
+
+func (m *MemStore) metadataCountsLocked(market string, limit int) store.MetadataCounts {
+	ids := map[int64]bool{}
+	for key := range m.markets[market] {
+		id := store.ItemID(key)
+		if id > 0 {
+			ids[id] = true
+		}
+	}
+	counts := store.MetadataCounts{Items: len(ids)}
+	missing := []int64{}
+	for id := range ids {
+		meta, ok := m.items[id]
+		hasDetails := ok && len(meta.Details) > 0 && !placeholderDetails(meta.Details)
+		if hasDetails {
+			counts.Details++
+		} else {
+			missing = append(missing, id)
+		}
+		if ok && len(meta.Stats) > 0 {
+			counts.WithStats++
+		}
+	}
+	counts.MissingDetails = counts.Items - counts.Details
+	counts.MissingStats = counts.Items - counts.WithStats
+	sort.Slice(missing, func(i, j int) bool { return missing[i] < missing[j] })
+	if limit > 0 {
+		if limit > 200 {
+			limit = 200
+		}
+		if len(missing) > limit {
+			missing = missing[:limit]
+		}
+		counts.MissingDetailIDs = missing
+	}
+	return counts
+}
+
+func (m *MemStore) RecentScans(_ context.Context, market string, limit int) ([]store.ScanRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit < 1 {
+		limit = 50
+	}
+	result := []store.ScanRecord{}
+	for i := len(m.scanLog) - 1; i >= 0 && len(result) < limit; i-- {
+		scan := m.scanLog[i]
+		if market != "" && scan.Market != market {
+			continue
+		}
+		result = append(result, scan)
+	}
+	return result, nil
+}
+
+func (m *MemStore) RecentJobs(_ context.Context, limit int) ([]store.AdminJob, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit < 1 {
+		limit = 50
+	}
+	ids := make([]int64, 0, len(m.jobs))
+	for id := range m.jobs {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] > ids[j] })
+	result := []store.AdminJob{}
+	for _, id := range ids {
+		if len(result) >= limit {
+			break
+		}
+		job := m.jobs[id]
+		result = append(result, store.AdminJob{
+			ID:        job.ID,
+			Market:    job.Market,
+			ClientID:  job.ClientID,
+			Status:    job.Status,
+			Attempts:  job.Attempts,
+			Error:     job.Error,
+			ScannedAt: job.ScannedAt.Unix(),
+			CreatedAt: job.CreatedAt.Unix(),
+		})
+	}
+	return result, nil
+}
+
+func (m *MemStore) latestPriceLocked(key string) (int64, bool) {
+	best := int64(0)
+	var price int64
+	found := false
+	for _, items := range m.markets {
+		item, ok := items[key]
+		if !ok {
+			continue
+		}
+		if !found || item.Scanned > best {
+			best = item.Scanned
+			price = item.Price
+			found = true
+		}
+	}
+	return price, found
+}
+
+func (m *MemStore) Alerts(_ context.Context, clientID, character string) ([]store.Alert, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.alertsLocked(clientID, character), nil
+}
+
+func (m *MemStore) alertsLocked(clientID, character string) []store.Alert {
+	result := []store.Alert{}
+	for _, alert := range m.alertRows {
+		if alert.ClientID != clientID || alert.Character != character {
+			continue
+		}
+		if price, ok := m.latestPriceLocked(alert.Key); ok {
+			alert.Price = price
+		}
+		result = append(result, alert)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	return result
+}
+
+func (m *MemStore) SetAlerts(_ context.Context, clientID, character string, alerts []store.Alert) ([]store.Alert, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	keep := map[string]store.Alert{}
+	for _, alert := range alerts {
+		keep[alert.Key] = alert
+	}
+	for id, existing := range m.alertRows {
+		if existing.ClientID == clientID && existing.Character == character && keep[existing.Key].Key == "" {
+			delete(m.alertRows, id)
+		}
+	}
+	now := time.Now().Unix()
+	for _, alert := range alerts {
+		var existing *store.Alert
+		for _, row := range m.alertRows {
+			if row.ClientID == clientID && row.Character == character && row.Key == alert.Key {
+				copy := row
+				existing = &copy
+				break
+			}
+		}
+		if existing != nil {
+			updated := *existing
+			if updated.Direction != alert.Direction || updated.Threshold != alert.Threshold {
+				updated.Armed = true
+				updated.TriggeredAt = 0
+				updated.Price = 0
+				updated.AckedAt = 0
+			}
+			updated.Direction = alert.Direction
+			updated.Threshold = alert.Threshold
+			m.alertRows[updated.ID] = updated
+			continue
+		}
+		m.alertSeq++
+		m.alertRows[m.alertSeq] = store.Alert{
+			ID:        m.alertSeq,
+			ClientID:  clientID,
+			Character: character,
+			Key:       alert.Key,
+			Direction: alert.Direction,
+			Threshold: alert.Threshold,
+			Armed:     true,
+			CreatedAt: now,
+		}
+	}
+	return m.alertsLocked(clientID, character), nil
+}
+
+func (m *MemStore) PendingAlerts(_ context.Context, clientID string) ([]store.Alert, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	result := []store.Alert{}
+	for _, alert := range m.alertRows {
+		if alert.ClientID == clientID && alert.TriggeredAt > 0 && alert.AckedAt == 0 {
+			result = append(result, alert)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].TriggeredAt != result[j].TriggeredAt {
+			return result[i].TriggeredAt < result[j].TriggeredAt
+		}
+		return result[i].ID < result[j].ID
+	})
+	return result, nil
+}
+
+func (m *MemStore) AckAlerts(_ context.Context, clientID string, ids []int64) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().Unix()
+	var acked int64
+	for _, id := range ids {
+		alert, ok := m.alertRows[id]
+		if !ok || alert.ClientID != clientID || alert.AckedAt != 0 {
+			continue
+		}
+		alert.AckedAt = now
+		m.alertRows[id] = alert
+		acked++
+	}
+	return acked, nil
+}
+
+// evaluateAlertsLocked applies crossing logic for one client after an ingest.
+func (m *MemStore) evaluateAlertsLocked(clientID string) {
+	now := time.Now().Unix()
+	for id, alert := range m.alertRows {
+		if alert.ClientID != clientID {
+			continue
+		}
+		price, ok := m.latestPriceLocked(alert.Key)
+		if !ok {
+			continue
+		}
+		triggered := (alert.Direction == "below" && price <= alert.Threshold) ||
+			(alert.Direction == "above" && price >= alert.Threshold)
+		switch {
+		case alert.Armed && triggered:
+			alert.Armed = false
+			alert.TriggeredAt = now
+			alert.Price = price
+			m.alertRows[id] = alert
+		case !alert.Armed && !triggered:
+			alert.Armed = true
+			alert.TriggeredAt = 0
+			alert.Price = 0
+			alert.AckedAt = 0
+			m.alertRows[id] = alert
+		}
+	}
 }

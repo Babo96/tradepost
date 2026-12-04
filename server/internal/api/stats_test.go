@@ -176,7 +176,7 @@ func TestStatsHoursClamp(t *testing.T) {
 	}{
 		{"market=eu:pve:horde&hours=0", 1},
 		{"market=eu:pve:horde&hours=-5", 1},
-		{"market=eu:pve:horde&hours=999", 168},
+		{"market=eu:pve:horde&hours=999", 720},
 	} {
 		rec := getStats(t, srv, tc.query)
 		if rec.Code != http.StatusOK {
