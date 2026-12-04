@@ -81,7 +81,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     <div class="card"><div class="label">Active market</div><div class="value" id="market">–</div></div>
     <div class="card"><div class="label">Active character</div><div class="value" id="character">–</div></div>
     <div class="card"><div class="label">Snapshot</div><div class="value" id="snapshot">–</div></div>
-    <div class="card"><div class="label">Local prices</div><div class="value" id="localItems">–</div><div class="muted" id="localScanAge"></div></div>
+    <div class="card"><div class="label">Last scan</div><div class="value" id="localItems">–</div><div class="muted" id="localScanAge"></div></div>
     <div class="card"><div class="label">Suggested share</div><div class="value" id="share">–</div></div>
     <div class="card"><div class="label">Active users (24h)</div><div class="value" id="active24">–</div></div>
     <div class="card"><div class="label">Last upload</div><div class="value small" id="lastUpload">–</div></div>
@@ -147,6 +147,17 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 const TOKEN = "{{.Token}}";
 const fmt = (ts) => ts ? new Date(ts * 1000).toLocaleString() : 'never';
 const gold = (copper) => (Number(copper || 0) / 10000).toFixed(2) + 'g';
+const versionLabel = (value) => {
+  if (!value) return '';
+  const text = String(value);
+  return /^v/i.test(text) ? text : 'v' + text;
+};
+const shareLabel = (share) => {
+  if (share == null) return '–';
+  const n = Number(share);
+  if (!Number.isFinite(n) || n <= 0) return '–';
+  return n === 1 ? 'Full scan' : '1/' + n;
+};
 function age(ts) {
   if (!ts) return 'no scan yet';
   const seconds = Math.max(0, Math.floor(Date.now() / 1000 - ts));
@@ -157,13 +168,13 @@ function age(ts) {
 }
 function renderUpdate(u) {
   u = u || {};
-  document.getElementById('updateCurrent').textContent = u.current ? ('v' + u.current) : '–';
+  document.getElementById('updateCurrent').textContent = u.current ? versionLabel(u.current) : '–';
   const meta = [];
-  if (u.latest) meta.push('Latest v' + u.latest);
+  if (u.latest) meta.push('Latest ' + versionLabel(u.latest));
   if (u.checked_at && !u.checked_at.startsWith('0001-')) meta.push('checked ' + new Date(u.checked_at).toLocaleString());
   document.getElementById('updateLatest').textContent = meta.join(' · ');
   const install = document.getElementById('updateInstall');
-  install.textContent = u.latest ? ('Install v' + u.latest) : 'Install';
+  install.textContent = u.latest ? ('Install ' + versionLabel(u.latest)) : 'Install';
   install.style.display = u.available ? '' : 'none';
   install.disabled = !!u.applying;
   document.getElementById('updateCheck').disabled = !!u.applying;
@@ -260,15 +271,15 @@ async function refresh() {
   const data = await res.json();
   const c = data.config || {};
   const s = data.status || {};
-  const current = (data.update && data.update.current) ? 'v' + data.update.current : '–';
+  const current = (data.update && data.update.current) ? versionLabel(data.update.current) : '–';
   document.getElementById('companion').textContent = current + (data.setup_required ? ' · setup' : ' · online');
   document.getElementById('market').textContent = s.market || c.market || '–';
   document.getElementById('character').textContent = s.character || '–';
   document.getElementById('snapshot').textContent = s.version ? ('v' + s.version + ' · ' + (s.items || 0) + ' items') : '–';
   document.getElementById('localItems').textContent = String(s.local_items || 0) + ' items';
   document.getElementById('localScanAge').textContent = age(s.local_last_scan);
-  document.getElementById('share').textContent = (s.share != null ? s.share + '%' : '–') +
-    (s.active_24h ? ' · ' + s.active_24h + ' active' : '');
+  const active = s.active_24h != null ? ' · ' + (s.active_24h || 0) + ' active' : '';
+  document.getElementById('share').textContent = shareLabel(s.share) + active;
   document.getElementById('active24').textContent = String(s.active_24h || 0);
   document.getElementById('lastUpload').textContent = fmt(s.last_upload);
   document.getElementById('lastDownload').textContent = fmt(s.last_download);
