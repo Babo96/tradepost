@@ -171,21 +171,28 @@ local function createPanel()
       TP:SetMinimapVisible(value)
     end, "/tradepost minimap on|off")
 
+  settings.controls.backupScan = createCheckbox(panel, 470, y, "Backup scan", "backupScan",
+    "Opt-in: crawl browse pages in parallel with a full scan. Only stored when the full scan fails.",
+    nil, "/tradepost backup on|off")
+
+  -- Two compact rows: ring slots and scan share side by side, so the panel
+  -- stays inside the options window.
   y = y - 34
   local sliderLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   sliderLabel:SetPoint("TOPLEFT", 20, y)
   sliderLabel:SetText("Ring slots")
   settings.sliderLabel = sliderLabel
-  settings.controls.backupScan = createCheckbox(panel, 320, y, "Backup full scan", "backupScan",
-    "Opt-in (off by default): crawl the auction house through browse pages in parallel " ..
-    "with the normal scan. Only stored when the normal scan fails.",
-    nil, "/tradepost backup on|off")
+
+  local shareLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  shareLabel:SetPoint("TOPLEFT", 320, y)
+  shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
+  settings.shareLabel = shareLabel
 
   y = y - 22
   local slider = CreateFrame("Slider", nil, panel)
   slider:SetOrientation("HORIZONTAL")
   slider:SetPoint("TOPLEFT", 20, y)
-  slider:SetSize(300, 16)
+  slider:SetSize(260, 16)
   slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
   slider:SetMinMaxValues(8, 128)
   slider:SetValueStep(1)
@@ -207,17 +214,10 @@ local function createPanel()
     "/tradepost ring count N")
   settings.slider = slider
 
-  y = y - 34
-  local shareLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  shareLabel:SetPoint("TOPLEFT", 20, y)
-  shareLabel:SetText("Scan share: " .. TP:ScanShareLabel(TP:ScanShare()))
-  settings.shareLabel = shareLabel
-
-  y = y - 22
   local shareSlider = CreateFrame("Slider", nil, panel)
   shareSlider:SetOrientation("HORIZONTAL")
-  shareSlider:SetPoint("TOPLEFT", 20, y)
-  shareSlider:SetSize(300, 16)
+  shareSlider:SetPoint("TOPLEFT", 320, y)
+  shareSlider:SetSize(260, 16)
   shareSlider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
   -- Right end is the full scan, left end 1/1000 (the user-facing "biggest"
   -- selection on the right). The config always stores the denominator.
