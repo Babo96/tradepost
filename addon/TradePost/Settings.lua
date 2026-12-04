@@ -317,7 +317,11 @@ local function createPanel()
   settings.shareSlider = shareSlider
   addSliderTrack(shareSlider)
 
-  y = y - 42
+  local suggestionLabel = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  suggestionLabel:SetPoint("TOPLEFT", 320, y - 26)
+  settings.suggestionLabel = suggestionLabel
+
+  y = y - 64
   local houseLabel = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   houseLabel:SetPoint("TOPLEFT", 20, y)
   houseLabel:SetText("Auction house override")
@@ -536,6 +540,17 @@ local function createPanel()
         end
       end
       settings.shareLabel:SetText("Scan share: " .. shareText)
+    end
+    if settings.suggestionLabel then
+      local suggested = TP:ScanShareSuggestion()
+      if suggested then
+        local active = TP.companion and TP.companion.active24
+        local suggestedText = suggested <= 1 and "Full scan" or TP:ScanShareLabel(suggested)
+        settings.suggestionLabel:SetText("Server suggests: " .. suggestedText ..
+          (active and (" (" .. active .. " active)") or ""))
+      else
+        settings.suggestionLabel:SetText("")
+      end
     end
     if settings.controls.backupScan then
       if share > 1 then
