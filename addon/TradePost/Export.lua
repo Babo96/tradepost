@@ -40,11 +40,11 @@ function TP:RecordExport(marketKey, timestamp, accumulator)
     local entry = self.DecodePrice(raw)
     if entry and entry.p and entry.q and entry.n then
       parts[#parts + 1] = string.format(
-        "%s,%d,%d,%d",
+        "%s,%s,%s,%s",
         key,
-        math.floor(entry.p + 0.5),
-        entry.q,
-        entry.n
+        self.IntString(math.floor(entry.p + 0.5)),
+        self.IntString(entry.q),
+        self.IntString(entry.n)
       )
     end
   end

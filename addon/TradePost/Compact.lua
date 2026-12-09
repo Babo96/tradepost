@@ -8,6 +8,23 @@ local ADDON, TP = ...
 -- Decoders accept both strings and legacy tables, and CompactMigrate converts
 -- old tables once at load.
 
+-- "%d" raises "integer overflow" once a value leaves 32-bit signed range.
+-- Max-gold auctions exceed it (9,999,999g 99s 99c = 99,999,999,999 copper),
+-- so encode large values with "%.0f" (no exponent) instead.
+local INT_MIN, INT_MAX = -2147483648, 2147483647
+
+function TP.IntString(value)
+  local n = tonumber(value)
+  if not n or n ~= n then
+    n = 0
+  end
+  n = math.floor(n)
+  if n >= INT_MIN and n <= INT_MAX then
+    return string.format("%d", n)
+  end
+  return string.format("%.0f", n)
+end
+
 function TP.EncodePrice(entry)
   if type(entry) ~= "table" then
     return entry
@@ -16,8 +33,11 @@ function TP.EncodePrice(entry)
   local quantity = tonumber(entry.q) or 0
   local listings = tonumber(entry.n) or 0
   local scanned = tonumber(entry.t) or 0
-  return string.format("%d,%d,%d,%d",
-    math.floor(price + 0.5), quantity, listings, scanned)
+  return string.format("%s,%s,%s,%s",
+    TP.IntString(math.floor(price + 0.5)),
+    TP.IntString(quantity),
+    TP.IntString(listings),
+    TP.IntString(scanned))
 end
 
 function TP.DecodePrice(value)
