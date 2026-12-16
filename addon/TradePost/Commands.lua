@@ -94,6 +94,7 @@ function TP:PrintHelp()
   self:Print(L["  /tradepost backup [on/off/scan]  browse-based backup full scan"])
   self:Print(L["  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)"])
   self:Print(L["  /tradepost browse           open the auction data browser"])
+  self:Print(L["  /tradepost oneforall        open the browser in OneForAll"])
   self:Print(L["  /tradepost minimap [on/off] show or hide the minimap button"])
   self:Print(L["  /tradepost watch [id/key]   toggle a watched item / list the watchlist"])
   self:Print(L["  /tradepost watch sync       rebuild the Auctionator watchlist"])
@@ -260,6 +261,10 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:OpenSettings()
   elseif command == "browse" or command == "browser" then
     TP:ToggleBrowser()
+  elseif command == "oneforall" then
+    if not TP:OpenOneForAllBrowser() then
+      TP:Print(L["OneForAll is not available or disabled."])
+    end
   elseif command == "minimap" then
     if rest == "on" then
       TP:SetMinimapVisible(true)
