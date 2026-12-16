@@ -31,6 +31,17 @@ const CLASS_NAMES = {
 };
 
 const SUBCLASSES = {
+  0: {
+    0: "Explosives", 1: "Potions", 2: "Elixirs", 3: "Flasks",
+    4: "Scrolls", 5: "Food & Drink", 6: "Permanent", 7: "Bandages",
+    8: "Other", 14: "Device", 15: "Temporary",
+  },
+  1: {
+    0: "Bag", 1: "Soul Bag", 2: "Herb Bag", 3: "Enchanting Bag",
+    4: "Engineering Bag", 5: "Gem Bag", 6: "Mining Bag",
+    7: "Leatherworking Bag", 8: "Inscription Bag", 9: "Tackle Box",
+    10: "Cooking Bag", 11: "Reagent Bag",
+  },
   2: {
     0: "One-Hand Axe", 1: "Two-Hand Axe", 2: "Bow", 3: "Gun",
     4: "One-Hand Mace", 5: "Two-Hand Mace", 6: "Polearm",
@@ -44,12 +55,25 @@ const SUBCLASSES = {
     4: "Plate", 5: "Buckler", 6: "Shield", 7: "Libram",
     8: "Idol", 9: "Totem", 10: "Sigil",
   },
+  5: { 0: "Reagent" },
   6: { 2: "Arrow", 3: "Bullet" },
   7: {
     0: "Trade Goods", 1: "Parts", 2: "Explosives", 3: "Devices",
     4: "Jewelcrafting", 5: "Cloth", 6: "Leather", 7: "Metal & Stone",
     8: "Cooking", 9: "Herb", 10: "Elemental", 11: "Other",
     12: "Enchanting", 16: "Inscription",
+  },
+  9: {
+    0: "Book", 1: "Leatherworking", 2: "Tailoring", 3: "Engineering",
+    4: "Blacksmithing", 5: "Cooking", 6: "Alchemy", 7: "First Aid",
+    8: "Enchanting", 9: "Fishing", 10: "Jewelcrafting", 11: "Inscription",
+  },
+  11: { 2: "Quiver", 3: "Ammo Pouch" },
+  12: { 0: "Quest" },
+  13: { 0: "Key", 1: "Lockpick" },
+  15: {
+    0: "Junk", 1: "Reagent", 2: "Pet", 3: "Holiday", 4: "Other",
+    5: "Mount", 6: "Mount Equipment",
   },
 };
 
