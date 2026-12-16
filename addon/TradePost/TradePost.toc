@@ -8,7 +8,7 @@
 ## X-Category: Auction/Economy
 ## X-Website: https://tradepost.b4b0.de/
 ## X-License: MIT
-## OptionalDeps: Auctionator, TradePost_Data, TradePost_Companion
+## OptionalDeps: Auctionator, TradePost_Data, TradePost_Companion, OneForAll
 ## IconTexture: Interface\AddOns\TradePost\Media\icon
 
 Core.lua
@@ -33,3 +33,4 @@ Watch.lua
 Bridge.lua
 Settings.lua
 Commands.lua
+OneForAll.lua

@@ -95,6 +95,8 @@ local de = {
     "  /tradepost share [N|auto]   aufgeteilter Scan-Anteil (auto = Server-Vorschlag)",
   ["  /tradepost browse           open the auction data browser"] =
     "  /tradepost browse           Auktionsdaten-Browser öffnen",
+  ["  /tradepost oneforall        open the browser in OneForAll"] =
+    "  /tradepost oneforall        Browser in OneForAll öffnen",
   ["  /tradepost minimap [on/off] show or hide the minimap button"] =
     "  /tradepost minimap [on/off] Minimap-Button ein- oder ausblenden",
   ["  /tradepost watch [id/key]   toggle a watched item / list the watchlist"] =
@@ -500,6 +502,15 @@ local de = {
   ["  original=%s  ageDays=%s"] = "  original=%s  AlterTage=%s",
   ["  current=%s  ageDays=%s"] = "  aktuell=%s  AlterTage=%s",
   ["  bridge=%s  tooltips=%s"] = "  Bridge=%s  Tooltips=%s",
+
+  -- OneForAll ----------------------------------------------------------
+  ["Auction prices, filters, watchlist and alerts."] =
+    "Auktionspreise, Filter, Beobachtungsliste und Alarme.",
+  ["OneForAll is not available or disabled."] =
+    "OneForAll ist nicht verfügbar oder deaktiviert.",
+  ["OneForAll panel registration failed: %s"] =
+    "OneForAll-Panel-Registrierung fehlgeschlagen: %s",
+  ["unknown error"] = "unbekannter Fehler",
 
   -- Central / local ---------------------------------------------------
   ["base v%s"] = "Basis v%s",

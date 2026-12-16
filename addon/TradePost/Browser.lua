@@ -10,6 +10,34 @@ local BROWSER_HEIGHT = 640
 local LIST_WIDTH = 528
 local DEFAULT_ICON = 134400 -- inv_misc_questionmark
 
+local BROWSER_BACKDROP = {
+  bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+  edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+  tile = true,
+  tileSize = 32,
+  edgeSize = 32,
+  insets = { left = 11, right = 12, top = 12, bottom = 11 },
+}
+
+local function setUISpecialFrame(name, enabled)
+  if type(UISpecialFrames) ~= "table" then
+    return
+  end
+  local found = false
+  for index = #UISpecialFrames, 1, -1 do
+    if UISpecialFrames[index] == name then
+      if enabled then
+        found = true
+      else
+        table.remove(UISpecialFrames, index)
+      end
+    end
+  end
+  if enabled and not found then
+    table.insert(UISpecialFrames, name)
+  end
+end
+
 local queue = {}
 local queued = {}
 local queueIndex = 0
@@ -540,22 +568,17 @@ function TP:CreateBrowser()
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true,
-    tileSize = 32,
-    edgeSize = 32,
-    insets = { left = 11, right = 12, top = 12, bottom = 11 },
-  })
+  frame:SetBackdrop(BROWSER_BACKDROP)
   self.browser.frame = frame
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 20, -18)
   title:SetText(L["TradePost — Auction Data"])
+  frame.title = title
 
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -6, -6)
+  frame.close = close
 
   local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
   search:SetSize(390, 26)
@@ -957,13 +980,136 @@ function TP:CreateBrowser()
   status:SetJustifyH("LEFT")
   self.browser.status = status
 
-  table.insert(UISpecialFrames, "TradePostBrowser")
+  setUISpecialFrame("TradePostBrowser", true)
   self.browser.frame:Hide()
+  return frame
+end
+
+-- Layout the browser inside a host panel (for example OneForAll's page body).
+-- The frame keeps its 640x640 design size and is scaled down to fit.
+function TP:LayoutEmbeddedBrowser(panel)
+  local browser = self.browser
+  local frame = browser and browser.frame
+  if not frame or not panel or browser.embeddedPanel ~= panel then
+    return
+  end
+  local width = panel.GetWidth and panel:GetWidth() or 0
+  local height = panel.GetHeight and panel:GetHeight() or 0
+  local scale = 1
+  if width and width > 0 then
+    scale = math.min(scale, width / BROWSER_WIDTH)
+  end
+  if height and height > 0 then
+    scale = math.min(scale, height / BROWSER_HEIGHT)
+  end
+  if scale <= 0 then
+    scale = 1
+  end
+  frame:SetParent(panel)
+  frame:ClearAllPoints()
+  frame:SetPoint("CENTER", panel, "CENTER", 0, 0)
+  frame:SetSize(BROWSER_WIDTH, BROWSER_HEIGHT)
+  frame:SetScale(scale)
+end
+
+function TP:EmbedBrowser(panel)
+  local browser = self.browser
+  local frame = browser and browser.frame
+  if not frame or not panel then
+    return frame
+  end
+  browser.embeddedPanel = panel
+  frame:SetParent(panel)
+  frame:ClearAllPoints()
+  frame:SetPoint("CENTER", panel, "CENTER", 0, 0)
+  frame:SetSize(BROWSER_WIDTH, BROWSER_HEIGHT)
+  frame:SetBackdrop(nil)
+  if frame.close then
+    frame.close:Hide()
+  end
+  frame:SetMovable(false)
+  frame:SetScript("OnDragStart", nil)
+  frame:SetScript("OnDragStop", nil)
+  if type(frame.RegisterForDrag) == "function" then
+    frame:RegisterForDrag()
+  end
+  frame:EnableMouse(false)
+  frame:SetClampedToScreen(false)
+  setUISpecialFrame("TradePostBrowser", false)
+  self:LayoutEmbeddedBrowser(panel)
+  frame:Show()
+  return frame
+end
+
+function TP:UnembedBrowser()
+  local browser = self.browser
+  local frame = browser and browser.frame
+  if not frame then
+    return frame
+  end
+  browser.embeddedPanel = nil
+  frame:SetParent(UIParent)
+  frame:ClearAllPoints()
+  frame:SetPoint("CENTER")
+  frame:SetSize(BROWSER_WIDTH, BROWSER_HEIGHT)
+  frame:SetScale(1)
+  frame:SetBackdrop(BROWSER_BACKDROP)
+  if frame.close then
+    frame.close:Show()
+  end
+  frame:SetMovable(true)
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  if type(frame.RegisterForDrag) == "function" then
+    frame:RegisterForDrag("LeftButton")
+  end
+  frame:EnableMouse(true)
+  frame:SetClampedToScreen(true)
+  setUISpecialFrame("TradePostBrowser", true)
+  return frame
+end
+
+function TP:CreateOneForAllBrowser(panel)
+  local frame = self:CreateBrowser()
+  if not panel then
+    return frame
+  end
+  self.browser.oneForAllPanel = panel
+
+  local function refresh()
+    self:UpdateMarket()
+    self:BuildBrowserData()
+    self:EmbedBrowser(panel)
+    self:RefreshBrowser()
+  end
+
+  panel:SetScript("OnShow", function()
+    refresh()
+  end)
+  panel:SetScript("OnSizeChanged", function()
+    self:LayoutEmbeddedBrowser(panel)
+  end)
+  panel:SetScript("OnHide", function()
+    if self.browser and self.browser.embeddedPanel == panel and self.browser.frame then
+      self.browser.frame:Hide()
+    end
+  end)
+  if type(panel.IsShown) == "function" and panel:IsShown() then
+    refresh()
+  end
   return frame
 end
 
 function TP:ToggleBrowser()
   local frame = self:CreateBrowser()
+  if self.browser.embeddedPanel then
+    self:UnembedBrowser()
+    self:UpdateMarket()
+    frame:Show()
+    self:BuildBrowserData()
+    self:RefreshBrowser()
+    return
+  end
   if frame:IsShown() then
     frame:Hide()
     return

@@ -34,6 +34,7 @@ Horde/Alliance and PvP/PvE alts are supported.
 ```
 /tradepost            open settings
 /tradepost browse     open the item browser
+/tradepost oneforall  open the browser in OneForAll's plugin page
 /tradepost scan       scan the auction house
 /tradepost backup     backup scan (on|off|scan)
 /tradepost trend      tooltip 24h change (on|off)
@@ -44,6 +45,26 @@ Horde/Alliance and PvP/PvE alts are supported.
 /tradepost meta ...   metadata backfill (companion, admin)
 /tradepost help
 ```
+
+## OneForAll plugin
+
+When [OneForAll](https://www.curseforge.com/wow/addons/oneforall) is installed
+and enabled, TradePost registers a page named **TradePost** in OneForAll's
+**3rd party plugins** tab (the jigsaw tab at the right end of its tab bar). The
+auction browser is embedded directly in the OneForAll window page body and
+scaled to fit while keeping its 640x640 layout. `/tradepost oneforall` opens
+that page; the minimap button and `/tradepost browse` open the browser
+standalone (or detach it from the OneForAll page if it is currently embedded).
+
+Without OneForAll, or while OneForAll is disabled, TradePost behaves exactly as
+before and the standalone browser keeps working. OneForAll plugins cannot add
+their own tab or an Auction House tab; the page lives in the plugin tab that
+OneForAll provides.
+
+The integration only calls OneForAll's public `OneForAll_API` (version 1).
+No OneForAll code is copied or modified, and its private tables, frames and
+saved variables are never touched. `OneForAll` is listed in `## OptionalDeps`
+so it loads first when enabled.
 
 ## Languages
 
