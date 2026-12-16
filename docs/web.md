@@ -33,8 +33,10 @@ CurseForge/WoWUI or manual installs.
 - Pick a market (for example `eu:pve:horde`, `eu:pvp:alliance`).
 - Search by item name, item ID or exact key (`i:2589`, `g:12345:70`).
 - Filter by quality, class, subclass, inventory type, item level, required
-  level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`), and
-  structured stats/resistances. The single Class picker mirrors the in-game
+  level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`),
+  structured stats/resistances, and **Item properties**: bag slots, what an
+  item restores (mana or health) with an amount range, and tooltip text. The
+  single Class picker mirrors the in-game
   browser: hovering a class with subclasses opens a subclass flyout, and the
   selected class and subclass share one label. Only classes and subclasses
   with items in the current market are listed (from `/v1/facets`); if that
@@ -42,8 +44,9 @@ CurseForge/WoWUI or manual installs.
 - Page through 50 results at a time and sort by price, name, item level,
   quality or scan time, in ascending or descending order.
 - Hover or click a row for a text-only item card with the full tooltip lines,
-  stats, bind, slot, item level, required level, vendor price, max stack and
-  current price. No item images are rendered.
+  stats, traits (bag slots, restore amount, duration), bind, slot, item level,
+  required level, vendor price, max stack and current price. No item images are
+  rendered.
 - Search also includes **non-auction items** discovered by players from vendors,
   quest rewards/choices, professions and loot, with their metadata (stats,
   tooltip lines, item level, bind/slot, etc.).
@@ -105,6 +108,24 @@ scan; Auctionator is not required. Items whose stats were never captured are
 not returned by a stat filter. Run `/tradepost meta force` in game for an
 immediate full refresh after a scan.
 
+## Item properties
+
+Non-equipment traits captured in item metadata are exposed as friendly filters:
+
+- `min_bag_slots`, `max_bag_slots`: bag capacity range.
+- `restores=mana` or `restores=health`: items that restore mana or health.
+  Combine with `min_mana` / `max_mana` or `min_health` / `max_health` for the
+  restore amount range.
+- `text`: case-insensitive substring match on the stored tooltip lines.
+
+The generic `trait=KEY[:MIN[:MAX]],...` parameter on `/v1/items` accepts any
+trait key (for example `trait=bag_slots:10`, `trait=mana_restore:100:500`).
+
+Item metadata and search results include a `traits` object when known:
+`{bag_slots, mana_restore, health_restore, duration_sec}`. The hover card and
+detail pane show traits as chips (`Bag slots: 16`, `Restores 100 mana`,
+`Duration: 20 sec`); unknown keys fall back to a humanised label.
+
 ## Data flow
 
 1. The addon scans the auction house and the companion uploads the scan and
@@ -162,12 +183,19 @@ Filters:
 | `in_stock=1` | quantity > 0 |
 | `stats` | comma-separated `KEY[:MIN[:MAX]]`, ANDed |
 | `has_stats=1` | non-empty stats object |
+| `min_bag_slots`, `max_bag_slots` | bag capacity range |
+| `restores` | `mana` or `health` (restores > 0) |
+| `min_mana`, `max_mana` | restore-mana range (with `restores=mana`) |
+| `min_health`, `max_health` | restore-health range (with `restores=health`) |
+| `text` | case-insensitive substring match on tooltip lines |
+| `trait` | generic `KEY[:MIN[:MAX]],...` trait filter |
 | `sort` | `price`, `name`, `ilvl`, `quality`, `scanned` |
 | `dir` | `asc` or `desc`; omitted defaults to asc for price/name and desc for ilvl/quality/scanned |
 | `page`, `limit` | 1-based page; limit max 200 |
 
-`/v1/item/detail` returns the item metadata (`stats`, `details`,
-`details_version`) plus the latest price/quantity/listings/scanned.
+`/v1/item/detail` returns the item metadata (`stats`, `traits`, `details`,
+`details_version`) plus the latest price/quantity/listings/scanned. Search
+results in `/v1/items` also include optional `traits` when known.
 
 `/v1/items/missing-details` returns `{items:[ids],count}`; `limit` is capped at
 2,000 and `force=1` returns every known item in the market.

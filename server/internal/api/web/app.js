@@ -469,6 +469,98 @@ function normalizeStats(raw) {
   return lines;
 }
 
+function humanizeTraitKey(key) {
+  const text = String(key ?? "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  return text || "Trait";
+}
+
+// Non-equipment traits arrive as an object (or JSON string on older rows):
+// {bag_slots, mana_restore, health_restore, duration_sec}. Unknown numeric
+// keys still render with a humanised label.
+function normalizeTraits(raw) {
+  if (raw === null || raw === undefined || raw === "") return [];
+  let data = raw;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (_) {
+      return [];
+    }
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return [];
+  const traits = [];
+  const push = (label, value, colon) => traits.push({ label, value, colon });
+  const amount = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? number : 0;
+  };
+  for (const [key, rawValue] of Object.entries(data)) {
+    if (rawValue === null || rawValue === undefined || rawValue === "") continue;
+    const value = rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)
+      ? (rawValue.value ?? rawValue.amount)
+      : rawValue;
+    if (value === null || value === undefined || value === "" || typeof value === "boolean") continue;
+    switch (key) {
+      case "bag_slots": {
+        const slots = amount(value);
+        if (slots === 0) continue;
+        push("Bag slots", `${Math.round(slots).toLocaleString()}`, true);
+        break;
+      }
+      case "mana_restore": {
+        const mana = amount(value);
+        if (mana === 0) continue;
+        push("Restores", `${Math.round(mana).toLocaleString()} mana`, false);
+        break;
+      }
+      case "health_restore": {
+        const health = amount(value);
+        if (health === 0) continue;
+        push("Restores", `${Math.round(health).toLocaleString()} health`, false);
+        break;
+      }
+      case "duration_sec": {
+        const duration = amount(value);
+        if (duration === 0) continue;
+        push("Duration", `${Math.round(duration).toLocaleString()} sec`, true);
+        break;
+      }
+      default: {
+        const text = typeof value === "number" && Number.isFinite(value)
+          ? Math.round(value).toLocaleString()
+          : String(value).trim();
+        if (!text) continue;
+        push(humanizeTraitKey(key), text, true);
+      }
+    }
+  }
+  return traits;
+}
+
+function traitsFor(data, fallback) {
+  const primary = normalizeTraits(data && data.traits);
+  return primary.length ? primary : normalizeTraits(fallback && fallback.traits);
+}
+
+function traitsBlock(traits) {
+  if (!traits || !traits.length) return null;
+  const block = el("div", "card-traits");
+  for (const trait of traits) {
+    const chip = el("span", "trait-chip");
+    chip.append(
+      el("span", "trait-key", `${trait.label}${trait.colon ? ":" : ""}`),
+      " ",
+      el("strong", "trait-value", trait.value),
+    );
+    block.append(chip);
+  }
+  return block;
+}
+
 function safeColor(value) {
   if (typeof value !== "string") return "";
   const color = value.trim();
@@ -1186,6 +1278,9 @@ function metadataNodes(info, fallbackItem) {
     nodes.push(block);
   }
 
+  const traitBlock = traitsBlock(traitsFor(data, fallback));
+  if (traitBlock) nodes.push(traitBlock);
+
   const detailsValue = read("details");
   const entries = detailEntries(detailsValue);
   if (entries.length) {
@@ -1448,10 +1543,22 @@ function renderDetail(item) {
     return;
   }
 
-  detail.append(priceHost);
+  const traitsHost = el("div", "detail-traits");
+  detail.append(traitsHost, priceHost);
   renderDetailPrices(priceHost, item, null, false);
   renderSourcesHost(sourcesHost, item.sources);
   detail.append(sourcesHost);
+  const currentTraits = traitsFor(item, item);
+  const initialTraits = traitsBlock(currentTraits);
+  if (initialTraits) traitsHost.append(initialTraits);
+  getDetail(item).then((info) => {
+    if (token !== detailRenderToken || !state.selected ||
+        state.selected.key !== item.key) return;
+    const block = traitsBlock(traitsFor(info, item));
+    if (!block) return;
+    traitsHost.textContent = "";
+    traitsHost.append(block);
+  }).catch(() => { /* traits are optional; the card shows fetch errors */ });
   detail.append(variantSection({
     item,
     activeLevel: effectiveLevel(item),
@@ -1838,7 +1945,9 @@ function sortDir() {
 const URL_FILTER_KEYS = [
   "q", "quality", "class_id", "subclass_id", "min_ilvl", "max_ilvl",
   "min_req", "max_req", "min_price", "max_price", "in_stock", "has_stats",
-  "on_auction", "stat", "min_stat", "max_stat", "sort", "dir", "page", "market",
+  "on_auction", "stat", "min_stat", "max_stat", "min_bag_slots", "max_bag_slots",
+  "restores", "min_mana", "max_mana", "min_health", "max_health", "text",
+  "sort", "dir", "page", "market",
 ];
 
 function rawNumber(selector) {
@@ -1877,6 +1986,21 @@ function shareParams() {
   if ($("#in-stock").checked) params.set("in_stock", "1");
   if ($("#on-auction").value !== "") params.set("on_auction", $("#on-auction").value);
   if ($("#has-stats").checked) params.set("has_stats", "1");
+
+  for (const selector of ["#min-bag-slots", "#max-bag-slots"]) {
+    const value = rawNumber(selector);
+    if (value !== "") params.set(selector.slice(1).replace(/-/g, "_"), value);
+  }
+  const restores = $("#restores").value;
+  if (restores === "mana" || restores === "health") {
+    params.set("restores", restores);
+    for (const [key, selector] of [["min", "#min-restore"], ["max", "#max-restore"]]) {
+      const value = rawNumber(selector);
+      if (value !== "") params.set(`${key}_${restores}`, value);
+    }
+  }
+  const tooltipText = $("#tooltip-query").value.trim();
+  if (tooltipText) params.set("text", tooltipText);
 
   for (const entry of statEntries()) {
     params.append("stat", entry.key);
@@ -1954,6 +2078,19 @@ function setNumberInput(target, raw, integer) {
   input.value = integer ? String(Math.floor(number)) : value;
 }
 
+function syncRestoreFields(clear) {
+  const type = $("#restores").value;
+  const active = type === "mana" || type === "health";
+  if (!active && clear) {
+    $("#min-restore").value = "";
+    $("#max-restore").value = "";
+  }
+  for (const selector of ["#min-restore", "#max-restore"]) {
+    $(selector).disabled = !active;
+  }
+  $("#restores").classList.toggle("is-active", active);
+}
+
 function applyShareParams(params) {
   const market = (params.get("market") || "").trim();
   if (market) state.market = market;
@@ -1992,6 +2129,19 @@ function applyShareParams(params) {
   $("#on-auction").value = onAuction === "1" || onAuction === "true" ? "1"
     : onAuction === "0" || onAuction === "false" ? "0"
     : "";
+
+  setNumberInput("#min-bag-slots", params.get("min_bag_slots"), true);
+  setNumberInput("#max-bag-slots", params.get("max_bag_slots"), true);
+  const restores = (params.get("restores") || "").trim();
+  const restoreType = restores === "mana" || restores === "health" ? restores : "";
+  $("#restores").value = restoreType;
+  if (restoreType) {
+    setNumberInput("#min-restore", params.get(`min_${restoreType}`), true);
+    setNumberInput("#max-restore", params.get(`max_${restoreType}`), true);
+  }
+  syncRestoreFields(true);
+  const tooltipText = params.get("text");
+  if (tooltipText !== null) $("#tooltip-query").value = tooltipText.trim();
 
   const statKeys = params.getAll("stat");
   const statMins = params.getAll("min_stat");
@@ -2095,10 +2245,22 @@ function currentParams() {
     max_req_level: filterNumber("#max-req-level"),
     min_price: filterNumber("#min-price-gold", 10000),
     max_price: filterNumber("#max-price-gold", 10000),
+    min_bag_slots: filterNumber("#min-bag-slots"),
+    max_bag_slots: filterNumber("#max-bag-slots"),
   };
   for (const [key, value] of Object.entries(numeric)) {
     if (value !== "") params[key] = value;
   }
+  const restores = $("#restores").value;
+  if (restores === "mana" || restores === "health") {
+    params.restores = restores;
+    const minRestore = filterNumber("#min-restore");
+    const maxRestore = filterNumber("#max-restore");
+    if (minRestore !== "") params[`min_${restores}`] = minRestore;
+    if (maxRestore !== "") params[`max_${restores}`] = maxRestore;
+  }
+  const tooltipText = $("#tooltip-query").value.trim();
+  if (tooltipText) params.text = tooltipText;
   if ($("#in-stock").checked) params.in_stock = "1";
   const onAuction = $("#on-auction").value;
   if (onAuction === "1" || onAuction === "0") params.on_auction = onAuction;
@@ -2227,6 +2389,16 @@ function updateFilterCount() {
   if ($("#min-price-gold").value.trim() || $("#max-price-gold").value.trim()) count++;
   if ($("#in-stock").checked) count++;
   if ($("#on-auction").value !== "") count++;
+  const bagRange = Boolean($("#min-bag-slots").value.trim() || $("#max-bag-slots").value.trim());
+  if (bagRange) count++;
+  const restoresActive = $("#restores").value !== "";
+  if (restoresActive) count++;
+  const restoreRange = Boolean($("#min-restore").value.trim() || $("#max-restore").value.trim());
+  if (restoreRange) count++;
+  const tooltipText = Boolean($("#tooltip-query").value.trim());
+  if (tooltipText) count++;
+  $("#props-block").classList.toggle("is-active",
+    bagRange || restoresActive || restoreRange || tooltipText);
   count += statRows().filter((row) => row.querySelector(".stat-key").value !== "").length;
   if ($("#has-stats").checked) count++;
   const badge = $("#filter-count");
@@ -2806,10 +2978,13 @@ function resetFilters() {
   setClassSelection("", "");
   for (const selector of [
     "#min-ilvl", "#max-ilvl", "#min-req-level", "#max-req-level",
-    "#min-price-gold", "#max-price-gold",
+    "#min-price-gold", "#max-price-gold", "#min-bag-slots", "#max-bag-slots",
+    "#min-restore", "#max-restore", "#tooltip-query",
   ]) {
     $(selector).value = "";
   }
+  $("#restores").value = "";
+  syncRestoreFields(true);
   $("#in-stock").checked = false;
   $("#on-auction").value = "";
   $("#has-stats").checked = false;
@@ -2818,6 +2993,7 @@ function resetFilters() {
   setSortDir(DEFAULT_SORT_DIR.price);
   clearTimeout(searchTimer);
   clearTimeout(statTimer);
+  clearTimeout(tooltipTimer);
   applyFilters();
 }
 
@@ -2867,7 +3043,8 @@ $("#search-form").addEventListener("submit", (event) => {
 
 for (const selector of [
   "#min-ilvl", "#max-ilvl", "#min-req-level", "#max-req-level",
-  "#min-price-gold", "#max-price-gold",
+  "#min-price-gold", "#max-price-gold", "#min-bag-slots", "#max-bag-slots",
+  "#min-restore", "#max-restore",
 ]) {
   const input = $(selector);
   let timer;
@@ -2883,6 +3060,28 @@ for (const selector of [
     applyFilters();
   });
 }
+
+$("#restores").addEventListener("change", () => {
+  // Clear the amount when the restore type changes (including to Any) so an
+  // old mana amount is never sent as health (or vice versa).
+  $("#min-restore").value = "";
+  $("#max-restore").value = "";
+  syncRestoreFields(true);
+  applyFilters();
+});
+
+let tooltipTimer;
+$("#tooltip-query").addEventListener("input", () => {
+  updateFilterCount();
+  clearTimeout(tooltipTimer);
+  tooltipTimer = setTimeout(applyFilters, 350);
+});
+$("#tooltip-query").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  clearTimeout(tooltipTimer);
+  applyFilters();
+});
 
 let statTimer;
 $("#stats-rows").addEventListener("change", (event) => {
