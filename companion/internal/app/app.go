@@ -480,12 +480,13 @@ func (a *App) stopServiceLocked() {
 	if a.service == nil {
 		return
 	}
-	a.service.SetOnline(false)
-	// Only cancel the service context, not the app's base context.
+	// Cancel the service context first, then clear presence so a later
+	// heartbeat cannot overwrite online=false with online=true.
 	if a.cancel != nil {
 		a.cancel()
 	}
 	a.cancel = nil
+	a.service.SetOnline(false)
 	a.service = nil
 }
 

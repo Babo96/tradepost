@@ -209,10 +209,12 @@ func TestCompanionStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "online = true") ||
+		!strings.Contains(string(data), "heartbeat =") ||
+		!strings.Contains(string(data), "updated =") ||
 		!strings.Contains(string(data), `addon_latest = "0.3.2"`) ||
 		!strings.Contains(string(data), "share = 20") ||
 		!strings.Contains(string(data), "active_24h = 400") {
-		t.Fatalf("status did not publish online/latest:\n%s", data)
+		t.Fatalf("status did not publish online/heartbeat/latest:\n%s", data)
 	}
 	toc, err := os.ReadFile(filepath.Join(AddonsDir(wowDir), CompanionStatusAddon, CompanionStatusAddon+".toc"))
 	if err != nil {
@@ -244,7 +246,8 @@ func TestCompanionStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "online = false") {
-		t.Fatalf("status did not publish online=false:\n%s", data)
+	if !strings.Contains(string(data), "online = false") ||
+		strings.Contains(string(data), "heartbeat") {
+		t.Fatalf("offline status should publish online=false without heartbeat:\n%s", data)
 	}
 }

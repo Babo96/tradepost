@@ -85,6 +85,7 @@ type Service struct {
 	addonURL          string
 	share             int
 	active24          int
+	online            bool
 	dataAddonAt       time.Time
 	watch             []string
 	watchAt           int64
@@ -126,6 +127,7 @@ func New(cfg config.Config) (*Service, error) {
 		cfg:      cfg,
 		client:   api.New(cfg.Server, cfg.Token),
 		account:  account,
+		online:   true,
 		uploaded: loadUploaded(cfg.Server, cfg.ClientID),
 		meta:     loadMeta(cfg.Server, cfg.ClientID),
 		authSeq:  loadAuthSeq(cfg.Server, cfg.ClientID),
@@ -217,13 +219,9 @@ func (s *Service) sync(ctx context.Context) error {
 			s.active24 = suggestion.Active24h
 			s.status.Share = suggestion.Share
 			s.status.Active24 = suggestion.Active24h
-			latest, addonURL := s.addonLatest, s.addonURL
-			share, active := s.share, s.active24
 			s.mu.Unlock()
 			if changed {
-				if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
-					log.Printf("companion status: %v", err)
-				}
+				s.publishOnline()
 			}
 		}
 		if coverage, err := s.client.Coverage(ctx, shareMarket); err == nil {
@@ -234,13 +232,7 @@ func (s *Service) sync(ctx context.Context) error {
 	}
 	if data.CompanionRequest > s.lastCompanionReq {
 		s.lastCompanionReq = data.CompanionRequest
-		s.mu.Lock()
-		latest, addonURL := s.addonLatest, s.addonURL
-		share, active := s.share, s.active24
-		s.mu.Unlock()
-		if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
-			log.Printf("companion status: %v", err)
-		}
+		s.publishOnline()
 	}
 	s.applyRingRequest(data.RingRequest)
 	s.syncAuth(ctx, data)
@@ -495,18 +487,49 @@ func (s *Service) buildRingPayload(snapshot *api.Snapshot, window int64) addon.R
 // applyRingRequest forces a full ring snapshot when the addon reports that it
 // missed a base (for example after a fresh login). The request travels through
 // SavedVariables, so it can take one flush to arrive.
-// SetOnline publishes the one-time companion presence flag.
+// SetOnline publishes the companion presence flag. Going offline always
+// writes online=false; the online guard in publishOnline then prevents later
+// heartbeats or publication calls from overwriting it with online=true.
 func (s *Service) SetOnline(online bool) {
 	if s.cfg.WowDir == "" {
 		return
 	}
 	s.mu.Lock()
+	s.online = online
 	latest, addonURL := s.addonLatest, s.addonURL
 	share, active := s.share, s.active24
 	s.mu.Unlock()
 	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL, share, active); err != nil {
 		log.Printf("companion status: %v", err)
 	}
+}
+
+// publishOnline writes the current companion metadata with online=true and a
+// fresh heartbeat unless the service is offline. Callers must not hold s.mu.
+func (s *Service) publishOnline() {
+	if s.cfg.WowDir == "" {
+		return
+	}
+	s.mu.Lock()
+	if !s.online {
+		s.mu.Unlock()
+		return
+	}
+	latest, addonURL := s.addonLatest, s.addonURL
+	share, active := s.share, s.active24
+	s.mu.Unlock()
+	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
+		log.Printf("companion status: %v", err)
+	}
+}
+
+// Heartbeat refreshes the status addon's online flag and heartbeat timestamp.
+// It is a no-op after SetOnline(false).
+func (s *Service) Heartbeat() {
+	if s.cfg.WowDir == "" {
+		return
+	}
+	s.publishOnline()
 }
 
 // SetAddonLatest publishes the newest known addon release to the status
@@ -519,11 +542,8 @@ func (s *Service) SetAddonLatest(latest, addonURL string) {
 	s.mu.Lock()
 	s.addonLatest = latest
 	s.addonURL = addonURL
-	share, active := s.share, s.active24
 	s.mu.Unlock()
-	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
-		log.Printf("companion status: %v", err)
-	}
+	s.publishOnline()
 }
 
 func (s *Service) applyRingRequest(request *export.RingRequest) {
@@ -793,12 +813,22 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 		lastMod = info.ModTime()
 	}
 	lastFull := time.Now()
+	lastHeartbeat := time.Now()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			// Independent of sync success: keep the status addon's heartbeat
+			// fresh so the game does not treat the companion as stale.
+			if time.Since(lastHeartbeat) >= time.Minute {
+				s.Heartbeat()
+				lastHeartbeat = time.Now()
+			}
 			s.maybeRefreshLoginCode(ctx)
 			info, err := os.Stat(s.savedVariablesPath())
 			changed := err == nil && !info.ModTime().Equal(lastMod)

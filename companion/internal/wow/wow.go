@@ -397,17 +397,25 @@ Data.lua
 	return nil
 }
 
-// WriteCompanionStatus publishes the online flag and the latest addon
-// release once when the companion starts, once on a reload request, once on
-// shutdown, and once when the update check discovers a new version. No heartbeat.
+// WriteCompanionStatus publishes the companion presence and metadata.
+// `updated` is rewritten on every call. While online it also writes
+// `heartbeat` (same unix seconds) so the addon can detect a stale companion
+// that stopped without a clean shutdown; the service rewrites it every 60 s.
+// Going offline writes online=false and omits heartbeat. The first write
+// happens when the companion starts, then on heartbeat, on a reload request,
+// on shutdown and when the update check discovers a new version.
 func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string, share, active24 int) error {
 	if err := EnsureCompanionStatus(wow); err != nil {
 		return err
 	}
+	now := time.Now().Unix()
 	var b strings.Builder
 	b.WriteString("TRADEPOST_COMPANION = {\n")
 	fmt.Fprintf(&b, "  online = %t,\n", online)
-	fmt.Fprintf(&b, "  updated = %d,\n", time.Now().Unix())
+	fmt.Fprintf(&b, "  updated = %d,\n", now)
+	if online {
+		fmt.Fprintf(&b, "  heartbeat = %d,\n", now)
+	}
 	if strings.TrimSpace(addonLatest) != "" {
 		fmt.Fprintf(&b, "  addon_latest = %q,\n", addonLatest)
 	}

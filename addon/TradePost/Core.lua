@@ -56,7 +56,11 @@ end
 function TP:OnLogin()
   self:UpdateMarket()
   self:LoadCentral()
+  self.loggedIn = true
   self:CheckCompanion()
+  if self.StartCompanionWatch then
+    self:StartCompanionWatch()
+  end
   self:MarkActive()
   self:PruneLocal()
   if self:CompanionReady() then
@@ -130,11 +134,15 @@ function TP:WarnNoCompanion()
   if self.companionWarned then
     return
   end
+  if self.config and self.config.companionWarning == false then
+    return
+  end
   self.companionWarned = true
   self:Print("|cffff5555" .. tr("companion not detected.") .. "|r" ..
     tr(" Live prices, web login, watch sync and full metadata are disabled; local data still works."))
   self:Print(string.format(tr("Install/run the companion for full functionality: %s"),
     "https://github.com/Babo96/tradepost"))
+  self:Print(tr("Disable this warning with /tradepost warning off."))
 end
 
 function TP:OnAuctionHouseShow()
