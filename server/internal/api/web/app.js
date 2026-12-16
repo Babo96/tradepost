@@ -257,6 +257,20 @@ function cardSourceLine(source) {
   return name || rest;
 }
 
+function sourcesBlock(sources) {
+  if (!Array.isArray(sources) || !sources.length) return null;
+  const block = el("div", "card-sources");
+  block.append(el("div", "card-sources-head", "Where to get it"));
+  let lines = 0;
+  for (const source of sources) {
+    const line = cardSourceLine(source);
+    if (!line) continue;
+    block.append(el("div", "card-source-line", line));
+    lines++;
+  }
+  return lines ? block : null;
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -1079,18 +1093,8 @@ function paintCard(detail, fallbackItem) {
   const detailSources = Array.isArray(info.sources) ? info.sources : [];
   const fallbackSources = Array.isArray(fallbackItem.sources) ? fallbackItem.sources : [];
   const sources = detailSources.length ? detailSources : fallbackSources;
-  if (sources.length) {
-    const block = el("div", "card-sources");
-    block.append(el("div", "card-sources-head", "Where to get it"));
-    let lines = 0;
-    for (const source of sources) {
-      const line = cardSourceLine(source);
-      if (!line) continue;
-      block.append(el("div", "card-source-line", line));
-      lines++;
-    }
-    if (lines) card.append(block);
-  }
+  const sourcesEl = sourcesBlock(sources);
+  if (sourcesEl) card.append(sourcesEl);
 
   const price = Number(info.price ?? fallbackItem.price) || 0;
   const quantity = Number(info.quantity ?? fallbackItem.quantity) || 0;
@@ -1150,25 +1154,32 @@ function renderDetail(item) {
   key.className = "key";
   key.textContent = item.key;
 
-  const current = document.createElement("div");
-  current.className = "current";
-  current.innerHTML = `
-    <div><strong></strong><span>unit price</span></div>
-    <div><strong></strong><span>quantity</span></div>
-    <div><strong></strong><span>listings</span></div>
-    <div><strong></strong><span>scanned</span></div>`;
-  const strongs = current.querySelectorAll("strong");
-  strongs[0].textContent = money(item.price);
-  strongs[1].textContent = (item.quantity || 0).toLocaleString();
-  strongs[2].textContent = (item.listings || 0).toLocaleString();
-  strongs[3].textContent = ageText(item.scanned);
-
+  const nonAuction = isNonAuction(item);
   const watch = document.createElement("button");
   watch.type = "button";
   watch.textContent = state.watch.has(item.key) ? "★ Watching" : "☆ Watch";
   watch.addEventListener("click", () => toggleWatch(item.key));
 
-  detail.append(heading, key, current);
+  detail.append(heading, key);
+  if (nonAuction) {
+    detail.append(el("div", "card-not-auction", "Not sold on the auction house"));
+    const sourcesEl = sourcesBlock(item.sources);
+    if (sourcesEl) detail.append(sourcesEl);
+  } else {
+    const current = document.createElement("div");
+    current.className = "current";
+    current.innerHTML = `
+      <div><strong></strong><span>unit price</span></div>
+      <div><strong></strong><span>quantity</span></div>
+      <div><strong></strong><span>listings</span></div>
+      <div><strong></strong><span>scanned</span></div>`;
+    const strongs = current.querySelectorAll("strong");
+    strongs[0].textContent = money(item.price);
+    strongs[1].textContent = (item.quantity || 0).toLocaleString();
+    strongs[2].textContent = (item.listings || 0).toLocaleString();
+    strongs[3].textContent = ageText(item.scanned);
+    detail.append(current);
+  }
   detail.append(variantSection({
     item,
     activeLevel: effectiveLevel(item),
@@ -1176,6 +1187,10 @@ function renderDetail(item) {
     surface: "detail",
   }));
   detail.append(watch);
+
+  // Off-auction items have no price history or cross-market listings; skip
+  // those requests entirely and keep the pane focused on where to get them.
+  if (nonAuction) return;
 
   const chartTitle = document.createElement("h3");
   const rangeLabel = state.range === "12h" ? "12h · 1-minute buckets"

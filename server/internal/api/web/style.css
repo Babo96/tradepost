@@ -1082,6 +1082,26 @@ tr.row.non-auction .age { color: #566273; }
 }
 .detail .variant-qty { font-size: 12px; }
 
+.detail .card-not-auction {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.detail .card-sources {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #10161e;
+}
+.detail .card-sources-head {
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+.detail .card-source-line { font-size: 13px; }
+
 .chart-wrap {
   position: relative;
   margin-top: 14px;
