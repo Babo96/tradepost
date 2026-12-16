@@ -146,6 +146,7 @@ type SearchQuery struct {
 	MinPrice      *int64
 	MaxPrice      *int64
 	InStock       bool
+	OnAuction     *bool
 	Stats         []StatFilter
 	HasStats      bool
 	Sort          string

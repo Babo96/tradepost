@@ -453,6 +453,9 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 	for key, item := range m.markets[market] {
 		id := store.ItemID(key)
 		pricedIDs[id] = true
+		if query.OnAuction != nil && !*query.OnAuction {
+			continue
+		}
 		meta := m.items[id]
 		if search != "" {
 			if !strings.Contains(strings.ToLower(meta.Name), search) &&
@@ -498,6 +501,9 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			continue
 		}
 		if priceFilter || query.InStock {
+			continue
+		}
+		if query.OnAuction != nil && *query.OnAuction {
 			continue
 		}
 		key := "i:" + strconv.FormatInt(id, 10)

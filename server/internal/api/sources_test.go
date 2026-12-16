@@ -188,6 +188,88 @@ func TestPricedItemWithSourcesAndNonAuctionOrdering(t *testing.T) {
 	}
 }
 
+func TestOnAuctionFilter(t *testing.T) {
+	srv, st := newTestServer(t)
+	client := enroll(t, srv)
+
+	body := fmt.Sprintf(`{"v":1,"scans":[{
+	  "market": "eu:pve:horde", "scanned_at": %d, "client_version": "0.5.0",
+	  "items": [{"k": "i:2589", "p": 1234, "q": 50, "n": 2}]
+	}],"items":[
+	  {"id": 2589, "name": "Linen Cloth", "quality": 1, "class_id": 7, "subclass_id": 5, "icon": 1,
+	   "sources": [{"kind":"vendor","name":"Vendor","zone":"Elwynn Forest"}]},
+	  {"id": 2590, "name": "Aardvark Cloth", "quality": 2, "class_id": 7, "subclass_id": 5, "icon": 2,
+	   "sources": [{"kind":"quest","name":"Quest Giver"}]}
+	]}`, time.Now().Unix())
+	rec := postIngest(t, srv, client.Token, body)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("ingest status %d: %s", rec.Code, rec.Body.String())
+	}
+	processQueued(t, st)
+
+	items, total := searchJSON(t, srv, "market="+testMarket+"&q=cloth")
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("default search total=%d items=%+v", total, items)
+	}
+	if items[0].Key != "i:2589" || !items[0].OnAuction || items[1].Key != "i:2590" || items[1].OnAuction {
+		t.Fatalf("expected auction item first, then source-only: %+v", items)
+	}
+
+	cases := []struct {
+		name  string
+		query string
+		want  int64
+		key   string
+	}{
+		{"on_auction=1", "market=" + testMarket + "&q=cloth&on_auction=1", 1, "i:2589"},
+		{"on_auction=0", "market=" + testMarket + "&q=cloth&on_auction=0", 1, "i:2590"},
+		{"on_auction=true", "market=" + testMarket + "&q=cloth&on_auction=TRUE", 1, "i:2589"},
+		{"on_auction=false", "market=" + testMarket + "&q=cloth&on_auction=%20False%20", 1, "i:2590"},
+		{"combined quality match", "market=" + testMarket + "&on_auction=0&quality=2", 1, "i:2590"},
+		{"combined quality miss", "market=" + testMarket + "&on_auction=0&quality=1", 0, ""},
+		{"combined q represents AH only", "market=" + testMarket + "&on_auction=1&q=aardvark", 0, ""},
+		{"combined q represents source only", "market=" + testMarket + "&on_auction=0&q=linen", 0, ""},
+		{"price filter still excludes source-only", "market=" + testMarket + "&on_auction=0&max_price=999999", 0, ""},
+		{"stock filter still excludes source-only", "market=" + testMarket + "&on_auction=0&in_stock=1", 0, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			items, total := searchJSON(t, srv, tc.query)
+			if total != tc.want || int64(len(items)) != tc.want {
+				t.Fatalf("query %q total=%d items=%+v, want %d", tc.query, total, items, tc.want)
+			}
+			if tc.key != "" && items[0].Key != tc.key {
+				t.Fatalf("query %q key=%s, want %s", tc.query, items[0].Key, tc.key)
+			}
+		})
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/items?market="+testMarket+"&on_auction=maybe", nil)
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid on_auction filter") {
+		t.Fatalf("invalid on_auction status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	pubReq := httptest.NewRequest(http.MethodGet, "/v1/public/items?market="+testMarket+"&q=cloth&on_auction=0", nil)
+	pubReq.Header.Set("X-Forwarded-For", "203.0.113.7")
+	pubRec := httptest.NewRecorder()
+	srv.ServeHTTP(pubRec, pubReq)
+	if pubRec.Code != http.StatusOK {
+		t.Fatalf("public search status %d: %s", pubRec.Code, pubRec.Body.String())
+	}
+	var pubPage struct {
+		Items []store.SearchResult `json:"items"`
+		Total int64                `json:"total"`
+	}
+	if err := json.Unmarshal(pubRec.Body.Bytes(), &pubPage); err != nil {
+		t.Fatal(err)
+	}
+	if pubPage.Total != 1 || len(pubPage.Items) != 1 || pubPage.Items[0].Key != "i:2590" || pubPage.Items[0].OnAuction {
+		t.Fatalf("unexpected public on_auction=0 result: %+v", pubPage)
+	}
+}
+
 func TestMetadataOnlyItemDetail(t *testing.T) {
 	srv, _ := newTestServer(t)
 	client := enroll(t, srv)

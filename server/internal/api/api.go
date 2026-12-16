@@ -633,6 +633,21 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		stats = append(stats, store.StatFilter{Key: statKey, Min: minStat, Max: maxStat})
 	}
 
+	var onAuction *bool
+	if raw := strings.ToLower(strings.TrimSpace(query.Get("on_auction"))); raw != "" {
+		switch raw {
+		case "1", "true":
+			v := true
+			onAuction = &v
+		case "0", "false":
+			v := false
+			onAuction = &v
+		default:
+			writeError(w, http.StatusBadRequest, "invalid on_auction filter")
+			return
+		}
+	}
+
 	filters := store.SearchQuery{
 		Query:         search,
 		Qualities:     parseCSVInts(query.Get("quality")),
@@ -646,6 +661,7 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		MinPrice:      parseInt64Ptr(query.Get("min_price")),
 		MaxPrice:      parseInt64Ptr(query.Get("max_price")),
 		InStock:       query.Get("in_stock") == "1",
+		OnAuction:     onAuction,
 		Stats:         stats,
 		HasStats:      query.Get("has_stats") == "1",
 		Sort:          query.Get("sort"),
