@@ -504,14 +504,14 @@ main {
 .class-picker {
   position: relative;
   display: flex;
-  gap: 6px;
   min-width: 0;
 }
 
 .picker-button {
   position: relative;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   padding: 7px 16px 7px 7px;
   font-size: 12px;
   font-weight: 500;
@@ -559,9 +559,6 @@ main {
   outline: 2px solid rgba(240, 192, 64, .55);
   outline-offset: 2px;
 }
-/* Subclass names are longer on average, so give that button more room. */
-#class-button { flex: 0.87 1 0; }
-#subclass-button { flex: 1.13 1 0; }
 
 .picker-menu {
   position: absolute;
@@ -587,11 +584,6 @@ main {
   to { opacity: 1; transform: none; }
 }
 .class-menu { left: 0; }
-.subclass-menu {
-  left: auto;
-  right: 0;
-  top: calc(100% + 4px);
-}
 .picker-menu.open-up {
   top: auto;
   bottom: calc(100% + 4px);

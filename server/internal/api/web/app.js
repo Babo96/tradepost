@@ -122,6 +122,8 @@ const state = {
   total: 0,
   classID: "",
   subclassID: "",
+  facets: null,
+  facetsMarket: "",
 };
 
 const detailCache = new Map();
@@ -618,6 +620,7 @@ async function loadMeta() {
   select.innerHTML = "";
   if (!markets.length) {
     $("#meta").textContent = "No snapshots yet";
+    loadFacets();
     return;
   }
   for (const market of markets) {
@@ -640,6 +643,7 @@ async function loadMeta() {
     meta.title =
       `${selected.market} · snapshot v${selected.version} · last scan ${ageText(selected.last_scan)}`;
   }
+  loadFacets();
 }
 
 function starButton(item) {
@@ -1942,13 +1946,13 @@ function applyShareParams(params) {
     });
   }
 
-  const classID = (params.get("class_id") || "").trim();
-  const subclass = normalizeSubclassID(params.get("subclass_id"));
-  if (classID !== "" && Object.prototype.hasOwnProperty.call(CLASS_NAMES, classID)) {
-    setClassSelection(classID, subclass);
-  } else {
-    setClassSelection("", "");
-  }
+  // Keep numeric class/subclass IDs even when they are not in the local label
+  // maps or the current market's facets; the picker falls back to "Class N"
+  // and "Subclass N" labels for those.
+  setClassSelection(
+    normalizeNumericID(params.get("class_id")),
+    normalizeNumericID(params.get("subclass_id")),
+  );
 
   setNumberInput("#min-ilvl", params.get("min_ilvl"), true);
   setNumberInput("#max-ilvl", params.get("max_ilvl"), true);
@@ -2224,61 +2228,196 @@ function buildQualityFilters() {
 }
 
 // ---------- Class / subclass picker ----------
-// Mirrors the in-game browser: the Class menu opens below its button and
-// hovering a class that has subclasses opens a subclass flyout beside it.
-// Touch users pick a class first, then choose from the Subclass dropdown.
+// One cascading picker mirroring the in-game browser: the Class menu opens
+// below its button and hovering a class that has subclasses opens a subclass
+// flyout beside it. On touch, tapping a class with subclasses selects it and
+// leaves the flyout open so a subclass can be tapped next.
 
 const CLASS_SUBMENU_DELAY = 150;
 const classPicker = {
-  open: "",        // "" | "class" | "subclass"
+  open: "",        // "" | "class"
   flyoutClass: "",
   hideTimer: 0,
+  pointer: "",     // last pointer type seen inside the picker
 };
+let facetsSeq = 0;
 
-function normalizeSubclassID(raw) {
+function normalizeNumericID(raw) {
   const text = String(raw ?? "").trim();
   if (!/^\d+$/.test(text)) return "";
   const value = Number(text);
   return Number.isFinite(value) ? String(value) : "";
 }
 
-function hasSubclasses(classID) {
-  const list = SUBCLASSES[classID];
-  return Boolean(list && Object.keys(list).length);
+function classDisplayName(classID) {
+  return CLASS_NAMES[classID] || `Class ${classID}`;
+}
+
+function subclassDisplayName(classID, subclassID) {
+  return subclassName(classID, subclassID) || `Subclass ${subclassID}`;
 }
 
 function classButtonLabel() {
   if (selectedClass() === "") return "Class: any";
-  return `Class: ${CLASS_NAMES[selectedClass()] || selectedClass()}`;
-}
-
-function subclassButtonLabel() {
-  if (selectedSubclass() === "") return "Subclass: any";
-  const name = subclassName(selectedClass(), selectedSubclass());
-  return name ? `Subclass: ${name}` : `Subclass ${selectedSubclass()}`;
+  let label = CLASS_NAMES[selectedClass()]
+    ? `Class: ${CLASS_NAMES[selectedClass()]}`
+    : `Class ${selectedClass()}`;
+  if (selectedSubclass() !== "") {
+    label += ` — ${subclassDisplayName(selectedClass(), selectedSubclass())}`;
+  }
+  return label;
 }
 
 function setClassSelection(classID, subclassID) {
-  let nextClass = String(classID ?? "").trim();
-  if (!Object.prototype.hasOwnProperty.call(CLASS_NAMES, nextClass)) nextClass = "";
-  const nextSubclass = nextClass === "" ? "" : normalizeSubclassID(subclassID);
+  const nextClass = normalizeNumericID(classID);
+  const nextSubclass = nextClass === "" ? "" : normalizeNumericID(subclassID);
   state.classID = nextClass;
   state.subclassID = nextSubclass;
+  updatePickerSelectionUI();
+}
+
+// Selection-only refresh: keeps open menu rows attached (a click that selects
+// a row can safely keep the menu open on touch) instead of rebuilding them.
+function updatePickerSelectionUI() {
+  const classButton = $("#class-button");
+  if (classButton) {
+    classButton.textContent = classButtonLabel();
+    classButton.title = classButtonLabel();
+    classButton.classList.toggle("is-active", selectedClass() !== "");
+  }
+  const menu = $("#class-menu");
+  if (!menu || menu.hidden) return;
+  for (const row of menu.querySelectorAll(".picker-row")) {
+    const id = row.dataset.classId ?? "";
+    const selected = id === selectedClass();
+    row.classList.toggle("is-selected", selected);
+    if (row.getAttribute("role") === "menuitemradio") {
+      row.setAttribute("aria-checked", String(selected));
+    }
+  }
+}
+
+// Full refresh after facet data changes (or anything that alters menu entries).
+function renderClassPicker() {
+  updatePickerSelectionUI();
+  const menu = $("#class-menu");
+  if (menu && !menu.hidden) {
+    const scrollTop = menu.scrollTop;
+    buildClassMenu();
+    menu.scrollTop = scrollTop;
+  }
+  if (!$("#class-submenu").hidden && classPicker.flyoutClass !== "") {
+    if (pickerSubclasses(classPicker.flyoutClass).length === 0) {
+      hideSubmenu();
+    } else {
+      buildSubmenuFor(classPicker.flyoutClass);
+      positionSubmenu();
+    }
+  }
+}
+
+// ---------- Market facets ----------
+// /v1/facets lists only the classes/subclasses with items in the market.
+// When it is unavailable the picker falls back to CLASS_NAMES/SUBCLASSES.
+
+function parseFacets(data) {
+  if (!data || !Array.isArray(data.classes)) return null;
+  const classes = new Map();
+  for (const entry of data.classes) {
+    if (!entry) continue;
+    const classID = normalizeNumericID(entry.class_id);
+    if (classID === "") continue;
+    const subclasses = new Set();
+    if (Array.isArray(entry.subclasses)) {
+      for (const raw of entry.subclasses) {
+        const id = normalizeNumericID(raw);
+        if (id !== "") subclasses.add(id);
+      }
+    }
+    classes.set(classID, subclasses);
+  }
+  return classes;
+}
+
+async function loadFacets() {
+  const market = state.market;
+  const sequence = ++facetsSeq;
+  if (state.facetsMarket !== market) {
+    state.facets = null;
+    state.facetsMarket = "";
+    renderClassPicker();
+  }
+  if (!market) return;
+  try {
+    const data = await api("/v1/facets", { market });
+    if (sequence !== facetsSeq || market !== state.market) return;
+    const classes = parseFacets(data);
+    state.facets = classes;
+    state.facetsMarket = classes ? market : "";
+  } catch (_) {
+    if (sequence !== facetsSeq || market !== state.market) return;
+    state.facets = null;
+    state.facetsMarket = "";
+  }
   renderClassPicker();
 }
 
-function renderClassPicker() {
-  const classButton = $("#class-button");
-  const subclassButton = $("#subclass-button");
-  if (!classButton || !subclassButton) return;
-  classButton.textContent = classButtonLabel();
-  classButton.title = classButtonLabel();
-  classButton.classList.toggle("is-active", selectedClass() !== "");
-  subclassButton.textContent = subclassButtonLabel();
-  subclassButton.title = subclassButtonLabel();
-  subclassButton.classList.toggle("is-active", selectedSubclass() !== "");
-  if (!$("#class-menu").hidden) buildClassMenu();
-  if (!$("#subclass-menu").hidden) buildSubclassMenu();
+function hasFacets() {
+  return Boolean(state.facets && state.facetsMarket === state.market);
+}
+
+function facetSubclassIDs(classID) {
+  if (hasFacets()) {
+    const set = state.facets.get(classID);
+    return set ? [...set] : [];
+  }
+  return Object.keys(SUBCLASSES[classID] || {});
+}
+
+// Subclasses shown for a class: the market facets (or static fallback), plus
+// the selected subclass when a deep link carries one the facets hide.
+function pickerSubclasses(classID) {
+  const seen = new Set();
+  const rows = [];
+  for (const id of facetSubclassIDs(classID)) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    rows.push({ id, name: subclassDisplayName(classID, id) });
+  }
+  rows.sort((a, b) => Number(a.id) - Number(b.id));
+  if (selectedClass() === classID && selectedSubclass() !== "" &&
+      !seen.has(selectedSubclass())) {
+    rows.push({
+      id: selectedSubclass(),
+      name: subclassDisplayName(classID, selectedSubclass()),
+      synthetic: true,
+    });
+  }
+  return rows;
+}
+
+function pickerClasses() {
+  const entries = [];
+  if (hasFacets()) {
+    for (const id of state.facets.keys()) {
+      entries.push({ id, name: classDisplayName(id) });
+    }
+  } else {
+    for (const [id, name] of Object.entries(CLASS_NAMES)) {
+      entries.push({ id, name });
+    }
+  }
+  entries.sort((a, b) => Number(a.id) - Number(b.id));
+  // Keep a deep-linked class visible even if the current market hides it.
+  if (selectedClass() !== "" && !entries.some((entry) => entry.id === selectedClass())) {
+    entries.push({
+      id: selectedClass(),
+      name: classDisplayName(selectedClass()),
+      synthetic: true,
+    });
+    entries.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+  return entries;
 }
 
 function pickerRow({ label, selected = false, hasSubmenu = false, disabled = false, onSelect }) {
@@ -2320,8 +2459,9 @@ function buildClassMenu() {
   const anyRow = pickerRow({
     label: "Any class",
     selected: selectedClass() === "",
-    onSelect: () => chooseClass(""),
+    onSelect: (event) => chooseClass("", event),
   });
+  anyRow.dataset.classId = "";
   anyRow.addEventListener("mouseenter", () => {
     cancelHideTimer();
     hideSubmenu();
@@ -2332,16 +2472,17 @@ function buildClassMenu() {
   });
   menu.append(anyRow);
 
-  for (const [id, name] of Object.entries(CLASS_NAMES)) {
-    const hasSub = hasSubclasses(id);
+  for (const entry of pickerClasses()) {
+    const id = entry.id;
+    const hasSub = pickerSubclasses(id).length > 0;
     const row = pickerRow({
-      label: name,
+      label: entry.name,
       selected: selectedClass() === id,
       hasSubmenu: hasSub,
-      onSelect: () => chooseClass(id),
+      onSelect: (event) => chooseClass(id, event),
     });
+    row.dataset.classId = id;
     if (hasSub) {
-      row.dataset.classId = id;
       row.addEventListener("mouseenter", () => {
         cancelHideTimer();
         showSubmenuFor(id);
@@ -2362,48 +2503,22 @@ function buildClassMenu() {
   }
 }
 
-function appendSubclassRows(menu, classID, onSelect) {
-  menu.append(pickerRow({
-    label: "Any subclass",
-    selected: selectedClass() === classID && selectedSubclass() === "",
-    onSelect: () => onSelect(classID, ""),
-  }));
-  const list = SUBCLASSES[classID] || {};
-  for (const [id, name] of Object.entries(list)) {
-    menu.append(pickerRow({
-      label: name,
-      selected: selectedClass() === classID && selectedSubclass() === id,
-      onSelect: () => onSelect(classID, id),
-    }));
-  }
-  // Keep an unknown subclass from a shared link visible and selectable.
-  if (selectedClass() === classID && selectedSubclass() !== "" &&
-      !Object.prototype.hasOwnProperty.call(list, selectedSubclass())) {
-    menu.append(pickerRow({
-      label: `Subclass ${selectedSubclass()}`,
-      selected: true,
-      onSelect: () => onSelect(classID, selectedSubclass()),
-    }));
-  }
-}
-
 function buildSubmenuFor(classID) {
   const submenu = $("#class-submenu");
   submenu.textContent = "";
-  submenu.setAttribute("aria-label", `${CLASS_NAMES[classID] || classID} subclasses`);
-  const onSelect = (cls, sub) => chooseSubclass(cls, sub, "class");
-  appendSubclassRows(submenu, classID, onSelect);
-}
-
-function buildSubclassMenu() {
-  const menu = $("#subclass-menu");
-  menu.textContent = "";
-  if (selectedClass() === "") {
-    menu.append(pickerRow({ label: "Select a class first", disabled: true }));
-    return;
+  submenu.setAttribute("aria-label", `${classDisplayName(classID)} subclasses`);
+  submenu.append(pickerRow({
+    label: "Any subclass",
+    selected: selectedClass() === classID && selectedSubclass() === "",
+    onSelect: () => chooseSubclass(classID, ""),
+  }));
+  for (const sub of pickerSubclasses(classID)) {
+    submenu.append(pickerRow({
+      label: sub.name,
+      selected: selectedClass() === classID && selectedSubclass() === sub.id,
+      onSelect: () => chooseSubclass(classID, sub.id),
+    }));
   }
-  const onSelect = (cls, sub) => chooseSubclass(cls, sub, "subclass");
-  appendSubclassRows(menu, selectedClass(), onSelect);
 }
 
 function cancelHideTimer() {
@@ -2431,6 +2546,9 @@ function hideSubmenu() {
 
 function scheduleHideSubmenu() {
   if ($("#class-submenu").hidden) return;
+  // Touch has no hover-out: keep the flyout open until the next tap/selection
+  // instead of letting the synthetic mouseleave hide it.
+  if (classPicker.pointer === "touch") return;
   cancelHideTimer();
   classPicker.hideTimer = setTimeout(() => {
     classPicker.hideTimer = 0;
@@ -2502,9 +2620,7 @@ function positionDropdownMenu(menu) {
 
 function repositionOpenMenus() {
   const classMenu = $("#class-menu");
-  const subclassMenu = $("#subclass-menu");
   if (classMenu && !classMenu.hidden) positionDropdownMenu(classMenu);
-  if (subclassMenu && !subclassMenu.hidden) positionDropdownMenu(subclassMenu);
   positionSubmenu();
 }
 
@@ -2517,27 +2633,14 @@ function openClassMenu() {
   positionDropdownMenu($("#class-menu"));
 }
 
-function openSubclassMenu() {
-  closeMenus();
-  buildSubclassMenu();
-  $("#subclass-menu").hidden = false;
-  classPicker.open = "subclass";
-  $("#subclass-button").setAttribute("aria-expanded", "true");
-  positionDropdownMenu($("#subclass-menu"));
-}
-
 function closeMenus() {
   cancelHideTimer();
   hideSubmenu();
   const classMenu = $("#class-menu");
-  const subclassMenu = $("#subclass-menu");
   if (classMenu) classMenu.hidden = true;
-  if (subclassMenu) subclassMenu.hidden = true;
   classPicker.open = "";
   const classButton = $("#class-button");
-  const subclassButton = $("#subclass-button");
   if (classButton) classButton.setAttribute("aria-expanded", "false");
-  if (subclassButton) subclassButton.setAttribute("aria-expanded", "false");
 }
 
 function focusPickerButton(selector) {
@@ -2545,74 +2648,107 @@ function focusPickerButton(selector) {
   if (button) button.focus({ preventScroll: true });
 }
 
-function chooseClass(classID) {
+function isTouchActivation(event) {
+  if (event && event.pointerType === "touch") return true;
+  if (event && event.detail === 0) return false;
+  return classPicker.pointer === "touch";
+}
+
+function chooseClass(classID, event) {
+  const keepFlyout = isTouchActivation(event) &&
+    classID !== "" && pickerSubclasses(classID).length > 0;
+  if (keepFlyout) {
+    // Touch: select the class, keep the menu open, and show its subclasses so
+    // the next tap can pick a subclass (or "Any subclass" / outside to stop).
+    setClassSelection(classID, "");
+    applyFilters();
+    hideSubmenu();
+    showSubmenuFor(classID);
+    positionSubmenu();
+    focusPickerButton("#class-button");
+    return;
+  }
   closeMenus();
   setClassSelection(classID, "");
   applyFilters();
   focusPickerButton("#class-button");
 }
 
-function chooseSubclass(classID, subclassID, source) {
+function chooseSubclass(classID, subclassID) {
   closeMenus();
   setClassSelection(classID, subclassID);
   applyFilters();
-  focusPickerButton(source === "subclass" ? "#subclass-button" : "#class-button");
+  focusPickerButton("#class-button");
+}
+
+function moveMenuFocus(menu, delta) {
+  const rows = [...menu.querySelectorAll(".picker-row:not(:disabled)")];
+  if (!rows.length) return;
+  const current = rows.indexOf(document.activeElement);
+  let next;
+  if (delta === "first") next = 0;
+  else if (delta === "last") next = rows.length - 1;
+  else if (delta > 0) next = current < 0 ? 0 : (current + 1) % rows.length;
+  else next = current < 0 ? rows.length - 1 : (current - 1 + rows.length) % rows.length;
+  rows[next].focus();
 }
 
 function initClassPicker() {
   const classButton = $("#class-button");
-  const subclassButton = $("#subclass-button");
-  if (!classButton || !subclassButton) return;
+  if (!classButton) return;
+  const classMenu = $("#class-menu");
+  const classSubmenu = $("#class-submenu");
+
   classButton.addEventListener("click", () => {
     if (classPicker.open === "class") closeMenus();
     else openClassMenu();
   });
-  subclassButton.addEventListener("click", () => {
-    if (classPicker.open === "subclass") closeMenus();
-    else openSubclassMenu();
+  classButton.addEventListener("keydown", (event) => {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    if (classPicker.open !== "class") openClassMenu();
+    const last = event.key === "ArrowUp" || event.key === "End";
+    moveMenuFocus(classMenu, last ? "last" : "first");
   });
 
-  const classMenu = $("#class-menu");
-  const classSubmenu = $("#class-submenu");
-  const subclassMenu = $("#subclass-menu");
   classMenu.addEventListener("mouseenter", cancelHideTimer);
   classMenu.addEventListener("mouseleave", scheduleHideSubmenu);
   classSubmenu.addEventListener("mouseenter", cancelHideTimer);
   classSubmenu.addEventListener("mouseleave", scheduleHideSubmenu);
 
-  for (const menu of [classMenu, classSubmenu, subclassMenu]) {
+  for (const menu of [classMenu, classSubmenu]) {
     menu.addEventListener("keydown", (event) => {
       const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-      if (!keys.includes(event.key)) return;
-      const rows = [...menu.querySelectorAll(".picker-row:not(:disabled)")];
-      if (!rows.length) return;
-      event.preventDefault();
-      const current = rows.indexOf(document.activeElement);
-      let next;
-      if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = rows.length - 1;
-      else if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % rows.length;
-      else next = current < 0 ? rows.length - 1 : (current - 1 + rows.length) % rows.length;
-      rows[next].focus();
+      if (keys.includes(event.key)) {
+        event.preventDefault();
+        if (event.key === "Home") moveMenuFocus(menu, "first");
+        else if (event.key === "End") moveMenuFocus(menu, "last");
+        else moveMenuFocus(menu, event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (event.key === "ArrowRight" && menu === classMenu) {
+        const row = document.activeElement;
+        if (!row || !row.dataset || !row.dataset.classId) return;
+        event.preventDefault();
+        showSubmenuFor(row.dataset.classId);
+        moveMenuFocus(classSubmenu, "first");
+      } else if (event.key === "ArrowLeft" && menu === classSubmenu) {
+        event.preventDefault();
+        const row = classMenu.querySelector(
+          `.picker-row[data-class-id="${classPicker.flyoutClass}"]`,
+        );
+        if (row) row.focus();
+      }
     });
   }
 
-  const openers = [
-    [classButton, classMenu, "class", openClassMenu],
-    [subclassButton, subclassMenu, "subclass", openSubclassMenu],
-  ];
-  for (const [button, menu, name, open] of openers) {
-    button.addEventListener("keydown", (event) => {
-      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-      if (!keys.includes(event.key)) return;
-      event.preventDefault();
-      if (classPicker.open !== name) open();
-      const rows = [...menu.querySelectorAll(".picker-row:not(:disabled)")];
-      if (!rows.length) return;
-      const last = event.key === "ArrowUp" || event.key === "End";
-      rows[last ? rows.length - 1 : 0].focus();
-    });
-  }
+  document.addEventListener("pointerdown", (event) => {
+    classPicker.pointer = event.pointerType || "mouse";
+  }, true);
+  document.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse") classPicker.pointer = "mouse";
+  }, true);
 
   document.addEventListener("click", (event) => {
     if (!classPicker.open) return;
@@ -2622,9 +2758,8 @@ function initClassPicker() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !classPicker.open) return;
-    const target = classPicker.open === "subclass" ? "#subclass-button" : "#class-button";
     closeMenus();
-    focusPickerButton(target);
+    focusPickerButton("#class-button");
   });
 
   const filters = $("#filters");
