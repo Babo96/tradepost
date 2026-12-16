@@ -29,6 +29,7 @@ type MemStore struct {
 	markets   map[string]map[string]store.SnapshotItem
 	versions  map[string]int64
 	items     map[int64]store.ItemMeta
+	sources   map[int64][]store.ItemSource
 	history   map[string]map[string]map[int64]store.HistoryPoint
 	quarter   map[string]map[string]map[int64]store.HistoryPoint
 	minute    map[string]map[string]map[int64]store.HistoryPoint
@@ -52,6 +53,7 @@ func NewMemStore() *MemStore {
 		markets:   map[string]map[string]store.SnapshotItem{},
 		versions:  map[string]int64{},
 		items:     map[int64]store.ItemMeta{},
+		sources:   map[int64][]store.ItemSource{},
 		history:   map[string]map[string]map[int64]store.HistoryPoint{},
 		quarter:   map[string]map[string]map[int64]store.HistoryPoint{},
 		minute:    map[string]map[string]map[int64]store.HistoryPoint{},
@@ -327,6 +329,10 @@ func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, item := range items {
+		if len(item.Sources) > 0 {
+			m.mergeSourcesLocked(item.ID, item.Sources)
+		}
+		item.Sources = nil
 		existing, ok := m.items[item.ID]
 		if ok {
 			item = mergeItemMeta(existing, item)
@@ -338,6 +344,42 @@ func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error 
 		m.items[item.ID] = item
 	}
 	return nil
+}
+
+func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource) {
+	type sourceKey struct{ kind, name, zone, note string }
+	seen := map[sourceKey]bool{}
+	merged := make([]store.ItemSource, 0, len(m.sources[id])+len(incoming))
+	for _, source := range append(append([]store.ItemSource{}, m.sources[id]...), incoming...) {
+		key := sourceKey{source.Kind, source.Name, source.Zone, source.Note}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		merged = append(merged, source)
+	}
+	sort.Slice(merged, func(i, j int) bool {
+		a, b := merged[i], merged[j]
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		if a.Zone != b.Zone {
+			return a.Zone < b.Zone
+		}
+		return a.Note < b.Note
+	})
+	m.sources[id] = merged
+}
+
+func (m *MemStore) sourcesForLocked(id int64) []store.ItemSource {
+	list := m.sources[id]
+	if len(list) == 0 {
+		return nil
+	}
+	return append([]store.ItemSource{}, list...)
 }
 
 func mergeItemMeta(existing, incoming store.ItemMeta) store.ItemMeta {
@@ -407,8 +449,10 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 	search := strings.ToLower(strings.TrimSpace(query.Query))
 
 	result := []store.SearchResult{}
+	pricedIDs := map[int64]bool{}
 	for key, item := range m.markets[market] {
 		id := store.ItemID(key)
+		pricedIDs[id] = true
 		meta := m.items[id]
 		if search != "" {
 			if !strings.Contains(strings.ToLower(meta.Name), search) &&
@@ -443,6 +487,55 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			UniqueItem:    meta.UniqueItem,
 			SetID:         meta.SetID,
 			HasDetails:    len(meta.Details) > 0,
+			OnAuction:     true,
+			Sources:       m.sourcesForLocked(id),
+		})
+	}
+
+	priceFilter := query.MinPrice != nil || query.MaxPrice != nil
+	for id, meta := range m.items {
+		if pricedIDs[id] || len(m.sources[id]) == 0 {
+			continue
+		}
+		if priceFilter || query.InStock {
+			continue
+		}
+		key := "i:" + strconv.FormatInt(id, 10)
+		if search != "" {
+			if !strings.Contains(strings.ToLower(meta.Name), search) &&
+				!strings.Contains(strings.ToLower(key), search) &&
+				key != search && formatItemID(id) != search {
+				continue
+			}
+		}
+		if !matchesFilters(meta, store.SnapshotItem{}, query) {
+			continue
+		}
+		result = append(result, store.SearchResult{
+			Key:           key,
+			ItemID:        id,
+			Name:          meta.Name,
+			Quality:       meta.Quality,
+			Price:         0,
+			Quantity:      0,
+			Listings:      0,
+			Scanned:       0,
+			ItemLevel:     meta.ItemLevel,
+			RequiredLevel: meta.RequiredLevel,
+			BindType:      meta.BindType,
+			InventoryType: meta.InventoryType,
+			EquipLoc:      derefString(meta.EquipLoc),
+			Armor:         meta.Armor,
+			DamageMin:     meta.DamageMin,
+			DamageMax:     meta.DamageMax,
+			Delay:         meta.Delay,
+			VendorPrice:   meta.VendorPrice,
+			MaxStack:      meta.MaxStack,
+			UniqueItem:    meta.UniqueItem,
+			SetID:         meta.SetID,
+			HasDetails:    len(meta.Details) > 0,
+			OnAuction:     false,
+			Sources:       m.sourcesForLocked(id),
 		})
 	}
 
@@ -542,6 +635,9 @@ func sortSearchResults(items []store.SearchResult, sortKey, dir string) {
 	desc := sortDescending(sortKey, dir)
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
+		if sortKey != "name" && sortKey != "ilvl" && sortKey != "quality" && a.OnAuction != b.OnAuction {
+			return a.OnAuction
+		}
 		cmp := 0
 		switch sortKey {
 		case "name":
@@ -913,11 +1009,13 @@ func (m *MemStore) ItemDetail(_ context.Context, market, key string) (store.Item
 		return store.ItemDetail{}, store.ErrNotFound
 	}
 	detail := store.ItemDetail{ItemMeta: meta}
+	detail.Sources = m.sourcesForLocked(meta.ID)
 	if item, ok := m.markets[market][key]; ok {
 		detail.Price = item.Price
 		detail.Quantity = item.Quantity
 		detail.Listings = item.Listings
 		detail.Scanned = item.Scanned
+		detail.OnAuction = true
 	}
 	return detail, nil
 }

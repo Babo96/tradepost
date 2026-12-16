@@ -207,3 +207,14 @@ WHERE details IS NOT NULL
     details->'lines'->0->>'type' = '41'
     OR details->'lines'->0->>'left' = 'Retrieving item information'
   );
+
+CREATE TABLE IF NOT EXISTS item_sources (
+  item_id bigint NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  name text NOT NULL DEFAULT '',
+  zone text NOT NULL DEFAULT '',
+  note text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (item_id, kind, name, zone, note)
+);
+CREATE INDEX IF NOT EXISTS item_sources_item_id ON item_sources (item_id);

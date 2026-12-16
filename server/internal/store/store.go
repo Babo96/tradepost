@@ -114,6 +114,15 @@ type ItemMeta struct {
 	Details        json.RawMessage `json:"details,omitempty"`
 	DetailsVersion int             `json:"details_version,omitempty"`
 	DetailsUpdated int64           `json:"details_updated,omitempty"`
+	Sources        []ItemSource    `json:"sources,omitempty"`
+}
+
+// ItemSource is one place an item can be obtained outside the auction house.
+type ItemSource struct {
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	Zone string `json:"zone,omitempty"`
+	Note string `json:"note,omitempty"`
 }
 
 // StatFilter constrains the numeric value of a single item stat.
@@ -152,37 +161,40 @@ type SearchPage struct {
 
 // SearchResult joins a latest price with optional item metadata.
 type SearchResult struct {
-	Key           string `json:"key"`
-	ItemID        int64  `json:"item_id"`
-	Name          string `json:"name"`
-	Quality       int    `json:"quality"`
-	Price         int64  `json:"price"`
-	Quantity      int64  `json:"quantity"`
-	Listings      int32  `json:"listings"`
-	Scanned       int64  `json:"scanned"`
-	ItemLevel     *int   `json:"item_level,omitempty"`
-	RequiredLevel *int   `json:"required_level,omitempty"`
-	BindType      *int   `json:"bind_type,omitempty"`
-	InventoryType *int   `json:"inventory_type,omitempty"`
-	EquipLoc      string `json:"equip_loc,omitempty"`
-	Armor         *int   `json:"armor,omitempty"`
-	DamageMin     *int   `json:"damage_min,omitempty"`
-	DamageMax     *int   `json:"damage_max,omitempty"`
-	Delay         *int   `json:"delay,omitempty"`
-	VendorPrice   *int64 `json:"vendor_price,omitempty"`
-	MaxStack      *int   `json:"max_stack,omitempty"`
-	UniqueItem    *bool  `json:"unique_item,omitempty"`
-	SetID         *int   `json:"set_id,omitempty"`
-	HasDetails    bool   `json:"has_details"`
+	Key           string       `json:"key"`
+	ItemID        int64        `json:"item_id"`
+	Name          string       `json:"name"`
+	Quality       int          `json:"quality"`
+	Price         int64        `json:"price"`
+	Quantity      int64        `json:"quantity"`
+	Listings      int32        `json:"listings"`
+	Scanned       int64        `json:"scanned"`
+	ItemLevel     *int         `json:"item_level,omitempty"`
+	RequiredLevel *int         `json:"required_level,omitempty"`
+	BindType      *int         `json:"bind_type,omitempty"`
+	InventoryType *int         `json:"inventory_type,omitempty"`
+	EquipLoc      string       `json:"equip_loc,omitempty"`
+	Armor         *int         `json:"armor,omitempty"`
+	DamageMin     *int         `json:"damage_min,omitempty"`
+	DamageMax     *int         `json:"damage_max,omitempty"`
+	Delay         *int         `json:"delay,omitempty"`
+	VendorPrice   *int64       `json:"vendor_price,omitempty"`
+	MaxStack      *int         `json:"max_stack,omitempty"`
+	UniqueItem    *bool        `json:"unique_item,omitempty"`
+	SetID         *int         `json:"set_id,omitempty"`
+	HasDetails    bool         `json:"has_details"`
+	OnAuction     bool         `json:"on_auction"`
+	Sources       []ItemSource `json:"sources,omitempty"`
 }
 
 // ItemDetail is item metadata plus its latest price on one market.
 type ItemDetail struct {
 	ItemMeta
-	Price    int64 `json:"price"`
-	Quantity int64 `json:"quantity"`
-	Listings int32 `json:"listings"`
-	Scanned  int64 `json:"scanned"`
+	Price     int64 `json:"price"`
+	Quantity  int64 `json:"quantity"`
+	Listings  int32 `json:"listings"`
+	Scanned   int64 `json:"scanned"`
+	OnAuction bool  `json:"on_auction"`
 }
 
 // HistoryPoint is one hourly min/max bucket.

@@ -76,6 +76,33 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 	if err := results.Close(); err != nil {
 		return err
 	}
+
+	sourceCount := 0
+	sourceBatch := &pgx.Batch{}
+	for _, item := range items {
+		for _, source := range item.Sources {
+			sourceBatch.Queue(
+				`INSERT INTO item_sources (item_id, kind, name, zone, note, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, now())
+				 ON CONFLICT (item_id, kind, name, zone, note)
+				 DO UPDATE SET updated_at = now()`,
+				item.ID, source.Kind, source.Name, source.Zone, source.Note,
+			)
+			sourceCount++
+		}
+	}
+	if sourceCount > 0 {
+		sourceResults := tx.SendBatch(ctx, sourceBatch)
+		for i := 0; i < sourceCount; i++ {
+			if _, err := sourceResults.Exec(); err != nil {
+				sourceResults.Close()
+				return err
+			}
+		}
+		if err := sourceResults.Close(); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -98,13 +125,42 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 	}
 
 	where, args := searchWhere(market, q)
-	from := `FROM prices_latest p
+	cte := `WITH priced AS (
+	          SELECT pl.item_key,
+	                 COALESCE(NULLIF(split_part(pl.item_key, ':', 2), '')::bigint, 0) AS item_id,
+	                 pl.price, pl.quantity, pl.listings,
+	                 extract(epoch FROM pl.scanned_at)::bigint AS scanned
+	          FROM prices_latest pl
+	          WHERE pl.market = $1
+	        ),
+	        unpriced AS (
+	          SELECT 'i:' || i2.item_id::text AS item_key,
+	                 i2.item_id AS item_id,
+	                 0::bigint AS price, 0::bigint AS quantity, 0::integer AS listings, 0::bigint AS scanned
+	          FROM items i2
+	          WHERE EXISTS (SELECT 1 FROM item_sources s WHERE s.item_id = i2.item_id)
+	            AND NOT EXISTS (
+	              SELECT 1 FROM prices_latest pl2
+	              WHERE pl2.market = $1
+	                AND NULLIF(split_part(pl2.item_key, ':', 2), '')::bigint = i2.item_id
+	            )
+	        ),
+	        candidates AS (
+	          SELECT item_key, item_id, price, quantity, listings, scanned, true AS on_auction FROM priced
+	          UNION ALL
+	          SELECT item_key, item_id, price, quantity, listings, scanned, false AS on_auction FROM unpriced
+	        ) `
+	from := `FROM candidates p
 	         LEFT JOIN items i
-	           ON i.item_id = NULLIF(split_part(p.item_key, ':', 2), '')::bigint`
+	           ON i.item_id = p.item_id`
+	whereClause := ""
+	if where != "" {
+		whereClause = " WHERE " + where
+	}
 
 	var total int64
 	if err := p.pool.QueryRow(ctx,
-		`SELECT count(*) `+from+` WHERE `+where, args...,
+		cte+`SELECT count(*) `+from+whereClause, args...,
 	).Scan(&total); err != nil {
 		return SearchPage{}, err
 	}
@@ -117,18 +173,19 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 
 	rows, err := p.pool.Query(ctx,
 		fmt.Sprintf(
-			`SELECT p.item_key,
-			        COALESCE(NULLIF(split_part(p.item_key, ':', 2), '')::bigint, 0),
+			cte+`SELECT p.item_key,
+			        p.item_id,
 			        COALESCE(i.name, ''),
 			        COALESCE(i.quality, 1),
 			        p.price, p.quantity, p.listings,
-			        extract(epoch FROM p.scanned_at)::bigint,
+			        p.scanned,
 			        i.item_level, i.required_level, i.bind_type, i.inventory_type,
 			        i.equip_loc, i.armor, i.damage_min, i.damage_max, i.delay,
 			        i.vendor_price, i.max_stack, i.unique_item, i.set_id,
-			        (i.details IS NOT NULL)
-			 %s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
-			from, where, order, limitIdx, offsetIdx,
+			        (i.details IS NOT NULL),
+			        p.on_auction
+			 %s%s ORDER BY %s LIMIT $%d OFFSET $%d`,
+			from, whereClause, order, limitIdx, offsetIdx,
 		),
 		args...,
 	)
@@ -148,12 +205,60 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 	if err := rows.Err(); err != nil {
 		return SearchPage{}, err
 	}
+	rows.Close()
+
+	if len(items) > 0 {
+		ids := make([]int64, 0, len(items))
+		seen := make(map[int64]bool, len(items))
+		for _, item := range items {
+			if item.ItemID > 0 && !seen[item.ItemID] {
+				seen[item.ItemID] = true
+				ids = append(ids, item.ItemID)
+			}
+		}
+		sources, err := p.itemSources(ctx, ids)
+		if err != nil {
+			return SearchPage{}, err
+		}
+		for i := range items {
+			if src := sources[items[i].ItemID]; len(src) > 0 {
+				items[i].Sources = src
+			}
+		}
+	}
 	return SearchPage{Items: items, Total: total}, nil
+}
+
+func (p *Postgres) itemSources(ctx context.Context, ids []int64) (map[int64][]ItemSource, error) {
+	result := map[int64][]ItemSource{}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows, err := p.pool.Query(ctx,
+		`SELECT item_id, kind, name, zone, note
+		 FROM item_sources
+		 WHERE item_id = ANY($1::bigint[])
+		 ORDER BY item_id, kind, name, zone, note`,
+		ids,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var source ItemSource
+		if err := rows.Scan(&id, &source.Kind, &source.Name, &source.Zone, &source.Note); err != nil {
+			return nil, err
+		}
+		result[id] = append(result[id], source)
+	}
+	return result, rows.Err()
 }
 
 func searchWhere(market string, q SearchQuery) (string, []any) {
 	args := []any{market}
-	clauses := []string{"p.market = $1"}
+	clauses := []string{}
 	next := func(value any) string {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
@@ -162,7 +267,7 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	if query := strings.TrimSpace(q.Query); query != "" {
 		placeholder := next(query)
 		clauses = append(clauses, fmt.Sprintf(
-			`(p.item_key = %s OR i.name ILIKE '%%' || %s || '%%' OR split_part(p.item_key, ':', 2) = %s)`,
+			`(p.item_key = %s OR i.name ILIKE '%%' || %s || '%%' OR p.item_id::text = %s)`,
 			placeholder, placeholder, placeholder,
 		))
 	}
@@ -195,13 +300,13 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 		clauses = append(clauses, "i.required_level <= "+next(*q.MaxReqLevel))
 	}
 	if q.MinPrice != nil {
-		clauses = append(clauses, "p.price >= "+next(*q.MinPrice))
+		clauses = append(clauses, "p.on_auction AND p.price >= "+next(*q.MinPrice))
 	}
 	if q.MaxPrice != nil {
-		clauses = append(clauses, "p.price <= "+next(*q.MaxPrice))
+		clauses = append(clauses, "p.on_auction AND p.price <= "+next(*q.MaxPrice))
 	}
 	if q.InStock {
-		clauses = append(clauses, "p.quantity > 0")
+		clauses = append(clauses, "p.on_auction AND p.quantity > 0")
 	}
 	for _, filter := range q.Stats {
 		key := next(filter.Key)
@@ -235,9 +340,9 @@ func searchOrder(sortKey, dir string) string {
 	case "quality":
 		return "i.quality " + order + " NULLS LAST, p.item_key ASC"
 	case "scanned":
-		return "p.scanned_at " + order + ", p.item_key ASC"
+		return "p.on_auction DESC, p.scanned " + order + ", p.item_key ASC"
 	default:
-		return "p.price " + order + ", i.name ASC, p.item_key ASC"
+		return "p.on_auction DESC, p.price " + order + ", i.name ASC, p.item_key ASC"
 	}
 }
 
@@ -273,7 +378,7 @@ func scanSearchResult(row rowScanner) (SearchResult, error) {
 		&itemLevel, &requiredLevel, &bindType, &inventoryType,
 		&equipLoc, &armor, &damageMin, &damageMax, &delay,
 		&vendorPrice, &maxStack, &uniqueItem, &setID,
-		&item.HasDetails,
+		&item.HasDetails, &item.OnAuction,
 	); err != nil {
 		return SearchResult{}, err
 	}
@@ -401,12 +506,20 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 		detail.DetailsUpdated = detailsUpdated.Time.Unix()
 	}
 
+	sources, err := p.itemSources(ctx, []int64{detail.ID})
+	if err != nil {
+		return ItemDetail{}, err
+	}
+	detail.Sources = sources[detail.ID]
+
 	err = p.pool.QueryRow(ctx,
 		`SELECT price, quantity, listings, extract(epoch FROM scanned_at)::bigint
 		 FROM prices_latest WHERE market = $1 AND item_key = $2`,
 		market, key,
 	).Scan(&detail.Price, &detail.Quantity, &detail.Listings, &detail.Scanned)
-	if err != nil && err != pgx.ErrNoRows {
+	if err == nil {
+		detail.OnAuction = true
+	} else if err != pgx.ErrNoRows {
 		return ItemDetail{}, err
 	}
 	return detail, nil
