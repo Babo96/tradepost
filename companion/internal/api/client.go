@@ -39,10 +39,11 @@ type IngestItem struct {
 }
 
 type ItemSource struct {
-	Kind string `json:"kind"`
-	Name string `json:"name,omitempty"`
-	Zone string `json:"zone,omitempty"`
-	Note string `json:"note,omitempty"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name,omitempty"`
+	Zone  string `json:"zone,omitempty"`
+	Note  string `json:"note,omitempty"`
+	Price int64  `json:"price,omitempty"`
 }
 
 type IngestMeta struct {

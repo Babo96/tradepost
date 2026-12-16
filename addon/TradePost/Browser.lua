@@ -253,12 +253,29 @@ local queueIndex = 0
 local queueTicker
 local refreshTimer
 
-function TP:CacheItemMeta(itemID, name, quality, icon, link)
+function TP:CacheItemMeta(itemID, name, quality, icon, link, vendorPrice)
   if not itemID or not name or name == "" then
     return nil
   end
+  local sellPrice = tonumber(vendorPrice)
+  if sellPrice == nil and C_Item and type(C_Item.GetItemInfo) == "function" then
+    local results = { pcall(C_Item.GetItemInfo, link or itemID) }
+    if results[1] and type(results[12]) == "number" then
+      sellPrice = results[12]
+    end
+  end
+  if not sellPrice or sellPrice ~= sellPrice or sellPrice < 0 then
+    sellPrice = 0
+  end
+  sellPrice = math.floor(sellPrice)
+
   local existing = self.DecodeItem(TRADEPOST_ITEMS[itemID])
   if existing and existing.n and existing.n ~= "" then
+    if (not existing.v or existing.v == 0) and sellPrice > 0 then
+      existing.v = sellPrice
+      TRADEPOST_ITEMS[itemID] = self.EncodeItem(existing)
+      return existing
+    end
     return existing
   end
   local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(link or itemID)
@@ -275,6 +292,7 @@ function TP:CacheItemMeta(itemID, name, quality, icon, link)
     q = q,
     c = classID,
     s = subClassID,
+    v = sellPrice,
   }
   TRADEPOST_ITEMS[itemID] = self.EncodeItem(meta)
   return meta
@@ -283,13 +301,16 @@ end
 local function cacheItem(itemID)
   local existing = TP.DecodeItem(TRADEPOST_ITEMS[itemID])
   if existing and existing.n and existing.n ~= "" then
+    if not existing.v or existing.v == 0 then
+      return TP:CacheItemMeta(itemID, existing.n, existing.q, existing.i, nil, nil)
+    end
     return existing
   end
-  local name, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+  local name, _, quality, _, _, _, _, _, _, icon, sellPrice = C_Item.GetItemInfo(itemID)
   if not name or name == "" then
     return nil
   end
-  return TP:CacheItemMeta(itemID, name, quality, icon)
+  return TP:CacheItemMeta(itemID, name, quality, icon, nil, sellPrice)
 end
 
 local function finishQueue()
