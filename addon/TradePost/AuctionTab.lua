@@ -91,8 +91,9 @@ local function activate(content)
     pcall(TP.BuildBrowserData, TP)
   end
   if type(TP.EmbedBrowser) == "function" then
-    -- The TradePost Auction House tab uses normal Auction House-sized text.
-    pcall(TP.EmbedBrowser, TP, content, "normal")
+    -- The TradePost Auction House tab fills the AH content panel like the
+    -- normal Auction House page.
+    pcall(TP.EmbedBrowser, TP, content, "ahtab")
   end
   if type(TP.RefreshBrowser) == "function" then
     pcall(TP.RefreshBrowser, TP)

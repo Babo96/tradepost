@@ -10,6 +10,16 @@ local BROWSER_HEIGHT = 640
 local LIST_WIDTH = 528
 local DEFAULT_ICON = 134400 -- inv_misc_questionmark
 
+-- Auction House tab full-panel design defaults (standard AH content panel).
+local AH_TAB_DEFAULT_WIDTH = 792
+local AH_TAB_DEFAULT_HEIGHT = 510
+local AH_TAB_MARGIN = 12
+local AH_TAB_LIST_TOP = 110
+local AH_TAB_LIST_BOTTOM = 62
+local AH_TAB_FOOTER_RULE = 28
+local AH_TAB_WARNING_BOTTOM = 30
+local AH_TAB_STATUS_BOTTOM = 6
+
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
 -- Category / subclass dropdown menu metrics.
@@ -64,6 +74,32 @@ local TYPOGRAPHY = {
     warningClose = "GameFontNormalSmall",
   },
 }
+
+local function normalizeBrowserMode(mode)
+  if mode == "compact" or mode == "ahtab" then
+    return mode
+  end
+  return "normal"
+end
+
+local function panelDimensions(panel)
+  local width = panel and panel.GetWidth and panel:GetWidth() or 0
+  local height = panel and panel.GetHeight and panel:GetHeight() or 0
+  if type(width) ~= "number" or width <= 0 then
+    width = 0
+  end
+  if type(height) ~= "number" or height <= 0 then
+    height = 0
+  end
+  return width, height
+end
+
+local function setSingleLine(fontString, singleLine)
+  if not fontString or not fontString.SetWordWrap then
+    return
+  end
+  fontString:SetWordWrap(not singleLine)
+end
 
 local BROWSER_BACKDROP = {
   bgFile = WHITE_TEXTURE,
@@ -1029,7 +1065,8 @@ function TP:RefreshBrowser()
     return
   end
   local filtered = browser.filtered or {}
-  local maxOffset = math.max(0, #filtered - VISIBLE_ROWS)
+  local visibleRows = browser.visibleRows or VISIBLE_ROWS
+  local maxOffset = math.max(0, #filtered - visibleRows)
   if browser.offset > maxOffset then
     browser.offset = maxOffset
   end
@@ -1049,9 +1086,9 @@ function TP:RefreshBrowser()
   end
 
   local offset = browser.offset or 0
-  for index = 1, VISIBLE_ROWS do
+  for index = 1, #(browser.rows or {}) do
     local row = browser.rows[index]
-    local item = filtered[offset + index]
+    local item = index <= visibleRows and filtered[offset + index] or nil
     if item then
       local entry = item.entry
       local age = math.max(0, time() - (entry.t or 0))
@@ -1108,7 +1145,7 @@ function TP:RefreshBrowser()
 end
 
 local function scrollRows(browser, delta)
-  local maxOffset = math.max(0, #(browser.filtered or {}) - VISIBLE_ROWS)
+  local maxOffset = math.max(0, #(browser.filtered or {}) - (browser.visibleRows or VISIBLE_ROWS))
   local offset = math.max(0, math.min(maxOffset, (browser.offset or 0) + delta))
   if offset == browser.offset then
     return
@@ -1142,6 +1179,9 @@ function TP:CreateBrowser()
     sort = (self.config and self.config.browserSort) or "name",
     sortDir = (self.config and self.config.browserSortDir == "desc") and "desc" or "asc",
     typographyMode = "normal",
+    visibleRows = VISIBLE_ROWS,
+    layoutWidth = BROWSER_WIDTH,
+    layoutHeight = BROWSER_HEIGHT,
   }
   self.browser = browser
 
@@ -1584,17 +1624,28 @@ function TP:CreateBrowser()
     })
     classSubmenu.classID = classID
     -- Keep the flyout clipped to the browser footprint: align its top with
-    -- the category menu, shifting it up only if a tall list would overflow.
+    -- the category menu, shifting it up only if a tall list would overflow
+    -- and nudging it left when the active panel is narrower than standalone.
     local rowHeight = classSubmenu.rowHeight or MENU_ROW_HEIGHT
     local height = MENU_PAD * 2 + #items * rowHeight
-    local menuTopY = -104 -- classButton y -80, height 22, 2 px gap
-    local minBottom = -(BROWSER_HEIGHT - 8)
+    local menuTopY = browser.menuTopY or -104
+    local viewHeight = browser.layoutHeight or BROWSER_HEIGHT
+    local minBottom = -(viewHeight - 8)
     local offsetY = 0
     if menuTopY - height < minBottom then
       offsetY = minBottom - (menuTopY - height)
     end
+    local viewWidth = browser.layoutWidth or BROWSER_WIDTH
+    local classMenuX = browser.classButtonX or 166
+    local classMenuWidth = classMenu.width or CLASS_MENU_WIDTH
+    local submenuWidth = classSubmenu.width or SUBCLASS_MENU_WIDTH
+    local overflowX = classMenuX + classMenuWidth + submenuWidth - viewWidth
+    local offsetX = 0
+    if overflowX > 0 then
+      offsetX = -overflowX
+    end
     classSubmenu:ClearAllPoints()
-    classSubmenu:SetPoint("TOPLEFT", classMenu, "TOPRIGHT", 0, offsetY)
+    classSubmenu:SetPoint("TOPLEFT", classMenu, "TOPRIGHT", offsetX, offsetY)
     classSubmenu:Show()
   end
 
@@ -1960,7 +2011,7 @@ function TP:CreateBrowser()
   self.browser.slider = slider
 
   local rows = {}
-  for index = 1, VISIBLE_ROWS do
+  local function createBrowserRow(index)
     local row = CreateFrame("Button", nil, list)
     row:SetSize(LIST_WIDTH, ROW_HEIGHT - 2)
     row:SetPoint("TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
@@ -2052,6 +2103,10 @@ function TP:CreateBrowser()
       end
     end)
     rows[index] = row
+    return row
+  end
+  for index = 1, VISIBLE_ROWS do
+    createBrowserRow(index)
   end
   self.browser.rows = rows
 
@@ -2152,6 +2207,11 @@ function TP:CreateBrowser()
   frame.filterLabels = { ilvlLabel, ilvlTo, priceLabel, priceTo }
   frame.headers = { name = headerName, price = headerPrice, meta = headerMeta }
   frame.status = status
+  frame.topRule = topRule
+  frame.listEdge = listEdge
+  frame.listCard = listCard
+  frame.list = list
+  frame.bottomRule = bottomRule
   frame.checkboxes = {
     fuzzy = fuzzyCheck,
     inStock = inStockCheck,
@@ -2174,9 +2234,113 @@ function TP:CreateBrowser()
     end
   end
 
-  local function applyTypography(mode)
+  local ui = {
+    title = title,
+    topRule = topRule,
+    closeLabel = closeLabel,
+    search = search,
+    placeholder = placeholder,
+    fuzzyCheck = fuzzyCheck,
+    sortButton = sortButton,
+    dirButton = dirButton,
+    dirArrow = dirArrow,
+    dirText = dirText,
+    qualityButton = qualityButton,
+    classButton = classButton,
+    subclassButton = subclassButton,
+    classMenu = classMenu,
+    classSubmenu = classSubmenu,
+    subclassMenu = subclassMenu,
+    filterEdits = filterEdits,
+    inStockCheck = inStockCheck,
+    hasStatsCheck = hasStatsCheck,
+    headerName = headerName,
+    headerPrice = headerPrice,
+    headerMeta = headerMeta,
+    listEdge = listEdge,
+    listCard = listCard,
+    list = list,
+    rows = rows,
+    bottomRule = bottomRule,
+    status = status,
+    warning = warning,
+    warningAccent = warningAccent,
+    warningIcon = warningIcon,
+    warningText = warningText,
+    warningClose = warningClose,
+    warningCloseLabel = warningCloseLabel,
+    createBrowserRow = createBrowserRow,
+  }
+
+  local function applyTypography(mode, width, height)
+    mode = normalizeBrowserMode(mode)
+    -- Pull the control references from the single ui upvalue so this function
+    -- stays under Lua 5.1's 60-upvalue limit.
+    local title = ui.title
+    local topRule = ui.topRule
+    local closeLabel = ui.closeLabel
+    local search = ui.search
+    local placeholder = ui.placeholder
+    local fuzzyCheck = ui.fuzzyCheck
+    local sortButton = ui.sortButton
+    local dirButton = ui.dirButton
+    local dirArrow = ui.dirArrow
+    local dirText = ui.dirText
+    local qualityButton = ui.qualityButton
+    local classButton = ui.classButton
+    local subclassButton = ui.subclassButton
+    local classMenu = ui.classMenu
+    local classSubmenu = ui.classSubmenu
+    local subclassMenu = ui.subclassMenu
+    local filterEdits = ui.filterEdits
+    local inStockCheck = ui.inStockCheck
+    local hasStatsCheck = ui.hasStatsCheck
+    local headerName = ui.headerName
+    local headerPrice = ui.headerPrice
+    local headerMeta = ui.headerMeta
+    local listEdge = ui.listEdge
+    local listCard = ui.listCard
+    local list = ui.list
+    local rows = ui.rows
+    local bottomRule = ui.bottomRule
+    local status = ui.status
+    local warning = ui.warning
+    local warningAccent = ui.warningAccent
+    local warningIcon = ui.warningIcon
+    local warningText = ui.warningText
+    local warningClose = ui.warningClose
+    local warningCloseLabel = ui.warningCloseLabel
+    local createBrowserRow = ui.createBrowserRow
     local fonts = TYPOGRAPHY[mode] or TYPOGRAPHY.normal
     local compact = mode == "compact"
+    local ahtab = mode == "ahtab"
+
+    local ahWidth, ahHeight, ahVisibleRows, ahListWidth
+    if ahtab then
+      local pw, ph = panelDimensions(browser.embeddedPanel)
+      if not width or width <= 0 then
+        width = pw > 0 and pw or browser.ahWidth or AH_TAB_DEFAULT_WIDTH
+      end
+      if not height or height <= 0 then
+        height = ph > 0 and ph or browser.ahHeight or AH_TAB_DEFAULT_HEIGHT
+      end
+      ahWidth, ahHeight = width, height
+      browser.ahWidth, browser.ahHeight = ahWidth, ahHeight
+      local listArea = math.max(ROW_HEIGHT,
+        ahHeight - AH_TAB_LIST_TOP - AH_TAB_LIST_BOTTOM)
+      ahVisibleRows = math.max(1, math.floor(listArea / ROW_HEIGHT))
+      ahListWidth = math.max(160, ahWidth - 64)
+      while #rows < ahVisibleRows do
+        createBrowserRow(#rows + 1)
+      end
+      browser.visibleRows = ahVisibleRows
+      browser.layoutWidth = ahWidth
+      browser.layoutHeight = ahHeight
+    else
+      browser.visibleRows = VISIBLE_ROWS
+      browser.layoutWidth = BROWSER_WIDTH
+      browser.layoutHeight = BROWSER_HEIGHT
+    end
 
     setFontObject(title, fonts.title)
     setFontObject(closeLabel, fonts.close)
@@ -2222,10 +2386,13 @@ function TP:CreateBrowser()
       local count = menu.items and #menu.items or 0
       menu:SetHeight(MENU_PAD * 2 + count * menuRowHeight)
     end
-    for _, row in ipairs(rows) do
+    for index, row in ipairs(rows) do
       setFontObject(row.name, fonts.rowName)
       setFontObject(row.price, fonts.rowPrice)
       setFontObject(row.meta, fonts.rowMeta)
+      setSingleLine(row.name, not compact)
+      setSingleLine(row.price, not compact)
+      setSingleLine(row.meta, not compact)
       if row.star then
         setFontObject(row.star.text, fonts.rowStar)
         if row.star.SetSize then
@@ -2233,110 +2400,297 @@ function TP:CreateBrowser()
           row.star:SetSize(starSize, starSize)
         end
       end
-      if row.name and row.name.SetWidth then
-        row.name:SetWidth(compact and 250 or 210)
-      end
       if row.alert then
         row.alert:ClearAllPoints()
         row.alert:SetPoint("RIGHT", row, "RIGHT", compact and -112 or -140, 0)
+      end
+      if ahtab then
+        if row.name and row.name.SetWidth then
+          row.name:SetWidth(math.max(160, ahListWidth - 346))
+        end
+        if index > ahVisibleRows then
+          row:Hide()
+          row.itemID = nil
+          row.itemKey = nil
+        end
+      else
+        if row.name and row.name.SetWidth then
+          row.name:SetWidth(compact and 250 or 220)
+        end
+        if index > VISIBLE_ROWS then
+          row:Hide()
+          row.itemID = nil
+          row.itemKey = nil
+        end
       end
     end
     setFontObject(status, fonts.status)
     setFontObject(warningIcon, fonts.warning)
     setFontObject(warningText, fonts.warning)
     setFontObject(warningCloseLabel, fonts.warningClose)
+    setSingleLine(status, not compact)
+    setSingleLine(warningText, not compact)
 
-    -- Filter row 2 geometry differs so the larger labels, edits and checkboxes
-    -- fit cleanly; compact restores the original positions and sizes.
-    local editLayout = compact and {
-      { 52, -110, 48, 20 },
-      { 118, -110, 48, 20 },
-      { 236, -110, 66, 20 },
-      { 320, -110, 66, 20 },
-    } or {
-      { 50, -106, 44, 22 },
-      { 112, -106, 44, 22 },
-      { 236, -106, 60, 22 },
-      { 314, -106, 60, 22 },
-    }
-    for index, edit in ipairs(filterEdits) do
-      local layout = editLayout[index]
-      if layout then
-        edit:ClearAllPoints()
-        edit:SetPoint("TOPLEFT", layout[1], layout[2])
-        edit:SetSize(layout[3], layout[4])
+    local menuTopY = -104
+    local classButtonX
+    local subclassButtonX
+
+    if not ahtab then
+      -- Standalone (normal) and OneForAll (compact) 640x640 geometry.
+      title:Show()
+      topRule:Show()
+      local headerY = compact and -136 or -130
+
+      search:ClearAllPoints()
+      search:SetPoint("TOPLEFT", 20, -48)
+      search:SetSize(300, 26)
+      fuzzyCheck:ClearAllPoints()
+      fuzzyCheck:SetPoint("TOPLEFT", 330, -52)
+
+      sortButton:ClearAllPoints()
+      sortButton:SetPoint("TOPRIGHT", compact and -78 or -88, -49)
+      sortButton:SetSize(compact and 104 or 150, 24)
+
+      dirButton:ClearAllPoints()
+      dirButton:SetPoint("TOPRIGHT", -20, -49)
+      dirButton:SetSize(compact and 52 or 62, 24)
+
+      if dirArrow then
+        dirArrow:ClearAllPoints()
+        dirArrow:SetPoint("LEFT", dirButton, "LEFT", compact and 9 or 8, 0)
       end
-    end
-
-    local labelLayout = compact and {
-      { 20, -113 },
-      { 105, -113 },
-      { 176, -113 },
-      { 306, -113 },
-    } or {
-      { 20, -108 },
-      { 98, -108 },
-      { 164, -108 },
-      { 300, -108 },
-    }
-    for index, label in ipairs(frame.filterLabels) do
-      local layout = labelLayout[index]
-      if layout then
-        label:ClearAllPoints()
-        label:SetPoint("TOPLEFT", layout[1], layout[2])
+      if dirText then
+        dirText:ClearAllPoints()
+        dirText:SetPoint("CENTER", dirButton, "CENTER", compact and 5 or 6, 0)
       end
+
+      qualityButton:ClearAllPoints()
+      qualityButton:SetPoint("TOPLEFT", 20, -80)
+      qualityButton:SetSize(compact and 140 or 175, 22)
+
+      classButtonX = compact and 166 or 201
+      classButton:ClearAllPoints()
+      classButton:SetPoint("TOPLEFT", classButtonX, -80)
+      classButton:SetSize(compact and 150 or 175, 22)
+
+      subclassButtonX = compact and 322 or 382
+      subclassButton:ClearAllPoints()
+      subclassButton:SetPoint("TOPLEFT", subclassButtonX, -80)
+      subclassButton:SetSize(compact and 162 or 238, 22)
+
+      local editLayout = compact and {
+        { 52, -110, 48, 20 },
+        { 118, -110, 48, 20 },
+        { 236, -110, 66, 20 },
+        { 320, -110, 66, 20 },
+      } or {
+        { 50, -106, 44, 22 },
+        { 112, -106, 44, 22 },
+        { 236, -106, 60, 22 },
+        { 314, -106, 60, 22 },
+      }
+      for index, edit in ipairs(filterEdits) do
+        local layout = editLayout[index]
+        if layout then
+          edit:ClearAllPoints()
+          edit:SetPoint("TOPLEFT", layout[1], layout[2])
+          edit:SetSize(layout[3], layout[4])
+        end
+      end
+
+      local labelLayout = compact and {
+        { 20, -113 },
+        { 105, -113 },
+        { 176, -113 },
+        { 306, -113 },
+      } or {
+        { 20, -108 },
+        { 98, -108 },
+        { 164, -108 },
+        { 300, -108 },
+      }
+      for index, label in ipairs(frame.filterLabels) do
+        local layout = labelLayout[index]
+        if layout then
+          label:ClearAllPoints()
+          label:SetPoint("TOPLEFT", layout[1], layout[2])
+        end
+      end
+
+      headerName:ClearAllPoints()
+      headerName:SetPoint("TOPLEFT", 52, headerY)
+      headerPrice:ClearAllPoints()
+      headerPrice:SetPoint("TOPRIGHT", -256, headerY)
+      headerMeta:ClearAllPoints()
+      headerMeta:SetPoint("TOPRIGHT", -114, headerY)
+
+      inStockCheck:ClearAllPoints()
+      inStockCheck:SetPoint("TOPLEFT", compact and 398 or 392, -108)
+      hasStatsCheck:ClearAllPoints()
+      hasStatsCheck:SetPoint("TOPLEFT", compact and 492 or 505, compact and -78 or -108)
+
+      listEdge:ClearAllPoints()
+      listEdge:SetPoint("TOPLEFT", 16, -148)
+      listEdge:SetPoint("BOTTOMRIGHT", -48, 64)
+      listCard:ClearAllPoints()
+      listCard:SetPoint("TOPLEFT", 17, -149)
+      listCard:SetPoint("BOTTOMRIGHT", -49, 65)
+      list:ClearAllPoints()
+      list:SetPoint("TOPLEFT", 24, -152)
+      list:SetSize(LIST_WIDTH, VISIBLE_ROWS * ROW_HEIGHT)
+      for index, row in ipairs(rows) do
+        row:SetSize(LIST_WIDTH, ROW_HEIGHT - 2)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
+      end
+
+      bottomRule:ClearAllPoints()
+      bottomRule:SetPoint("BOTTOMLEFT", 20, 38)
+      bottomRule:SetPoint("BOTTOMRIGHT", -20, 38)
+
+      status:ClearAllPoints()
+      status:SetPoint("BOTTOMLEFT", 22, 16)
+      status:SetPoint("BOTTOMRIGHT", -22, 16)
+
+      warning:ClearAllPoints()
+      warning:SetPoint("BOTTOMLEFT", 20, 40)
+      warning:SetPoint("BOTTOMRIGHT", -20, 40)
+      warning:SetHeight(compact and 22 or 24)
+      warningText:SetWidth(530)
+      if warningAccent and warningAccent.SetHeight then
+        warningAccent:SetHeight(compact and 12 or 14)
+      end
+      warningClose:SetSize(compact and 18 or 20, compact and 18 or 20)
+    else
+      -- TradePost Auction House tab: full-panel responsive layout.
+      title:Hide()
+      topRule:Hide()
+      local margin = AH_TAB_MARGIN
+      local rightGroupWidth = 170 + 6 + 62
+      local searchW = math.max(160,
+        math.min(360, ahWidth - margin * 2 - rightGroupWidth - 10 - 96))
+
+      search:ClearAllPoints()
+      search:SetPoint("TOPLEFT", margin, -8)
+      search:SetSize(searchW, 26)
+      fuzzyCheck:ClearAllPoints()
+      fuzzyCheck:SetPoint("TOPLEFT", margin + searchW + 10, -14)
+
+      sortButton:ClearAllPoints()
+      sortButton:SetPoint("TOPRIGHT", -(margin + 62 + 6), -9)
+      sortButton:SetSize(170, 24)
+      dirButton:ClearAllPoints()
+      dirButton:SetPoint("TOPRIGHT", -margin, -9)
+      dirButton:SetSize(62, 24)
+      if dirArrow then
+        dirArrow:ClearAllPoints()
+        dirArrow:SetPoint("LEFT", dirButton, "LEFT", 8, 0)
+      end
+      if dirText then
+        dirText:ClearAllPoints()
+        dirText:SetPoint("CENTER", dirButton, "CENTER", 6, 0)
+      end
+
+      local buttonRowW = ahWidth - margin * 2
+      local qualityW = math.max(140, math.min(200, math.floor(buttonRowW * 0.24)))
+      local classW = math.max(150, math.min(240, math.floor(buttonRowW * 0.30)))
+      local subclassW = math.max(160, buttonRowW - qualityW - classW - 16)
+      qualityButton:ClearAllPoints()
+      qualityButton:SetPoint("TOPLEFT", margin, -38)
+      qualityButton:SetSize(qualityW, 22)
+      classButtonX = margin + qualityW + 8
+      classButton:ClearAllPoints()
+      classButton:SetPoint("TOPLEFT", classButtonX, -38)
+      classButton:SetSize(classW, 22)
+      subclassButtonX = classButtonX + classW + 8
+      subclassButton:ClearAllPoints()
+      subclassButton:SetPoint("TOPLEFT", subclassButtonX, -38)
+      subclassButton:SetSize(subclassW, 22)
+
+      local editLayout = {
+        { margin + 30, -64, 44, 22 },
+        { margin + 92, -64, 44, 22 },
+        { margin + 216, -64, 60, 22 },
+        { margin + 294, -64, 60, 22 },
+      }
+      for index, edit in ipairs(filterEdits) do
+        local layout = editLayout[index]
+        if layout then
+          edit:ClearAllPoints()
+          edit:SetPoint("TOPLEFT", layout[1], layout[2])
+          edit:SetSize(layout[3], layout[4])
+        end
+      end
+      local labelLayout = {
+        { margin, -66 },
+        { margin + 78, -66 },
+        { margin + 144, -66 },
+        { margin + 280, -66 },
+      }
+      for index, label in ipairs(frame.filterLabels) do
+        local layout = labelLayout[index]
+        if layout then
+          label:ClearAllPoints()
+          label:SetPoint("TOPLEFT", layout[1], layout[2])
+        end
+      end
+      local inStockX = math.max(margin + 372, ahWidth - margin - 112 - 116)
+      local hasStatsX = inStockX + 116
+      inStockCheck:ClearAllPoints()
+      inStockCheck:SetPoint("TOPLEFT", inStockX, -66)
+      hasStatsCheck:ClearAllPoints()
+      hasStatsCheck:SetPoint("TOPLEFT", hasStatsX, -66)
+
+      local headerY = -88
+      headerName:ClearAllPoints()
+      headerName:SetPoint("TOPLEFT", 42, headerY)
+      headerPrice:ClearAllPoints()
+      headerPrice:SetPoint("TOPRIGHT", -216, headerY)
+      headerMeta:ClearAllPoints()
+      headerMeta:SetPoint("TOPRIGHT", -74, headerY)
+
+      local listLeft = 16
+      local listTop = AH_TAB_LIST_TOP
+      local listArea = math.max(ROW_HEIGHT, ahHeight - listTop - AH_TAB_LIST_BOTTOM)
+      listEdge:ClearAllPoints()
+      listEdge:SetPoint("TOPLEFT", 8, -(listTop - 4))
+      listEdge:SetPoint("BOTTOMRIGHT", -8, AH_TAB_LIST_BOTTOM - 8)
+      listCard:ClearAllPoints()
+      listCard:SetPoint("TOPLEFT", 9, -(listTop - 3))
+      listCard:SetPoint("BOTTOMRIGHT", -9, AH_TAB_LIST_BOTTOM - 7)
+      list:ClearAllPoints()
+      list:SetPoint("TOPLEFT", listLeft, -listTop)
+      list:SetSize(ahListWidth, listArea)
+      for index, row in ipairs(rows) do
+        row:SetSize(ahListWidth, ROW_HEIGHT - 2)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
+      end
+
+      bottomRule:ClearAllPoints()
+      bottomRule:SetPoint("BOTTOMLEFT", margin, AH_TAB_FOOTER_RULE)
+      bottomRule:SetPoint("BOTTOMRIGHT", -margin, AH_TAB_FOOTER_RULE)
+
+      status:ClearAllPoints()
+      status:SetPoint("BOTTOMLEFT", margin + 2, AH_TAB_STATUS_BOTTOM)
+      status:SetPoint("BOTTOMRIGHT", -(margin + 2), AH_TAB_STATUS_BOTTOM)
+
+      warning:ClearAllPoints()
+      warning:SetPoint("BOTTOMLEFT", margin, AH_TAB_WARNING_BOTTOM)
+      warning:SetPoint("BOTTOMRIGHT", -margin, AH_TAB_WARNING_BOTTOM)
+      warning:SetHeight(24)
+      warningText:SetWidth(math.max(200, ahWidth - margin * 2 - 55))
+      if warningAccent and warningAccent.SetHeight then
+        warningAccent:SetHeight(14)
+      end
+      warningClose:SetSize(20, 20)
+
+      menuTopY = -62 -- classButton y -38, height 22, 2 px gap
     end
 
-    local headerY = compact and -136 or -130
-    headerName:ClearAllPoints()
-    headerName:SetPoint("TOPLEFT", 52, headerY)
-    headerPrice:ClearAllPoints()
-    headerPrice:SetPoint("TOPRIGHT", -256, headerY)
-    headerMeta:ClearAllPoints()
-    headerMeta:SetPoint("TOPRIGHT", -114, headerY)
-
-    inStockCheck:ClearAllPoints()
-    inStockCheck:SetPoint("TOPLEFT", compact and 398 or 392, -108)
-    hasStatsCheck:ClearAllPoints()
-    hasStatsCheck:SetPoint("TOPLEFT", compact and 492 or 505, compact and -78 or -108)
-
-    -- Footer warning banner gets a little more room for the larger text.
-    warning:SetHeight(compact and 22 or 24)
-    if warningAccent and warningAccent.SetHeight then
-      warningAccent:SetHeight(compact and 12 or 14)
-    end
-    warningClose:SetSize(compact and 18 or 20, compact and 18 or 20)
-
-    -- Control geometry differences for normal-sized text.
-    sortButton:ClearAllPoints()
-    sortButton:SetPoint("TOPRIGHT", compact and -78 or -88, -49)
-    sortButton:SetSize(compact and 104 or 150, 24)
-
-    dirButton:ClearAllPoints()
-    dirButton:SetPoint("TOPRIGHT", -20, -49)
-    dirButton:SetSize(compact and 52 or 62, 24)
-
-    if dirArrow then
-      dirArrow:ClearAllPoints()
-      dirArrow:SetPoint("LEFT", dirButton, "LEFT", compact and 9 or 8, 0)
-    end
-    if dirText then
-      dirText:ClearAllPoints()
-      dirText:SetPoint("CENTER", dirButton, "CENTER", compact and 5 or 6, 0)
-    end
-
-    qualityButton:ClearAllPoints()
-    qualityButton:SetPoint("TOPLEFT", 20, -80)
-    qualityButton:SetSize(compact and 140 or 175, 22)
-
-    classButton:ClearAllPoints()
-    classButton:SetPoint("TOPLEFT", compact and 166 or 201, -80)
-    classButton:SetSize(compact and 150 or 175, 22)
-
-    subclassButton:ClearAllPoints()
-    subclassButton:SetPoint("TOPLEFT", compact and 322 or 382, -80)
-    subclassButton:SetSize(compact and 162 or 238, 22)
-
+    browser.classButtonX = classButtonX
+    browser.subclassButtonX = subclassButtonX
+    browser.menuTopY = menuTopY
     browser.typographyMode = mode
     frame.typographyMode = mode
   end
@@ -2353,18 +2707,16 @@ function TP:CreateBrowser()
   return frame
 end
 
--- Switch the browser between normal Auction House typography and the compact
--- OneForAll plugin page look.
-function TP:SetBrowserTypography(mode)
+-- Switch the browser between normal standalone typography, the full-panel
+-- Auction House tab layout, and the compact OneForAll plugin page look.
+function TP:SetBrowserTypography(mode, width, height)
   local browser = self.browser
   if not browser or not browser.frame then
     return nil
   end
-  if mode ~= "compact" then
-    mode = "normal"
-  end
+  mode = normalizeBrowserMode(mode)
   if browser.applyTypography then
-    browser.applyTypography(mode)
+    browser.applyTypography(mode, width, height)
   else
     browser.typographyMode = mode
     browser.frame.typographyMode = mode
@@ -2372,16 +2724,36 @@ function TP:SetBrowserTypography(mode)
   return mode
 end
 
--- Layout the browser inside a host panel (for example OneForAll's page body).
--- The frame keeps its 640x640 design size and is scaled down to fit.
+-- Layout the browser inside a host panel. The Auction House tab fills the
+-- panel at scale 1; OneForAll and the generic embedded path keep the 640x640
+-- design scaled down to fit.
 function TP:LayoutEmbeddedBrowser(panel)
   local browser = self.browser
   local frame = browser and browser.frame
   if not frame or not panel or browser.embeddedPanel ~= panel then
     return
   end
-  local width = panel.GetWidth and panel:GetWidth() or 0
-  local height = panel.GetHeight and panel:GetHeight() or 0
+  local width, height = panelDimensions(panel)
+  if browser.typographyMode == "ahtab" then
+    if width <= 0 then
+      width = browser.ahWidth or AH_TAB_DEFAULT_WIDTH
+    end
+    if height <= 0 then
+      height = browser.ahHeight or AH_TAB_DEFAULT_HEIGHT
+    end
+    frame:SetParent(panel)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+    frame:SetSize(width, height)
+    frame:SetScale(1)
+    if browser.applyTypography then
+      browser.applyTypography("ahtab", width, height)
+    end
+    if frame:IsShown() and self.RefreshBrowser then
+      self:RefreshBrowser()
+    end
+    return
+  end
   local scale = 1
   if width and width > 0 then
     scale = math.min(scale, width / BROWSER_WIDTH)
@@ -2405,8 +2777,10 @@ function TP:EmbedBrowser(panel, mode)
   if not frame or not panel then
     return frame
   end
+  mode = normalizeBrowserMode(mode)
   browser.embeddedPanel = panel
-  self:SetBrowserTypography(mode or "normal")
+  local width, height = panelDimensions(panel)
+  self:SetBrowserTypography(mode, width, height)
   if browser.hideMenus then
     browser.hideMenus()
   end

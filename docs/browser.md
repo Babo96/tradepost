@@ -12,9 +12,13 @@ the tooltips.
 
 - **Auction House tab:** `AuctionTab.lua` adds a native **TradePost** tab in the
   Auction House frame beside the Blizzard tabs (and OneForAll's fallback tab)
-  that embeds the same browser. It uses `LibAHTab-1-0` when available and
-  otherwise Blizzard's `AuctionHouseFrameDisplayModeTabTemplate`; selecting
-  another tab hides it, closing/reopening the AH reuses it.
+  that embeds the same browser in a full-panel `ahtab` mode. It hides the inner
+  standalone title/close chrome, fills the AH content panel at scale 1, and
+  reflows the search/filter rows, full-width list, scrollbar, columns, menus
+  and footer to the panel size (recalculated on resize). It uses
+  `LibAHTab-1-0` when available and otherwise Blizzard's
+  `AuctionHouseFrameDisplayModeTabTemplate`; selecting another tab hides it,
+  closing/reopening the AH reuses it.
 - **Fuzzy full-text search:** a persisted **Fuzzy** checkbox next to the search
   box matches item names plus all tooltip/description lines from
   `TRADEPOST_ITEM_DETAILS` (all whitespace terms in any order). Category and
@@ -28,13 +32,14 @@ the tooltips.
   auto-requests remaining browse pages (client cap ~7000 rows). Raw Blizzard
   results remain intact; disabling the box or searching empty passes through
   untouched and unchecking re-runs the normal search.
-- **Typography modes:** the standalone browser (`/tradepost`, minimap button)
-  and the TradePost Auction House tab use normal Auction House-sized WoW font
-  objects so the text reads like Blizzard's Buy tab, with the filter buttons
-  and row columns adjusted to fit the 640px layout. The OneForAll plugin page
-  keeps the compact original typography and layout unchanged. Embedding in the
-  Auction House tab selects normal mode and embedding in OneForAll selects
-  compact mode; detaching back to the standalone window restores normal mode.
+- **Typography and layout modes:** the standalone browser (`/tradepost`,
+  minimap button) keeps its 640x640 window with normal Auction House-sized WoW
+  font objects, single-line row names and a single-line footer status. The
+  TradePost Auction House tab uses a distinct full-panel `ahtab` layout that
+  fills the AH content panel at scale 1 with AH-sized text and responsive
+  columns/rows. The OneForAll plugin page keeps the compact original
+  typography and 640x640 layout unchanged. Detaching from the Auction House
+  tab or OneForAll restores the standalone window metrics.
 - **Category dropdowns:** the browser Class/Subclass cycle buttons are dark/gold
   dropdowns. Hovering a category in the class menu opens its subclass flyout;
   clicking selects category/subclass. The subclass dropdown lists the selected
