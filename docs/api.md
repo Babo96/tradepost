@@ -36,8 +36,9 @@ rate limiting. The JSON is identical to the corresponding `/v1` route.
 `/v1/public/items` accepts the same filters, sort keys, direction and paging as
 the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level`, `min_price`,
-`max_price`, `in_stock=1`, `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`, `sort`,
-`dir`, `page`, `limit` (max 200).
+`max_price`, `in_stock=1`, `on_auction=1|0` (`1`/`true` = on AH only,
+`0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
+`sort`, `dir`, `page`, `limit` (max 200).
 
 Results include `on_auction` (boolean) and optional `sources` entries
 (`kind`, `name`, `zone`, `note`). Non-auction items that have source hints are
