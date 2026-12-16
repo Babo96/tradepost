@@ -205,7 +205,7 @@ func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
 		return nil, false
 	}
 	type sourceKey struct{ kind, name, zone, note string }
-	seen := make(map[sourceKey]bool, len(raw))
+	seen := make(map[sourceKey]int, len(raw))
 	result := make([]store.ItemSource, 0, len(raw))
 	for _, source := range raw {
 		kind := strings.ToLower(strings.TrimSpace(source.Kind))
@@ -215,6 +215,9 @@ func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
 		if !sourceKinds[kind] || name == "" {
 			return nil, false
 		}
+		if source.Price < 0 {
+			return nil, false
+		}
 		if len(kind) > 24 || len(name) > 120 || len(zone) > 120 || len(note) > 160 {
 			return nil, false
 		}
@@ -222,15 +225,19 @@ func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
 			return nil, false
 		}
 		key := sourceKey{kind, name, zone, note}
-		if seen[key] {
+		if idx, ok := seen[key]; ok {
+			if source.Price != 0 {
+				result[idx].Price = source.Price
+			}
 			continue
 		}
-		seen[key] = true
+		seen[key] = len(result)
 		result = append(result, store.ItemSource{
-			Kind: kind,
-			Name: name,
-			Zone: zone,
-			Note: note,
+			Kind:  kind,
+			Name:  name,
+			Zone:  zone,
+			Note:  note,
+			Price: source.Price,
 		})
 	}
 	return result, true

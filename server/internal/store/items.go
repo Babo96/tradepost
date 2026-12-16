@@ -82,11 +82,13 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 	for _, item := range items {
 		for _, source := range item.Sources {
 			sourceBatch.Queue(
-				`INSERT INTO item_sources (item_id, kind, name, zone, note, updated_at)
-				 VALUES ($1, $2, $3, $4, $5, now())
+				`INSERT INTO item_sources (item_id, kind, name, zone, note, price, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, now())
 				 ON CONFLICT (item_id, kind, name, zone, note)
-				 DO UPDATE SET updated_at = now()`,
-				item.ID, source.Kind, source.Name, source.Zone, source.Note,
+				 DO UPDATE SET
+				   price = CASE WHEN EXCLUDED.price <> 0 THEN EXCLUDED.price ELSE item_sources.price END,
+				   updated_at = now()`,
+				item.ID, source.Kind, source.Name, source.Zone, source.Note, source.Price,
 			)
 			sourceCount++
 		}
@@ -235,7 +237,7 @@ func (p *Postgres) itemSources(ctx context.Context, ids []int64) (map[int64][]It
 		return result, nil
 	}
 	rows, err := p.pool.Query(ctx,
-		`SELECT item_id, kind, name, zone, note
+		`SELECT item_id, kind, name, zone, note, price
 		 FROM item_sources
 		 WHERE item_id = ANY($1::bigint[])
 		 ORDER BY item_id, kind, name, zone, note`,
@@ -248,7 +250,7 @@ func (p *Postgres) itemSources(ctx context.Context, ids []int64) (map[int64][]It
 	for rows.Next() {
 		var id int64
 		var source ItemSource
-		if err := rows.Scan(&id, &source.Kind, &source.Name, &source.Zone, &source.Note); err != nil {
+		if err := rows.Scan(&id, &source.Kind, &source.Name, &source.Zone, &source.Note, &source.Price); err != nil {
 			return nil, err
 		}
 		result[id] = append(result[id], source)

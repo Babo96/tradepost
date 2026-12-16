@@ -214,7 +214,9 @@ CREATE TABLE IF NOT EXISTS item_sources (
   name text NOT NULL DEFAULT '',
   zone text NOT NULL DEFAULT '',
   note text NOT NULL DEFAULT '',
+  price bigint NOT NULL DEFAULT 0,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (item_id, kind, name, zone, note)
 );
+ALTER TABLE item_sources ADD COLUMN IF NOT EXISTS price bigint NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS item_sources_item_id ON item_sources (item_id);
