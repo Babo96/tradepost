@@ -356,7 +356,11 @@ function renderUsers(rows) {
     const charsCell = el("td");
     if (characters.length) {
       const list = el("div", "char-list");
-      for (const name of characters) list.append(el("span", "char-chip", name));
+      for (const name of characters) {
+        const chip = el("span", "char-chip", name);
+        chip.title = name;
+        list.append(chip);
+      }
       charsCell.append(list);
     } else {
       charsCell.append(el("span", "is-empty", "—"));
