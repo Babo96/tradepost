@@ -28,6 +28,13 @@ the tooltips.
   auto-requests remaining browse pages (client cap ~7000 rows). Raw Blizzard
   results remain intact; disabling the box or searching empty passes through
   untouched and unchecking re-runs the normal search.
+- **Typography modes:** the standalone browser (`/tradepost`, minimap button)
+  and the TradePost Auction House tab use normal Auction House-sized WoW font
+  objects so the text reads like Blizzard's Buy tab, with the filter buttons
+  and row columns adjusted to fit the 640px layout. The OneForAll plugin page
+  keeps the compact original typography and layout unchanged. Embedding in the
+  Auction House tab selects normal mode and embedding in OneForAll selects
+  compact mode; detaching back to the standalone window restores normal mode.
 - **Category dropdowns:** the browser Class/Subclass cycle buttons are dark/gold
   dropdowns. Hovering a category in the class menu opens its subclass flyout;
   clicking selects category/subclass. The subclass dropdown lists the selected

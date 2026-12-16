@@ -73,9 +73,12 @@ When [OneForAll](https://www.curseforge.com/wow/addons/oneforall) is installed
 and enabled, TradePost registers a page named **TradePost** in OneForAll's
 **3rd party plugins** tab (the jigsaw tab at the right end of its tab bar). The
 auction browser is embedded directly in the OneForAll window page body and
-scaled to fit while keeping its 640x640 layout. `/tradepost oneforall` opens
-that page; the minimap button and `/tradepost browse` open the browser
-standalone (or detach it from the OneForAll page if it is currently embedded).
+scaled to fit while keeping its 640x640 layout and compact typography.
+`/tradepost oneforall` opens that page; the minimap button and `/tradepost
+browse` open the browser standalone (or detach it from the OneForAll page if
+it is currently embedded). The standalone browser and the TradePost Auction
+House tab use normal Auction House-sized text; the OneForAll plugin page keeps
+the compact look. Detaching from OneForAll restores the normal-sized text.
 
 Without OneForAll, or while OneForAll is disabled, TradePost behaves exactly as
 before and the standalone browser keeps working. OneForAll plugins cannot add
@@ -198,8 +201,9 @@ empty queries or when Fuzzy is off.
 
 A native **TradePost** tab is added to the Auction House screen next to the
 Blizzard tabs (and OneForAll's fallback tab). Selecting it embeds the same
-auction browser in the Auction House frame, fills the window's dark/gold
-content panel, and refreshes market/live data when shown. Clicking a Blizzard
+auction browser in the Auction House frame using normal Auction House-sized
+text, fills the window's dark/gold content panel, and refreshes market/live
+data when shown. Clicking a Blizzard
 or other addon tab switches away and hides the TradePost content; closing and
 reopening the AH reuses the same page/tab. When `LibAHTab-1-0` is loaded
 (Auctionator/TSM-style tab management) it registers through that public API;
