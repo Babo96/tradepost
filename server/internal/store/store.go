@@ -481,6 +481,7 @@ type Store interface {
 	Markets(ctx context.Context) ([]string, error)
 	UpsertItems(ctx context.Context, items []ItemMeta) error
 	SearchItems(ctx context.Context, market string, query SearchQuery) (SearchPage, error)
+	Facets(ctx context.Context, market string) (Facets, error)
 	MissingItemDetails(ctx context.Context, market string, force bool, limit int) ([]int64, error)
 	ItemDetail(ctx context.Context, market, key string) (ItemDetail, error)
 	ItemHistory(ctx context.Context, market, key string, limit int) (History, error)

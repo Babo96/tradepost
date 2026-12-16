@@ -80,6 +80,7 @@ func New(st store.Store) *Server {
 	s.mux.HandleFunc("GET /v1/snapshot/{market}", s.handleSnapshot)
 	s.mux.HandleFunc("GET /v1/snapshot/{market}/data-addon.zip", s.handleDataAddon)
 	s.mux.HandleFunc("GET /v1/items", s.handleItems)
+	s.mux.HandleFunc("GET /v1/facets", s.public(s.handleFacets, 30))
 	s.mux.HandleFunc("GET /v1/items/missing-details", s.handleMissingDetails)
 	s.mux.HandleFunc("GET /v1/item/detail", s.handleItemDetail)
 	s.mux.HandleFunc("GET /v1/item/history", s.handleItemHistory)
@@ -95,6 +96,7 @@ func New(st store.Store) *Server {
 
 	s.mux.HandleFunc("GET /v1/public/markets", s.public(s.handleMeta, 30))
 	s.mux.HandleFunc("GET /v1/public/items", s.public(s.handleItems, 15))
+	s.mux.HandleFunc("GET /v1/public/facets", s.public(s.handleFacets, 30))
 	s.mux.HandleFunc("GET /v1/public/item/detail", s.public(s.handleItemDetail, 15))
 	s.mux.HandleFunc("GET /v1/public/item/history", s.public(s.handleItemHistory, 15))
 	s.mux.HandleFunc("GET /v1/public/item/markets", s.public(s.handleItemMarkets, 15))
@@ -695,6 +697,23 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		"page":   filters.Page,
 		"limit":  filters.Limit,
 	})
+}
+
+func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
+	market := r.URL.Query().Get("market")
+	if !marketRE.MatchString(market) {
+		writeError(w, http.StatusBadRequest, "invalid market")
+		return
+	}
+	facets, err := s.store.Facets(r.Context(), market)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "facets failed")
+		return
+	}
+	if facets.Classes == nil {
+		facets.Classes = []store.ClassFacet{}
+	}
+	writeJSON(w, http.StatusOK, facets)
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {

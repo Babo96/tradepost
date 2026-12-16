@@ -27,6 +27,7 @@ rate limiting. The JSON is identical to the corresponding `/v1` route.
 | --- | --- | --- |
 | `GET` | `/v1/public/markets` | `/v1/meta` |
 | `GET` | `/v1/public/items?<search>` | `/v1/items` |
+| `GET` | `/v1/public/facets?market` | class/subclass picker facets (below) |
 | `GET` | `/v1/public/item/detail?market&key` | `/v1/item/detail` |
 | `GET` | `/v1/public/item/history?market&key&range` | `/v1/item/history` |
 | `GET` | `/v1/public/item/markets?key` | `/v1/item/markets` |
@@ -49,6 +50,21 @@ key `i:<id>`; they are omitted by `min_price`/`max_price` and `in_stock=1`
 filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
 returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
 (stats/details/etc.) for source-only items as well.
+
+`GET /v1/facets?market=eu:pve:horde` lists the class/subclass filter options
+that actually have items in that market (priced keys in `prices_latest` plus
+metadata-only sourced items), so clients can hide obsolete classes and
+subclasses with no items:
+
+```json
+{"market":"eu:pve:horde","classes":[
+  {"class_id":2,"subclasses":[0,1,7,8,15]},
+  {"class_id":4,"subclasses":[1,2,4]}
+]}
+```
+
+Classes and subclasses are sorted ascending; classes/subclasses without any
+displayable item are omitted.
 
 ### Rate limits
 

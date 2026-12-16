@@ -745,6 +745,57 @@ func placeholderDetails(raw json.RawMessage) bool {
 	return line.Type == 41 || strings.Contains(line.Left, "Retrieving item information")
 }
 
+// Facets returns the classes/subclasses with at least one displayable item in
+// the market (priced keys plus metadata-only sourced items).
+func (m *MemStore) Facets(_ context.Context, market string) (store.Facets, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	result := store.Facets{Market: market, Classes: []store.ClassFacet{}}
+	byClass := map[int]map[int]bool{}
+	add := func(id int64) {
+		meta, ok := m.items[id]
+		if !ok || meta.ClassID < 0 || meta.SubclassID < 0 {
+			return
+		}
+		subs := byClass[meta.ClassID]
+		if subs == nil {
+			subs = map[int]bool{}
+			byClass[meta.ClassID] = subs
+		}
+		subs[meta.SubclassID] = true
+	}
+	priced := map[int64]bool{}
+	for key := range m.markets[market] {
+		id := store.ItemID(key)
+		priced[id] = true
+		add(id)
+	}
+	for id := range m.sources {
+		if priced[id] || len(m.sources[id]) == 0 {
+			continue
+		}
+		add(id)
+	}
+	classes := make([]int, 0, len(byClass))
+	for classID := range byClass {
+		classes = append(classes, classID)
+	}
+	sort.Ints(classes)
+	for _, classID := range classes {
+		subs := make([]int, 0, len(byClass[classID]))
+		for subclassID := range byClass[classID] {
+			subs = append(subs, subclassID)
+		}
+		sort.Ints(subs)
+		result.Classes = append(result.Classes, store.ClassFacet{
+			ClassID:    classID,
+			Subclasses: subs,
+		})
+	}
+	return result, nil
+}
+
 func (m *MemStore) MissingItemDetails(_ context.Context, market string, force bool, limit int) ([]int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
