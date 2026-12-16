@@ -153,6 +153,39 @@ function TP:BrowseResultsVisible()
   return ok and shown == true
 end
 
+local INFO_WIDTH = 230
+local INFO_HEIGHT = 50
+
+-- Keep the panel beside the auction house instead of over its bottom
+-- navigation tabs: left if there is room, then right, otherwise above.
+function TP:PlaceScanInfo(info)
+  local ah = AuctionHouseFrame
+  if not info or not ah or not info.ClearAllPoints or not info.SetPoint then
+    return
+  end
+  info:ClearAllPoints()
+
+  local left = type(ah.GetLeft) == "function" and ah:GetLeft() or nil
+  local right = type(ah.GetRight) == "function" and ah:GetRight() or nil
+  local screenRight = nil
+  if UIParent then
+    if type(UIParent.GetRight) == "function" then
+      screenRight = UIParent:GetRight()
+    end
+    if not screenRight and type(UIParent.GetWidth) == "function" then
+      screenRight = UIParent:GetWidth()
+    end
+  end
+
+  if left and left >= INFO_WIDTH + 20 then
+    info:SetPoint("TOPRIGHT", ah, "TOPLEFT", -8, 0)
+  elseif right and screenRight and (screenRight - right) >= INFO_WIDTH + 20 then
+    info:SetPoint("TOPLEFT", ah, "TOPRIGHT", 8, 0)
+  else
+    info:SetPoint("BOTTOMLEFT", ah, "TOPLEFT", 0, 6)
+  end
+end
+
 function TP:EnsureScanInfo()
   if self.scanInfo then
     return self.scanInfo
@@ -163,11 +196,12 @@ function TP:EnsureScanInfo()
   end
 
   local info = CreateFrame("Frame", "TradePostScanInfo", ah)
-  info:SetSize(230, 50)
-  info:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 0, -6)
+  info:SetSize(INFO_WIDTH, INFO_HEIGHT)
   info:SetFrameLevel(ah:GetFrameLevel() + 20)
   info:SetClampedToScreen(true)
   info:EnableMouse(false)
+  self.scanInfo = info
+  self:PlaceScanInfo(info)
 
   local bg = info:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
@@ -207,6 +241,7 @@ function TP:UpdateScanInfo(state)
   if current < 1 then
     current = 1
   end
+  self:PlaceScanInfo(info)
   local title = state.mode == "shard" and self:ScanShareLabel(state.share) or L["Backup scan"]
   info.title:SetText(string.format(L["TradePost background scan — %s"], title))
   info.label:SetText(string.format(L["unit %d/%d · %d keys"], current, total, state.seenCount or 0))
