@@ -124,6 +124,7 @@ const state = {
 
 const detailCache = new Map();
 const variantCache = new Map();
+let detailRenderToken = 0;
 const cardState = {
   el: null, timer: 0, pinned: false, key: "", token: 0, x: 0, y: 0,
   restoreScroll: null,
@@ -195,6 +196,62 @@ function cleanSourceText(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function firstPositivePrice(...values) {
+  for (const value of values) {
+    const number = Number(value);
+    if (Number.isFinite(number) && number > 0) return Math.floor(number);
+  }
+  return 0;
+}
+
+function sourcePrice(source) {
+  return firstPositivePrice(source && source.price);
+}
+
+function vendorSources(sources) {
+  if (!Array.isArray(sources)) return [];
+  return sources.filter((source) =>
+    source && typeof source === "object" &&
+    cleanSourceText(source.kind).toLowerCase() === "vendor");
+}
+
+function vendorBuyEntries(sources) {
+  return vendorSources(sources)
+    .map((source) => ({ source, price: sourcePrice(source) }))
+    .sort((a, b) => {
+      if (a.price && b.price) return a.price - b.price;
+      if (a.price) return -1;
+      if (b.price) return 1;
+      return 0;
+    });
+}
+
+function vendorBuyPrice(sources) {
+  const entries = vendorBuyEntries(sources).filter((entry) => entry.price > 0);
+  return entries.length ? entries[0].price : 0;
+}
+
+function vendorSourceLabel(source) {
+  const name = cleanSourceText(source && source.name);
+  const zone = cleanSourceText(source && source.zone);
+  return [name || "Vendor", zone].filter(Boolean).join(" — ");
+}
+
+function vendorBuyTitle(sources) {
+  const entries = vendorBuyEntries(sources);
+  if (!entries.length) return "Vendor buy price not known";
+  if (entries.length === 1) {
+    const entry = entries[0];
+    const price = entry.price > 0 ? money(entry.price) : "price unknown";
+    return `Vendor buy: ${price} — ${vendorSourceLabel(entry.source)}`;
+  }
+  const lines = entries.map((entry) => {
+    const price = entry.price > 0 ? money(entry.price) : "price unknown";
+    return `• ${price} — ${vendorSourceLabel(entry.source)}`;
+  });
+  return `Vendor buy prices:\n${lines.join("\n")}`;
+}
+
 function rowSourceHint(source) {
   if (!source || typeof source !== "object") return "";
   const kind = cleanSourceText(source.kind).toLowerCase();
@@ -202,7 +259,10 @@ function rowSourceHint(source) {
   const zone = cleanSourceText(source.zone);
   const note = cleanSourceText(source.note);
   if (kind === "vendor") {
-    const detail = [name, zone].filter(Boolean).join(" · ");
+    const price = sourcePrice(source);
+    const detail = [
+      name, zone, price > 0 ? money(price) : "",
+    ].filter(Boolean).join(" · ");
     return detail ? `Vendor: ${detail}` : "Vendor";
   }
   if (kind === "quest") {
@@ -228,6 +288,8 @@ function cardSourceLine(source) {
   const note = cleanSourceText(source.note);
   if (kind === "vendor") {
     let line = name ? `Sold by ${name}` : "Sold by a vendor";
+    const price = sourcePrice(source);
+    if (price > 0) line += ` — ${money(price)}`;
     if (note) line += ` — ${note}`;
     if (zone) line += ` — ${zone}`;
     return line;
@@ -634,8 +696,17 @@ function renderResults() {
   }
 
   const table = document.createElement("table");
+  table.className = "items-table";
   const head = document.createElement("thead");
-  head.innerHTML = "<tr><th></th><th>Item</th><th class='num'>Price</th><th class='num'>Qty</th><th class='num'>Age</th></tr>";
+  const headRow = document.createElement("tr");
+  const columnLabels = ["", "Item", "AH buy", "Vendor sell", "Vendor buy", "Qty", "Age"];
+  columnLabels.forEach((label, index) => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    if (index > 1) th.className = "num";
+    headRow.append(th);
+  });
+  head.append(headRow);
   table.append(head);
 
   const body = document.createElement("tbody");
@@ -676,7 +747,9 @@ function renderResults() {
     name.style.color = qualityColor(item.quality);
     const sub = document.createElement("div");
     sub.className = "item-sub";
-    const subBase = [itemLevel(item), `#${item.item_id}`].filter(Boolean).join(" · ");
+    const subBase = [
+      itemLevel(item), `#${item.item_id}`, nonAuction ? "Not on AH" : "",
+    ].filter(Boolean).join(" · ");
     sub.textContent = subBase;
     if (nonAuction && Array.isArray(item.sources) && item.sources.length) {
       const hint = rowSourceHint(item.sources[0]);
@@ -689,14 +762,32 @@ function renderResults() {
     row.append(itemCell);
 
     const price = document.createElement("td");
-    price.className = "price num" + (nonAuction ? " not-auction" : "");
-    if (nonAuction) {
-      price.textContent = "Not on AH";
-      price.title = "Not sold on the auction house";
-    } else {
-      price.textContent = money(item.price);
-    }
+    const ahPrice = nonAuction ? 0
+      : firstPositivePrice(item.price);
+    price.className = "price num" + (ahPrice ? "" : " price-dash") +
+      (nonAuction ? " not-auction" : "");
+    price.textContent = ahPrice ? money(ahPrice) : "—";
+    price.title = nonAuction
+      ? "Not on AH — not sold on the auction house"
+      : "Current lowest auction house price";
     row.append(price);
+
+    const vendorSell = document.createElement("td");
+    const sellPrice = firstPositivePrice(item.vendor_price);
+    vendorSell.className = "price num" +
+      (sellPrice ? " vendor-sell" : " price-dash");
+    vendorSell.textContent = sellPrice ? money(sellPrice) : "—";
+    vendorSell.title = "Gold you receive selling to a vendor";
+    row.append(vendorSell);
+
+    const sources = Array.isArray(item.sources) ? item.sources : [];
+    const vendorBuy = document.createElement("td");
+    const buyPrice = vendorBuyPrice(sources);
+    vendorBuy.className = "price num" +
+      (buyPrice ? " vendor-buy" : " price-dash");
+    vendorBuy.textContent = buyPrice ? money(buyPrice) : "—";
+    vendorBuy.title = vendorBuyTitle(sources);
+    row.append(vendorBuy);
 
     const qty = document.createElement("td");
     qty.className = "qty num";
@@ -977,13 +1068,143 @@ function placeCard(x, y) {
   card.style.top = `${top}px`;
 }
 
+function priceGridCell(label, value, options) {
+  const opts = options || {};
+  const className = [
+    opts.main ? "card-price-main" : "",
+    opts.className || "",
+  ].filter(Boolean).join(" ");
+  const wrap = el("div", className);
+  wrap.append(el("span", "", label), el("strong", "", value));
+  if (opts.title) wrap.title = opts.title;
+  return wrap;
+}
+
+function currentCell(label, value, className, title) {
+  const cell = el("div", className || "");
+  cell.append(el("strong", "", value), el("span", "", label));
+  if (title) cell.title = title;
+  return cell;
+}
+
+// Shared item metadata block for the hover card and the detail pane. Every
+// field is optional so older snapshots and partial search rows still render.
+function metadataNodes(info, fallbackItem) {
+  const data = info || {};
+  const fallback = fallbackItem || {};
+  const read = (key) => (
+    data[key] !== undefined && data[key] !== null ? data[key] : fallback[key]
+  );
+  const nodes = [];
+
+  const qualityValue = read("quality");
+  const qualityKnown = qualityValue !== undefined && qualityValue !== null &&
+    qualityValue !== "" && Number.isFinite(Number(qualityValue));
+  const quality = qualityKnown ? Number(qualityValue) : -1;
+  const subParts = [];
+  if (qualityKnown && QUALITY_NAMES[quality]) subParts.push(QUALITY_NAMES[quality]);
+  const type = typeLine({
+    class_id: read("class_id"),
+    subclass_id: read("subclass_id"),
+    inventory_type: read("inventory_type"),
+    equip_loc: read("equip_loc"),
+  });
+  if (type) subParts.push(type);
+  if (subParts.length) nodes.push(el("div", "card-sub", subParts.join(" · ")));
+
+  const itemLevelValue = Number(read("item_level")) ||
+    levelFromKey(fallback.key);
+  if (itemLevelValue > 0) {
+    nodes.push(el("div", "card-line gold", `Item Level ${itemLevelValue}`));
+  }
+
+  const bindType = read("bind_type");
+  if (bindType !== undefined && bindType !== null && Number(bindType) > 0) {
+    nodes.push(el("div", "card-line muted",
+      BIND_TYPES[bindType] || `Bind type ${bindType}`));
+  }
+  if (read("unique_item")) nodes.push(el("div", "card-line muted", "Unique"));
+
+  const armor = Number(read("armor")) || 0;
+  if (armor > 0) {
+    nodes.push(el("div", "card-line", `${armor.toLocaleString()} Armor`));
+  }
+
+  const damageMin = Number(read("damage_min")) || 0;
+  const damageMax = Number(read("damage_max")) || 0;
+  if (damageMin || damageMax) {
+    nodes.push(el("div", "card-line",
+      `${damageMin.toLocaleString()}–${damageMax.toLocaleString()} Damage`));
+    const delay = Number(read("delay")) || 0;
+    if (delay > 0) {
+      const speed = delay / 1000;
+      const dps = ((damageMin + damageMax) / 2) / speed;
+      nodes.push(el("div", "card-line muted",
+        `Speed ${speed.toFixed(2)} · (${dps.toFixed(1)} damage per second)`));
+    }
+  }
+
+  const stats = normalizeStats(read("stats"));
+  if (stats.length) {
+    const block = el("div", "card-stats");
+    for (const stat of stats) {
+      const row = el("div", "card-stat");
+      row.append(el("span", "stat-label", stat.label),
+        el("span", "stat-value", stat.value));
+      block.append(row);
+    }
+    nodes.push(block);
+  }
+
+  const detailsValue = read("details");
+  const entries = detailEntries(detailsValue);
+  if (entries.length) {
+    const block = el("div", "card-details");
+    for (const entry of entries) {
+      const line = el("div", "card-detail-line");
+      const color = safeColor(entry.color);
+      if (color) line.style.color = color;
+      if (entry.label) {
+        line.append(el("span", "detail-left", entry.label),
+          el("span", "detail-right", entry.value));
+      } else {
+        line.textContent = entry.text || "";
+      }
+      block.append(line);
+    }
+    nodes.push(block);
+  }
+
+  const description = detailDescription(detailsValue);
+  if (description) nodes.push(el("div", "card-description", description));
+
+  const fallbackJSON = unknownDetailJSON(detailsValue);
+  if (fallbackJSON) {
+    const pre = el("pre", "card-pre");
+    pre.textContent = fallbackJSON;
+    nodes.push(pre);
+  }
+
+  const requiredLevel = Number(read("required_level")) || 0;
+  if (requiredLevel > 0) {
+    nodes.push(el("div", "card-line muted", `Requires level ${requiredLevel}`));
+  }
+  const maxStack = Number(read("max_stack")) || 0;
+  if (maxStack > 1) {
+    nodes.push(el("div", "card-line muted",
+      `Max stack: ${maxStack.toLocaleString()}`));
+  }
+  return nodes;
+}
+
 function paintCard(detail, fallbackItem) {
   const card = cardElement();
   if (!card) return;
   const info = detail || {};
   const name = info.name || itemName(fallbackItem);
   const quality = typeof info.quality === "number" ? info.quality : Number(fallbackItem.quality) || 0;
-  const itemLevelValue = Number(info.item_level) || levelFromKey(fallbackItem.key);
+  const itemLevelValue = Number(info.item_level) || Number(fallbackItem.item_level) ||
+    levelFromKey(fallbackItem.key);
 
   card.textContent = "";
 
@@ -1000,95 +1221,7 @@ function paintCard(detail, fallbackItem) {
   }
   card.append(head);
 
-  const subParts = [];
-  if (QUALITY_NAMES[quality]) subParts.push(QUALITY_NAMES[quality]);
-  const type = typeLine({
-    class_id: info.class_id,
-    subclass_id: info.subclass_id,
-    inventory_type: info.inventory_type,
-    equip_loc: info.equip_loc,
-  });
-  if (type) subParts.push(type);
-  if (subParts.length) card.append(el("div", "card-sub", subParts.join(" · ")));
-
-  if (itemLevelValue > 0) {
-    card.append(el("div", "card-line gold", `Item Level ${itemLevelValue}`));
-  }
-
-  const bindType = info.bind_type;
-  if (bindType !== undefined && bindType !== null && Number(bindType) > 0) {
-    card.append(el("div", "card-line muted", BIND_TYPES[bindType] || `Bind type ${bindType}`));
-  }
-  if (info.unique_item) card.append(el("div", "card-line muted", "Unique"));
-
-  const armor = Number(info.armor) || 0;
-  if (armor > 0) {
-    card.append(el("div", "card-line", `${armor.toLocaleString()} Armor`));
-  }
-
-  const damageMin = Number(info.damage_min) || 0;
-  const damageMax = Number(info.damage_max) || 0;
-  if (damageMin || damageMax) {
-    card.append(el("div", "card-line", `${damageMin.toLocaleString()}–${damageMax.toLocaleString()} Damage`));
-    const delay = Number(info.delay) || 0;
-    if (delay > 0) {
-      const speed = delay / 1000;
-      const dps = ((damageMin + damageMax) / 2) / speed;
-      card.append(el("div", "card-line muted",
-        `Speed ${speed.toFixed(2)} · (${dps.toFixed(1)} damage per second)`));
-    }
-  }
-
-  const stats = normalizeStats(info.stats);
-  if (stats.length) {
-    const block = el("div", "card-stats");
-    for (const stat of stats) {
-      const row = el("div", "card-stat");
-      row.append(el("span", "stat-label", stat.label), el("span", "stat-value", stat.value));
-      block.append(row);
-    }
-    card.append(block);
-  }
-
-  const entries = detailEntries(info.details);
-  if (entries.length) {
-    const block = el("div", "card-details");
-    for (const entry of entries) {
-      const line = el("div", "card-detail-line");
-      const color = safeColor(entry.color);
-      if (color) line.style.color = color;
-      if (entry.label) {
-        line.append(el("span", "detail-left", entry.label), el("span", "detail-right", entry.value));
-      } else {
-        line.textContent = entry.text || "";
-      }
-      block.append(line);
-    }
-    card.append(block);
-  }
-
-  const description = detailDescription(info.details);
-  if (description) card.append(el("div", "card-description", description));
-
-  const fallbackJSON = unknownDetailJSON(info.details);
-  if (fallbackJSON) {
-    const pre = el("pre", "card-pre");
-    pre.textContent = fallbackJSON;
-    card.append(pre);
-  }
-
-  const requiredLevel = Number(info.required_level) || 0;
-  if (requiredLevel > 0) {
-    card.append(el("div", "card-line muted", `Requires level ${requiredLevel}`));
-  }
-  const vendorPrice = Number(info.vendor_price) || 0;
-  if (vendorPrice > 0) {
-    card.append(el("div", "card-line muted", `Sells for ${money(vendorPrice)}`));
-  }
-  const maxStack = Number(info.max_stack) || 0;
-  if (maxStack > 1) {
-    card.append(el("div", "card-line muted", `Max stack: ${maxStack.toLocaleString()}`));
-  }
+  for (const node of metadataNodes(info, fallbackItem)) card.append(node);
 
   const detailSources = Array.isArray(info.sources) ? info.sources : [];
   const fallbackSources = Array.isArray(fallbackItem.sources) ? fallbackItem.sources : [];
@@ -1096,10 +1229,12 @@ function paintCard(detail, fallbackItem) {
   const sourcesEl = sourcesBlock(sources);
   if (sourcesEl) card.append(sourcesEl);
 
-  const price = Number(info.price ?? fallbackItem.price) || 0;
+  const price = firstPositivePrice(info.price, fallbackItem.price);
   const quantity = Number(info.quantity ?? fallbackItem.quantity) || 0;
   const listings = Number(info.listings ?? fallbackItem.listings) || 0;
   const scanned = Number(info.scanned ?? fallbackItem.scanned) || 0;
+  const vendorPrice = firstPositivePrice(info.vendor_price, fallbackItem.vendor_price);
+  const vendorBuy = vendorBuyPrice(sources);
   card.append(variantSection({
     item: fallbackItem,
     activeLevel: effectiveLevel({ key: fallbackItem.key, item_level: itemLevelValue }),
@@ -1109,19 +1244,38 @@ function paintCard(detail, fallbackItem) {
       if (cardState.el && !cardState.el.hidden) placeCard(cardState.x, cardState.y);
     },
   }));
+  const vendorSellCell = () => priceGridCell("Vendor sell", money(vendorPrice), {
+    className: "vendor-sell",
+    title: "Gold you receive selling to a vendor",
+  });
+  const vendorBuyCell = () => priceGridCell("Vendor buy", money(vendorBuy), {
+    className: "vendor-buy",
+    title: vendorBuyTitle(sources),
+  });
   if (detailOnAuction(info, fallbackItem)) {
     const grid = el("div", "card-price");
-    const cell = (label, value, main) => {
-      const wrap = el("div", main ? "card-price-main" : "");
-      wrap.append(el("span", "", label), el("strong", "", value));
-      return wrap;
-    };
+    grid.append(priceGridCell("AH buy", price > 0 ? money(price) : "—", {
+      main: true,
+      className: price > 0 ? "" : "price-dash",
+      title: "Current lowest auction house price",
+    }));
+    if (vendorPrice > 0) grid.append(vendorSellCell());
+    if (vendorBuy > 0) grid.append(vendorBuyCell());
     grid.append(
-      cell("Price", money(price), true),
-      cell("Quantity", quantity.toLocaleString()),
-      cell("Listings", listings.toLocaleString()),
-      cell("Scanned", ageText(scanned)),
+      priceGridCell("Quantity", quantity.toLocaleString()),
+      priceGridCell("Listings", listings.toLocaleString()),
+      priceGridCell("Scanned", ageText(scanned)),
     );
+    card.append(grid);
+  } else if (vendorPrice > 0 || vendorBuy > 0) {
+    const grid = el("div", "card-price card-price-non-auction");
+    grid.append(priceGridCell("AH buy", "Not on AH", {
+      main: true,
+      className: "price-na",
+      title: "Not sold on the auction house",
+    }));
+    if (vendorPrice > 0) grid.append(vendorSellCell());
+    if (vendorBuy > 0) grid.append(vendorBuyCell());
     card.append(grid);
   } else {
     card.append(el("div", "card-not-auction", "Not sold on the auction house"));
@@ -1142,9 +1296,67 @@ function selectItem(item, x, y) {
   showCard(item, anchorX, anchorY, true);
 }
 
+function detailSourcesFor(info, item) {
+  const detailSources = info && Array.isArray(info.sources) ? info.sources : [];
+  const itemSources = item && Array.isArray(item.sources) ? item.sources : [];
+  return detailSources.length ? detailSources : itemSources;
+}
+
+function renderSourcesHost(host, sources) {
+  host.textContent = "";
+  const block = sourcesBlock(sources);
+  if (block) host.append(block);
+}
+
+function renderDetailPrices(host, item, info, nonAuction) {
+  host.textContent = "";
+  const data = info || {};
+  const sources = detailSourcesFor(data, item);
+  const vendorPrice = firstPositivePrice(data.vendor_price, item && item.vendor_price);
+  const vendorBuy = vendorBuyPrice(sources);
+  const current = el("div", "current");
+
+  if (nonAuction) {
+    current.append(currentCell("AH buy", "Not on AH", "price-na",
+      "Not sold on the auction house"));
+    if (vendorPrice > 0) {
+      current.append(currentCell("Vendor sell", money(vendorPrice), "vendor-sell",
+        "Gold you receive selling to a vendor"));
+    }
+    if (vendorBuy > 0) {
+      current.append(currentCell("Vendor buy", money(vendorBuy), "vendor-buy",
+        vendorBuyTitle(sources)));
+    }
+    host.append(current);
+    return;
+  }
+
+  const price = firstPositivePrice(data.price, item && item.price);
+  current.append(currentCell("AH buy", price > 0 ? money(price) : "—",
+    price > 0 ? "" : "price-dash", "Current lowest auction house price"));
+  if (vendorPrice > 0) {
+    current.append(currentCell("Vendor sell", money(vendorPrice), "vendor-sell",
+      "Gold you receive selling to a vendor"));
+  }
+  if (vendorBuy > 0) {
+    current.append(currentCell("Vendor buy", money(vendorBuy), "vendor-buy",
+      vendorBuyTitle(sources)));
+  }
+  const quantity = Number(data.quantity ?? (item && item.quantity)) || 0;
+  const listings = Number(data.listings ?? (item && item.listings)) || 0;
+  const scanned = Number(data.scanned ?? (item && item.scanned)) || 0;
+  current.append(
+    currentCell("Quantity", quantity.toLocaleString()),
+    currentCell("Listings", listings.toLocaleString()),
+    currentCell("Scanned", ageText(scanned)),
+  );
+  host.append(current);
+}
+
 function renderDetail(item) {
   const detail = $("#detail");
   detail.innerHTML = "";
+  const token = ++detailRenderToken;
 
   const heading = document.createElement("h2");
   heading.textContent = itemName(item);
@@ -1161,25 +1373,55 @@ function renderDetail(item) {
   watch.addEventListener("click", () => toggleWatch(item.key));
 
   detail.append(heading, key);
+  const priceHost = el("div", "detail-prices");
+  const sourcesHost = el("div", "detail-sources");
   if (nonAuction) {
-    detail.append(el("div", "card-not-auction", "Not sold on the auction house"));
-    const sourcesEl = sourcesBlock(item.sources);
-    if (sourcesEl) detail.append(sourcesEl);
-  } else {
-    const current = document.createElement("div");
-    current.className = "current";
-    current.innerHTML = `
-      <div><strong></strong><span>unit price</span></div>
-      <div><strong></strong><span>quantity</span></div>
-      <div><strong></strong><span>listings</span></div>
-      <div><strong></strong><span>scanned</span></div>`;
-    const strongs = current.querySelectorAll("strong");
-    strongs[0].textContent = money(item.price);
-    strongs[1].textContent = (item.quantity || 0).toLocaleString();
-    strongs[2].textContent = (item.listings || 0).toLocaleString();
-    strongs[3].textContent = ageText(item.scanned);
-    detail.append(current);
+    const metaHost = el("div", "detail-meta");
+    metaHost.append(el("div", "card-loading", "Loading item details…"));
+    detail.append(priceHost, metaHost, sourcesHost);
+    renderDetailPrices(priceHost, item, null, true);
+    renderSourcesHost(sourcesHost, item.sources);
+    detail.append(variantSection({
+      item,
+      activeLevel: effectiveLevel(item),
+      interactive: true,
+      surface: "detail",
+    }));
+    detail.append(watch);
+
+    // Off-auction items still have full item metadata and vendor sources;
+    // fetch the detail once (cached by market/key) without touching history
+    // or cross-market listings.
+    getDetail(item).then((info) => {
+      if (token !== detailRenderToken || !state.selected ||
+          state.selected.key !== item.key) return;
+      const data = info || {};
+      if (data.name) heading.textContent = data.name;
+      if (typeof data.quality === "number" && QUALITY[data.quality]) {
+        heading.style.color = qualityColor(data.quality);
+      }
+      metaHost.textContent = "";
+      const nodes = metadataNodes(data, item);
+      if (nodes.length) {
+        metaHost.append(...nodes);
+      } else {
+        metaHost.append(el("div", "card-line muted", "No extra item details yet."));
+      }
+      renderDetailPrices(priceHost, item, data, true);
+      renderSourcesHost(sourcesHost, detailSourcesFor(data, item));
+    }).catch((error) => {
+      if (token !== detailRenderToken || !state.selected ||
+          state.selected.key !== item.key) return;
+      metaHost.textContent = "";
+      metaHost.append(el("p", "error", error.message || "Item details unavailable."));
+    });
+    return;
   }
+
+  detail.append(priceHost);
+  renderDetailPrices(priceHost, item, null, false);
+  renderSourcesHost(sourcesHost, item.sources);
+  detail.append(sourcesHost);
   detail.append(variantSection({
     item,
     activeLevel: effectiveLevel(item),
@@ -1187,11 +1429,6 @@ function renderDetail(item) {
     surface: "detail",
   }));
   detail.append(watch);
-
-  // Off-auction items have no price history or cross-market listings; skip
-  // those requests entirely and keep the pane focused on where to get them.
-  if (nonAuction) return;
-
   const chartTitle = document.createElement("h3");
   const rangeLabel = state.range === "12h" ? "12h · 1-minute buckets"
     : state.range === "7d" ? "7d · 15-minute buckets"
@@ -1225,7 +1462,8 @@ function renderDetail(item) {
     api("/v1/item/history", { market: state.market, key: item.key, range: state.range }),
     api("/v1/item/markets", { key: item.key }),
   ]).then(([history, comparison]) => {
-    if (!state.selected || state.selected.key !== requested) return;
+    if (token !== detailRenderToken || !state.selected ||
+        state.selected.key !== requested) return;
     const points = history.points || [];
     chart.innerHTML = renderChart(points, history);
     wireChart(chart, points);
@@ -1237,6 +1475,7 @@ function renderDetail(item) {
       markets.append(marketView);
     }
   }).catch((error) => {
+    if (token !== detailRenderToken) return;
     chart.innerHTML = `<p class="error">${escapeHTML(error.message)}</p>`;
     markets.innerHTML = "";
   });
