@@ -675,6 +675,41 @@ main {
 }
 .inline-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--gold); }
 
+/* ---------- Item properties filter ---------- */
+
+.filter-props {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #222c3a;
+}
+.filter-props > .field-label { transition: color .15s; }
+.filter-props.is-active > .field-label { color: var(--gold); }
+.filter-props.is-active > .field-label::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 6px var(--gold);
+  vertical-align: middle;
+}
+.filter-props .props-grid { margin-top: 6px; }
+.filter-props select.is-active {
+  color: var(--gold);
+  border-color: rgba(240, 192, 64, .5);
+  box-shadow: 0 0 0 1px rgba(240, 192, 64, .08) inset;
+}
+.prop-tooltip { grid-column: span 2; }
+.filter-props .stats-hint { margin-top: 4px; }
+@media (max-width: 1100px) {
+  .prop-tooltip { grid-column: 1 / -1; }
+}
+
 /* ---------- Stats filter ---------- */
 
 .filter-stats {
@@ -881,10 +916,34 @@ main {
 .card-line.muted { color: var(--muted); }
 
 .card-stats,
-.card-details {
+.card-details,
+.card-traits {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid #1e2836;
+}
+.card-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trait-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid #243040;
+  border-radius: 999px;
+  background: #0e141c;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.trait-chip .trait-key { color: var(--muted); }
+.trait-chip .trait-value {
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .card-stat {
   display: flex;
@@ -1248,6 +1307,16 @@ tr.row.non-auction .age { color: #566273; }
 .detail .current .vendor-sell strong { color: #7fd6a4; }
 .detail .current .vendor-buy strong { color: #8db9ea; }
 
+.detail .detail-traits { margin: 10px 0 0; }
+.detail .detail-traits:empty { display: none; }
+.detail .detail-traits .card-traits {
+  margin-top: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #10161e;
+}
+
 .detail-meta {
   margin: 0 0 14px;
   padding: 10px 12px;
@@ -1257,6 +1326,7 @@ tr.row.non-auction .age { color: #566273; }
 }
 .detail-meta .card-sub { margin-top: 0; }
 .detail-meta .card-line:first-child { margin-top: 0; }
+.detail-meta .card-traits:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .detail-meta .card-pre { max-height: 220px; }
 .detail-meta .card-loading { margin-top: 0; }
 .detail .detail-sources { margin: 0 0 14px; }

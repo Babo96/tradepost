@@ -108,6 +108,46 @@
             </label>
           </div>
 
+          <div id="props-block" class="filter-props">
+            <span class="field-label">Item properties</span>
+            <div class="filter-grid props-grid">
+              <label class="field">
+                <span>Bag slots</span>
+                <span class="pair-inputs">
+                  <input id="min-bag-slots" type="number" min="0" step="1" inputmode="numeric"
+                         placeholder="Min" aria-label="Minimum bag slots">
+                  <span aria-hidden="true">–</span>
+                  <input id="max-bag-slots" type="number" min="0" step="1" inputmode="numeric"
+                         placeholder="Max" aria-label="Maximum bag slots">
+                </span>
+              </label>
+              <label class="field">
+                <span>Restores</span>
+                <select id="restores">
+                  <option value="">Any</option>
+                  <option value="mana">Restores mana</option>
+                  <option value="health">Restores health</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Restore amount</span>
+                <span class="pair-inputs">
+                  <input id="min-restore" type="number" min="0" step="1" inputmode="numeric"
+                         placeholder="Min" aria-label="Minimum restore amount" disabled>
+                  <span aria-hidden="true">–</span>
+                  <input id="max-restore" type="number" min="0" step="1" inputmode="numeric"
+                         placeholder="Max" aria-label="Maximum restore amount" disabled>
+                </span>
+              </label>
+              <label class="field prop-tooltip">
+                <span>Tooltip text</span>
+                <input id="tooltip-query" type="search"
+                       placeholder="Tooltip text (mana, teleport…)" aria-label="Tooltip text">
+              </label>
+            </div>
+            <p id="props-hint" class="stats-hint">Find bags by capacity, consumables by what they restore, or search inside item tooltips.</p>
+          </div>
+
           <div id="stats-block" class="filter-stats">
             <span class="field-label">Stats</span>
             <div id="stats-rows" class="stats-rows" role="group" aria-label="Stat filters"></div>
