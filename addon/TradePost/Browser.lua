@@ -20,6 +20,48 @@ local SUBCLASS_MENU_WIDTH = 190
 local MENU_TRANSPARENT = { 0, 0, 0, 0 }
 local SUBMENU_HIDE_DELAY = 0.15
 
+-- Browser typography modes. "normal" matches the text size of the normal
+-- Auction House window for the standalone browser and the TradePost Auction
+-- House tab. "compact" keeps the original compact OneForAll plugin page look.
+local TYPOGRAPHY = {
+  normal = {
+    title = "GameFontNormalLarge",
+    close = "GameFontNormalLarge",
+    button = "GameFontNormalLarge",
+    edit = "GameFontNormalLarge",
+    placeholder = "GameFontDisable",
+    checkbox = "GameFontNormal",
+    menu = "GameFontNormal",
+    filterLabel = "GameFontNormal",
+    header = "GameFontNormal",
+    rowName = "GameFontHighlightLarge",
+    rowPrice = "GameFontHighlightLarge",
+    rowMeta = "GameFontHighlight",
+    rowStar = "GameFontHighlightLarge",
+    status = "GameFontDisable",
+    warning = "GameFontNormal",
+    warningClose = "GameFontNormal",
+  },
+  compact = {
+    title = "GameFontNormalLarge",
+    close = "GameFontNormalLarge",
+    button = "GameFontNormal",
+    edit = "GameFontNormal",
+    placeholder = "GameFontDisableSmall",
+    checkbox = "GameFontNormalSmall",
+    menu = "GameFontNormalSmall",
+    filterLabel = "GameFontNormalSmall",
+    header = "GameFontNormalSmall",
+    rowName = "GameFontHighlight",
+    rowPrice = "GameFontHighlight",
+    rowMeta = "GameFontHighlightSmall",
+    rowStar = "GameFontHighlight",
+    status = "GameFontDisableSmall",
+    warning = "GameFontNormalSmall",
+    warningClose = "GameFontNormalSmall",
+  },
+}
+
 local BROWSER_BACKDROP = {
   bgFile = WHITE_TEXTURE,
   edgeFile = WHITE_TEXTURE,
@@ -209,13 +251,20 @@ local function createMenuRow(menu, index)
   fill:SetAllPoints()
   setColor(fill, MENU_TRANSPARENT)
 
-  local text = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local menuFont = menu.fontObject or "GameFontNormalSmall"
+  local text = row:CreateFontString(nil, "OVERLAY", menuFont)
+  if text.SetFontObject then
+    text:SetFontObject(menuFont)
+  end
   text:SetPoint("LEFT", row, "LEFT", 8, 0)
   text:SetPoint("RIGHT", row, "RIGHT", -18, 0)
   text:SetJustifyH("LEFT")
   text:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3])
 
-  local arrow = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local arrow = row:CreateFontString(nil, "OVERLAY", menuFont)
+  if arrow.SetFontObject then
+    arrow:SetFontObject(menuFont)
+  end
   arrow:SetPoint("RIGHT", row, "RIGHT", -6, 0)
   arrow:SetText(">")
   arrow:SetTextColor(STYLE.gold[1], STYLE.gold[2], STYLE.gold[3])
@@ -1068,7 +1117,7 @@ function TP:CreateBrowser()
     return self.browser.frame
   end
 
-  self.browser = {
+  local browser = {
     all = {},
     filtered = {},
     query = "",
@@ -1082,7 +1131,9 @@ function TP:CreateBrowser()
     hasStats = false,
     sort = (self.config and self.config.browserSort) or "name",
     sortDir = (self.config and self.config.browserSortDir == "desc") and "desc" or "asc",
+    typographyMode = "normal",
   }
+  self.browser = browser
 
   local frame = CreateFrame("Frame", "TradePostBrowser", UIParent, "BackdropTemplate")
   frame:SetSize(BROWSER_WIDTH, BROWSER_HEIGHT)
@@ -1766,6 +1817,7 @@ function TP:CreateBrowser()
     return math.floor(value)
   end
 
+  local filterEdits = {}
   local function createFilterEdit(x, y, width, onChange)
     local edit = createGoldEdit(frame, width, 20, 6)
     edit:SetPoint("TOPLEFT", x, y)
@@ -1779,6 +1831,7 @@ function TP:CreateBrowser()
     edit:SetScript("OnTextChanged", function(box)
       onChange(box:GetText())
     end)
+    filterEdits[#filterEdits + 1] = edit
     return edit
   end
 
@@ -2080,6 +2133,117 @@ function TP:CreateBrowser()
   self.browser.companionWarning = warning
   frame.companionWarning = warning
 
+  -- Typography / metrics ------------------------------------------------
+  -- Expose the controls used by the typography mode tests and switch between
+  -- normal (Auction House-sized) and compact (OneForAll plugin page) modes.
+  frame.qualityButton = qualityButton
+  frame.filterEdits = filterEdits
+  frame.filterLabels = { ilvlLabel, ilvlTo, priceLabel, priceTo }
+  frame.headers = { name = headerName, price = headerPrice, meta = headerMeta }
+  frame.status = status
+  frame.checkboxes = {
+    fuzzy = fuzzyCheck,
+    inStock = inStockCheck,
+    hasStats = hasStatsCheck,
+  }
+
+  local function setFontObject(target, fontObject)
+    if target and target.SetFontObject then
+      target:SetFontObject(fontObject)
+    end
+  end
+
+  local function applyTypography(mode)
+    local fonts = TYPOGRAPHY[mode] or TYPOGRAPHY.normal
+    local compact = mode == "compact"
+
+    setFontObject(title, fonts.title)
+    setFontObject(closeLabel, fonts.close)
+    setFontObject(search, fonts.edit)
+    setFontObject(placeholder, fonts.placeholder)
+    for _, checkbox in ipairs({ fuzzyCheck, hasStatsCheck, inStockCheck }) do
+      setFontObject(checkbox.Text, fonts.checkbox)
+    end
+    setFontObject(sortButton:GetFontString(), fonts.button)
+    setFontObject(dirButton:GetFontString(), fonts.button)
+    setFontObject(qualityButton:GetFontString(), fonts.button)
+    setFontObject(classButton:GetFontString(), fonts.button)
+    setFontObject(subclassButton:GetFontString(), fonts.button)
+    for _, edit in ipairs(filterEdits) do
+      setFontObject(edit, fonts.edit)
+    end
+    for _, label in ipairs(frame.filterLabels) do
+      setFontObject(label, fonts.filterLabel)
+    end
+    for _, label in ipairs({ headerName, headerPrice, headerMeta }) do
+      setFontObject(label, fonts.header)
+    end
+    for _, menu in ipairs({ classMenu, classSubmenu, subclassMenu }) do
+      menu.fontObject = fonts.menu
+      for _, row in ipairs(menu.rows or {}) do
+        setFontObject(row.text, fonts.menu)
+        setFontObject(row.arrow, fonts.menu)
+      end
+    end
+    for _, row in ipairs(rows) do
+      setFontObject(row.name, fonts.rowName)
+      setFontObject(row.price, fonts.rowPrice)
+      setFontObject(row.meta, fonts.rowMeta)
+      if row.star then
+        setFontObject(row.star.text, fonts.rowStar)
+      end
+      if row.name and row.name.SetWidth then
+        row.name:SetWidth(compact and 250 or 210)
+      end
+      if row.alert then
+        row.alert:ClearAllPoints()
+        row.alert:SetPoint("RIGHT", row, "RIGHT", compact and -112 or -126, 0)
+      end
+    end
+    setFontObject(status, fonts.status)
+    setFontObject(warningIcon, fonts.warning)
+    setFontObject(warningText, fonts.warning)
+    setFontObject(warningCloseLabel, fonts.warningClose)
+
+    -- Control geometry differences for normal-sized text.
+    sortButton:ClearAllPoints()
+    sortButton:SetPoint("TOPRIGHT", compact and -78 or -88, -49)
+    sortButton:SetSize(compact and 104 or 150, 24)
+
+    dirButton:ClearAllPoints()
+    dirButton:SetPoint("TOPRIGHT", -20, -49)
+    dirButton:SetSize(compact and 52 or 62, 24)
+
+    if dirArrow then
+      dirArrow:ClearAllPoints()
+      dirArrow:SetPoint("LEFT", dirButton, "LEFT", compact and 9 or 8, 0)
+    end
+    if dirText then
+      dirText:ClearAllPoints()
+      dirText:SetPoint("CENTER", dirButton, "CENTER", compact and 5 or 6, 0)
+    end
+
+    qualityButton:ClearAllPoints()
+    qualityButton:SetPoint("TOPLEFT", 20, -80)
+    qualityButton:SetSize(compact and 140 or 175, 22)
+
+    classButton:ClearAllPoints()
+    classButton:SetPoint("TOPLEFT", compact and 166 or 201, -80)
+    classButton:SetSize(compact and 150 or 175, 22)
+
+    subclassButton:ClearAllPoints()
+    subclassButton:SetPoint("TOPLEFT", compact and 322 or 382, -80)
+    subclassButton:SetSize(compact and 162 or 238, 22)
+
+    hasStatsCheck:ClearAllPoints()
+    hasStatsCheck:SetPoint("TOPLEFT", 492, compact and -78 or -108)
+
+    browser.typographyMode = mode
+    frame.typographyMode = mode
+  end
+  browser.applyTypography = applyTypography
+  self:SetBrowserTypography("normal")
+
   setUISpecialFrame("TradePostBrowser", true)
   self.browser.frame:Hide()
   if self.CheckCompanion then
@@ -2088,6 +2252,25 @@ function TP:CreateBrowser()
     self:UpdateCompanionWarning()
   end
   return frame
+end
+
+-- Switch the browser between normal Auction House typography and the compact
+-- OneForAll plugin page look.
+function TP:SetBrowserTypography(mode)
+  local browser = self.browser
+  if not browser or not browser.frame then
+    return nil
+  end
+  if mode ~= "compact" then
+    mode = "normal"
+  end
+  if browser.applyTypography then
+    browser.applyTypography(mode)
+  else
+    browser.typographyMode = mode
+    browser.frame.typographyMode = mode
+  end
+  return mode
 end
 
 -- Layout the browser inside a host panel (for example OneForAll's page body).
@@ -2117,13 +2300,14 @@ function TP:LayoutEmbeddedBrowser(panel)
   frame:SetScale(scale)
 end
 
-function TP:EmbedBrowser(panel)
+function TP:EmbedBrowser(panel, mode)
   local browser = self.browser
   local frame = browser and browser.frame
   if not frame or not panel then
     return frame
   end
   browser.embeddedPanel = panel
+  self:SetBrowserTypography(mode or "normal")
   if browser.hideMenus then
     browser.hideMenus()
   end
@@ -2156,6 +2340,7 @@ function TP:UnembedBrowser()
     return frame
   end
   browser.embeddedPanel = nil
+  self:SetBrowserTypography("normal")
   if browser.hideMenus then
     browser.hideMenus()
   end
@@ -2190,7 +2375,7 @@ function TP:CreateOneForAllBrowser(panel)
   local function refresh()
     self:UpdateMarket()
     self:BuildBrowserData()
-    self:EmbedBrowser(panel)
+    self:EmbedBrowser(panel, "compact")
     self:RefreshBrowser()
   end
 
