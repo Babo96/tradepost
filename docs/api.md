@@ -39,17 +39,53 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level`, `min_price`,
 `max_price`, `in_stock=1`, `on_auction=1|0` (`1`/`true` = on AH only,
 `0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
-`sort`, `dir`, `page`, `limit` (max 200).
+`trait=KEY[:MIN[:MAX]],...`, `min_bag_slots`, `max_bag_slots`,
+`restores=mana|health` (comma list allowed), `min_mana`, `max_mana`,
+`min_health`, `max_health`, `text` (max 100 chars), `sort`, `dir`, `page`,
+`limit` (max 200).
+
+`trait` filters are numeric and ANDed across segments, with the same
+`KEY`, `KEY:MIN`, `KEY::MAX`, `KEY:MIN:MAX` syntax as `stats`. Trait keys are
+lowercase identifiers (`^[a-z][a-z0-9_]{0,31}$`) from the item's `traits`
+object, for example `bag_slots`, `mana_restore`, `health_restore`,
+`duration_sec`. The friendly aliases map to those traits:
+`min_bag_slots`/`max_bag_slots` → `bag_slots`, `min_mana`/`max_mana` →
+`mana_restore`, `min_health`/`max_health` → `health_restore`, and
+`restores=mana` / `restores=health` require `mana_restore >= 1` /
+`health_restore >= 1`. `text` matches case-insensitively against the tooltip
+line text (`left`/`right` columns of `details.lines`). Invalid trait keys,
+ranges or `restores` values return `400`.
 
 Results include `on_auction` (boolean), `vendor_price` (int64 copper; vendor
-sell price / what a vendor pays, optional) and optional `sources` entries
+sell price / what a vendor pays, optional), optional `traits` (same object as
+item metadata) and optional `sources` entries
 (`kind`, `name`, `zone`, `note`, optional `price` in copper — vendor buy price
 for `kind:"vendor"`). Non-auction items that have source hints are returned
 with `on_auction=false`, `price/quantity/listings/scanned = 0` and a synthetic
 key `i:<id>`; they are omitted by `min_price`/`max_price` and `in_stock=1`
 filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
 returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
-(stats/details/etc.) for source-only items as well.
+(stats/traits/details/etc.) for source-only items as well.
+
+### Item traits
+
+Non-equipment item metadata can carry an optional `traits` JSON object on
+ingest item metadata (stored on `items.traits` and returned by search and
+detail):
+
+```json
+{"traits": {"bag_slots": 16, "mana_restore": 600, "health_restore": 600, "duration_sec": 20}}
+```
+
+Keys must match `[a-z][a-z0-9_]{0,31}` and values must be non-negative finite
+numbers, with at most 32 entries; `null` and `{}` are allowed. Invalid traits
+are rejected with `400 {"error":"invalid item metadata traits"}`. When `traits`
+is omitted and tooltip `details` are present, the server derives `bag_slots`
+(e.g. `16 Slot`, `16 Plätze`), `mana_restore`/`health_restore` (numbers before
+`mana`/`health`/`Mana`/`Gesundheit`, commas stripped, percentages skipped) and
+`duration_sec` (`over N sec` / `über N Sek`, only together with a restore).
+Existing rows without traits are backfilled the same way at startup, and
+existing non-empty traits are not overwritten by later metadata without traits.
 
 `GET /v1/facets?market=eu:pve:horde` lists the class/subclass filter options
 that actually have items in that market (priced keys in `prices_latest` plus

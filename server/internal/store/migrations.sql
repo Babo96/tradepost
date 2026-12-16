@@ -79,8 +79,13 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS unique_item boolean;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS set_id integer;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS stats jsonb;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details jsonb;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS traits jsonb;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS details_text text;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_version integer NOT NULL DEFAULT 0;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_updated timestamptz;
+
+CREATE INDEX IF NOT EXISTS items_traits_gin
+  ON items USING gin (traits);
 
 CREATE INDEX IF NOT EXISTS items_name_lower
   ON items (lower(name));
@@ -207,6 +212,17 @@ WHERE details IS NOT NULL
     details->'lines'->0->>'type' = '41'
     OR details->'lines'->0->>'left' = 'Retrieving item information'
   );
+
+-- Tooltip fallback text for case-insensitive substring search. Only fills rows
+-- that have not been backfilled yet, so the statement is idempotent.
+UPDATE items
+SET details_text = (
+  SELECT string_agg(concat_ws(' ', line->>'left', line->>'right'), ' ')
+  FROM jsonb_array_elements(details->'lines') AS line
+)
+WHERE details_text IS NULL
+  AND details IS NOT NULL
+  AND jsonb_typeof(details->'lines') = 'array';
 
 CREATE TABLE IF NOT EXISTS item_sources (
   item_id bigint NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,

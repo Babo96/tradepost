@@ -23,15 +23,29 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 
 	batch := &pgx.Batch{}
 	for _, item := range items {
+		stats := jsonParam(item.Stats)
+		details := jsonParam(item.Details)
+		traits := jsonParam(item.Traits)
+		if !hasTraits(item.Traits) {
+			traits = nil
+			if details != nil {
+				traits = jsonParam(DeriveTraits(item.Details))
+			}
+		}
+		var detailsText any
+		if details != nil {
+			detailsText = DeriveDetailsText(item.Details)
+		}
 		batch.Queue(
 			`INSERT INTO items (item_id, name, quality, class_id, subclass_id, icon,
 			                    item_level, required_level, bind_type, inventory_type, equip_loc,
 			                    armor, damage_min, damage_max, delay, vendor_price, max_stack,
-			                    unique_item, set_id, stats, details, details_version, details_updated, updated_at)
+			                    unique_item, set_id, stats, details, traits, details_text,
+			                    details_version, details_updated, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, $6,
 			         $7, $8, $9, $10, $11,
 			         $12, $13, $14, $15, $16, $17,
-			         $18, $19, $20::jsonb, $21::jsonb,
+			         $18, $19, $20::jsonb, $21::jsonb, $22::jsonb, $23,
 			         CASE WHEN $21::jsonb IS NOT NULL THEN 1 ELSE 0 END,
 			         CASE WHEN $21::jsonb IS NOT NULL THEN now() ELSE NULL END,
 			         now())
@@ -56,6 +70,9 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 			   set_id = COALESCE(EXCLUDED.set_id, items.set_id),
 			   stats = COALESCE(EXCLUDED.stats, items.stats),
 			   details = COALESCE(EXCLUDED.details, items.details),
+			   traits = COALESCE(EXCLUDED.traits, items.traits),
+			   details_text = CASE WHEN EXCLUDED.details IS NOT NULL
+			     THEN EXCLUDED.details_text ELSE items.details_text END,
 			   details_version = items.details_version
 			     + CASE WHEN EXCLUDED.details IS NOT NULL THEN 1 ELSE 0 END,
 			   details_updated = CASE WHEN EXCLUDED.details IS NOT NULL THEN now() ELSE items.details_updated END,
@@ -63,7 +80,7 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 			item.ID, item.Name, item.Quality, item.ClassID, item.SubclassID, item.Icon,
 			item.ItemLevel, item.RequiredLevel, item.BindType, item.InventoryType, item.EquipLoc,
 			item.Armor, item.DamageMin, item.DamageMax, item.Delay, item.VendorPrice, item.MaxStack,
-			item.UniqueItem, item.SetID, jsonParam(item.Stats), jsonParam(item.Details),
+			item.UniqueItem, item.SetID, stats, details, traits, detailsText,
 		)
 	}
 	results := tx.SendBatch(ctx, batch)
@@ -113,6 +130,11 @@ func jsonParam(raw json.RawMessage) any {
 		return nil
 	}
 	return string(raw)
+}
+
+func hasTraits(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed != "" && trimmed != "null" && trimmed != "{}"
 }
 
 func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery) (SearchPage, error) {
@@ -183,7 +205,7 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 			        p.scanned,
 			        i.item_level, i.required_level, i.bind_type, i.inventory_type,
 			        i.equip_loc, i.armor, i.damage_min, i.damage_max, i.delay,
-			        i.vendor_price, i.max_stack, i.unique_item, i.set_id,
+			        i.vendor_price, i.max_stack, i.unique_item, i.set_id, i.traits,
 			        (i.details IS NOT NULL),
 			        p.on_auction
 			 %s%s ORDER BY %s LIMIT $%d OFFSET $%d`,
@@ -332,6 +354,20 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 		clauses = append(clauses, "jsonb_typeof(i.stats) = 'object'")
 		clauses = append(clauses, "i.stats <> '{}'::jsonb")
 	}
+	for _, filter := range q.Traits {
+		key := next(filter.Key)
+		clauses = append(clauses, "i.traits ? "+key)
+		clauses = append(clauses, "jsonb_typeof(i.traits->"+key+") = 'number'")
+		if filter.Min != nil {
+			clauses = append(clauses, "(i.traits->>"+key+")::numeric >= "+next(*filter.Min))
+		}
+		if filter.Max != nil {
+			clauses = append(clauses, "(i.traits->>"+key+")::numeric <= "+next(*filter.Max))
+		}
+	}
+	if text := strings.TrimSpace(q.Text); text != "" {
+		clauses = append(clauses, "i.details_text ILIKE '%' || "+next(text)+" || '%'")
+	}
 	return strings.Join(clauses, " AND "), args
 }
 
@@ -381,15 +417,19 @@ func scanSearchResult(row rowScanner) (SearchResult, error) {
 	var armor, damageMin, damageMax, delay, maxStack, setID sql.NullInt64
 	var vendorPrice sql.NullInt64
 	var uniqueItem sql.NullBool
+	var traits []byte
 	if err := row.Scan(
 		&item.Key, &item.ItemID, &item.Name, &item.Quality,
 		&item.Price, &item.Quantity, &item.Listings, &item.Scanned,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType,
 		&equipLoc, &armor, &damageMin, &damageMax, &delay,
-		&vendorPrice, &maxStack, &uniqueItem, &setID,
+		&vendorPrice, &maxStack, &uniqueItem, &setID, &traits,
 		&item.HasDetails, &item.OnAuction,
 	); err != nil {
 		return SearchResult{}, err
+	}
+	if len(traits) > 0 {
+		item.Traits = json.RawMessage(traits)
 	}
 	item.ItemLevel = nullInt(itemLevel)
 	item.RequiredLevel = nullInt(requiredLevel)
@@ -466,21 +506,21 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	var armor, damageMin, damageMax, delay, maxStack, setID sql.NullInt64
 	var vendorPrice sql.NullInt64
 	var uniqueItem sql.NullBool
-	var stats, details []byte
+	var stats, details, traits []byte
 	var detailsUpdated sql.NullTime
 
 	err := p.pool.QueryRow(ctx,
 		`SELECT item_id, name, quality, class_id, subclass_id, icon,
 		        item_level, required_level, bind_type, inventory_type, equip_loc,
 		        armor, damage_min, damage_max, delay, vendor_price, max_stack,
-		        unique_item, set_id, stats, details, details_version, details_updated
+		        unique_item, set_id, stats, details, traits, details_version, details_updated
 		 FROM items WHERE item_id = $1`,
 		ItemID(key),
 	).Scan(
 		&detail.ID, &detail.Name, &detail.Quality, &detail.ClassID, &detail.SubclassID, &detail.Icon,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType, &equipLoc,
 		&armor, &damageMin, &damageMax, &delay, &vendorPrice, &maxStack,
-		&uniqueItem, &setID, &stats, &details, &detail.DetailsVersion, &detailsUpdated,
+		&uniqueItem, &setID, &stats, &details, &traits, &detail.DetailsVersion, &detailsUpdated,
 	)
 	if err == pgx.ErrNoRows {
 		return ItemDetail{}, ErrNotFound
@@ -511,6 +551,9 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	detail.SetID = nullInt(setID)
 	detail.Stats = json.RawMessage(stats)
 	detail.Details = json.RawMessage(details)
+	if len(traits) > 0 {
+		detail.Traits = json.RawMessage(traits)
+	}
 	if detailsUpdated.Valid {
 		detail.DetailsUpdated = detailsUpdated.Time.Unix()
 	}
