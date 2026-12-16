@@ -71,14 +71,20 @@ Yes for the full experience. The companion is the only component that talks to
 the server and writes live data into the game. The addon alone can be installed
 from CurseForge/WoWUI, but it will:
 
-- show a chat warning that not all functionality is available;
+- show a chat warning and a browser warning banner that not all functionality
+  is available (disable both with the **Companion warning** setting or
+  `/tradepost warning off`);
 - disable the live price ring, web login and metadata backfill options;
 - keep local scans, the browser, the watchlist, the Auctionator bridge and
   tooltips from any installed central data pack working.
 
 The addon checks a tiny `TradePost_Companion` status addon that the companion
-installs. There is no heartbeat: the companion writes an `online` flag when it
-starts, when it stops, and once when the addon asks after a reload.
+installs. The companion writes `online = true` while running and refreshes a
+`heartbeat` timestamp every 60 seconds; it writes `online = false` on a clean
+shutdown. The addon re-checks the heartbeat every 30 seconds and treats a
+heartbeat older than 5 minutes as stale (for example after a companion crash).
+Older companion builds without a `heartbeat` field are still recognized while
+`online = true`. `/tradepost companion` prints detection diagnostics.
 
 ## Windows
 
@@ -201,7 +207,9 @@ See [Publishing the addon](docs/publishing.md) for the CurseForge/WoWUI flow.
 **"Companion not detected" in game.**
 Start the companion and check `http://127.0.0.1:8787` first. Then `/reload`. Make
 sure the `TradePost_Companion` addon is present and enabled. The status addon is
-created by the companion, so the first install needs a client restart.
+created by the companion, so the first install needs a client restart. Run
+`/tradepost companion` to see whether the companion is missing, offline, or has
+a stale heartbeat (more than 5 minutes old after a crash/freeze).
 
 **The addon or ring slots are missing.**
 Restart the game client, not just `/reload`, after the first companion install.

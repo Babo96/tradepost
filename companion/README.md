@@ -16,11 +16,14 @@ The Windows zip contains `tradepost.exe`, `setup.cmd`, and the addon sources in 
 ## Companion presence
 
 The companion installs a tiny `TradePost_Companion` status addon. It writes
-`online = true` when the companion starts, `online = false` when it stops, and
-writes it once more when the addon asks for a refresh via
-`TRADEPOST_EXPORT.companionRequest` on login/reload. There is no heartbeat. The
-addon checks the flag once at login/reload. The price data addon refreshes on
-startup and every 30 minutes; the live ring carries the
+`online = true` and a `heartbeat` timestamp when the companion starts, refreshes
+the heartbeat every 60 seconds while running, writes `online = false` (without a
+heartbeat) when it stops, and writes it once more when the addon asks for a
+refresh via `TRADEPOST_EXPORT.companionRequest` on login/reload. The addon
+checks the flag at login/reload and re-checks the heartbeat every 30 seconds; a
+heartbeat older than 5 minutes is treated as stale. Older companions without a
+heartbeat field are still recognized while `online = true`. The price data
+addon refreshes on startup and every 30 minutes; the live ring carries the
 5-minute updates.
 
 ## Multiple characters and markets

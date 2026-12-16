@@ -14,16 +14,26 @@ Download and run it from:
 https://github.com/Babo96/tradepost
 
 The companion installs the generated `TradePost_Data` addon, the ring/auth
-slots, and a tiny `TradePost_Companion` status addon with an `online` flag and
-the latest addon release (`addon_latest`/`addon_url`). The addon warns in chat
-and Settings when a newer release is reported, or when its TOC `## Interface`
-is older than the client. If the companion is not detected at login/reload,
-the addon:
+slots, and a tiny `TradePost_Companion` status addon with `online`, `updated`
+and `heartbeat` fields plus the latest addon release
+(`addon_latest`/`addon_url`). The companion refreshes the heartbeat every 60
+seconds while running; the addon re-checks it every 30 seconds and treats a
+heartbeat older than 5 minutes as stale (for example after a crash). Older
+companion builds without a heartbeat are still accepted while `online = true`.
+The addon warns in chat and Settings when a newer release is reported, or when
+its TOC `## Interface` is older than the client.
 
-- prints a chat warning that not all functionality is available,
+If the companion is missing, offline or stale, the addon:
+
+- shows a warning banner in the auction browser (embedded in OneForAll or
+  standalone) and prints a chat warning at login; both can be disabled with the
+  **Companion warning** checkbox in Settings or `/tradepost warning off`,
 - disables the live ring, web login and metadata options in Settings,
 - keeps local scans, the browser, the watchlist, the Auctionator bridge and
   tooltips from any installed central data pack working.
+
+`/tradepost companion` prints companion detection diagnostics (state, heartbeat
+age, whether the status addon is loaded).
 
 The configured market is only a fallback: the active character's region,
 ruleset (PvE/PvP/RP/etc.) and faction choose the live market automatically.
@@ -43,6 +53,8 @@ Horde/Alliance and PvP/PvE alts are supported.
 /tradepost login      request a website login code (companion)
 /tradepost watch ...  local watchlist
 /tradepost meta ...   metadata backfill (companion, admin)
+/tradepost warning    companion warning (on|off)
+/tradepost companion  companion detection diagnostics
 /tradepost help
 ```
 

@@ -55,33 +55,43 @@ A tiny regular addon written by the companion:
 TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
+  heartbeat = 1795163048,
   addon_latest = "0.3.2",
   addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.3.2",
 }
 ```
 
 - `online = true` is written when the companion starts.
-- `online = false` is written when it stops.
-- It is written once more when the addon's `companionRequest` is seen after a
+- While running, `updated` and a `heartbeat` timestamp are refreshed every 60
+  seconds by the service loop (independently of whether a sync succeeds).
+- `online = false` is written when it stops; `heartbeat` is omitted.
+- It is also written again when the addon's `companionRequest` is seen after a
   login/reload.
 - `addon_latest`/`addon_url` are written when the companion's update check
   finds a new addon release. The addon compares them with `TP.version` and
   its TOC `## Interface` with `GetBuildInfo()` and shows a chat/Settings
   notice.
 
-There is **no heartbeat** and no timestamp check. The addon loads the flag once
-at login/reload:
+The addon re-checks the flag and heartbeat age every 30 seconds while playing
+and at login/reload. A status with no heartbeat field (older companion builds
+that only wrote on events) is still treated as running while `online = true`.
+A heartbeat older than 5 minutes is treated as stale and the companion is not
+detected:
 
 ```lua
 if not self:CompanionReady() then
   TRADEPOST_EXPORT.companionRequest = time()
-  -- warn and disable live-only options; one request per reload
+  -- warn in chat and the browser banner; disable live-only options
 end
 ```
 
-If the companion is offline, nothing answers the request and the next load
-still warns. A missing addon (standalone CurseForge/WoWUI install) is treated
-the same way.
+The browser banner and login chat warning can be disabled with the
+**Companion warning** setting or `/tradepost warning off`. `/tradepost
+companion` prints the detection state (running/legacy, offline, stale or
+missing), heartbeat age and whether the status addon is loaded. If the
+companion is offline, nothing answers the request and the next load still
+warns. A missing addon (standalone CurseForge/WoWUI install) is treated the
+same way.
 
 ### Data addon (`TradePost_Data`)
 
