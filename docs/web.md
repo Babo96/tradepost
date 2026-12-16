@@ -34,7 +34,9 @@ CurseForge/WoWUI or manual installs.
 - Search by item name, item ID or exact key (`i:2589`, `g:12345:70`).
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`), and
-  structured stats/resistances.
+  structured stats/resistances. The Class menu mirrors the in-game browser:
+  hovering a class with subclasses opens a subclass flyout, and the Subclass
+  button lists subclasses for the selected class (select a class first).
 - Page through 50 results at a time and sort by price, name, item level,
   quality or scan time, in ascending or descending order.
 - Hover or click a row for a text-only item card with the full tooltip lines,

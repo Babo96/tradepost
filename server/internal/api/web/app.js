@@ -120,6 +120,8 @@ const state = {
   watch: new Set(JSON.parse(localStorage.getItem("tradepost-watch") || "[]")),
   page: 1,
   total: 0,
+  classID: "",
+  subclassID: "",
 };
 
 const detailCache = new Map();
@@ -1783,14 +1785,12 @@ function filterNumber(selector, scale) {
   return String(Math.round(value * (scale || 1)));
 }
 
+function selectedClass() {
+  return state.classID;
+}
+
 function selectedSubclass() {
-  if ($("#subclass-select-field").hidden) {
-    const raw = $("#subclass-id").value.trim();
-    if (!raw) return "";
-    const value = Number(raw);
-    return Number.isFinite(value) && value >= 0 ? String(Math.floor(value)) : "";
-  }
-  return $("#subclass-select").value;
+  return state.subclassID;
 }
 
 function setSortDir(dir) {
@@ -1832,7 +1832,7 @@ function shareParams() {
   const qualities = [...document.querySelectorAll("#quality-list input:checked")]
     .map((input) => input.value);
   if (qualities.length) params.set("quality", qualities.join(","));
-  if ($("#class-id").value !== "") params.set("class_id", $("#class-id").value);
+  if (selectedClass() !== "") params.set("class_id", selectedClass());
   const subclass = selectedSubclass();
   if (subclass !== "") params.set("subclass_id", subclass);
 
@@ -1943,20 +1943,11 @@ function applyShareParams(params) {
   }
 
   const classID = (params.get("class_id") || "").trim();
+  const subclass = normalizeSubclassID(params.get("subclass_id"));
   if (classID !== "" && Object.prototype.hasOwnProperty.call(CLASS_NAMES, classID)) {
-    $("#class-id").value = classID;
-  }
-  syncSubclassFilter();
-
-  const subclass = (params.get("subclass_id") || "").trim();
-  if (subclass !== "") {
-    if ($("#subclass-select-field").hidden) {
-      $("#subclass-id").value = subclass;
-    } else {
-      const label = subclassName($("#class-id").value, subclass) || `Subclass ${subclass}`;
-      ensureOption($("#subclass-select"), subclass, label);
-      $("#subclass-select").value = subclass;
-    }
+    setClassSelection(classID, subclass);
+  } else {
+    setClassSelection("", "");
   }
 
   setNumberInput("#min-ilvl", params.get("min_ilvl"), true);
@@ -2066,7 +2057,7 @@ function currentParams() {
   const qualities = [...document.querySelectorAll("#quality-list input:checked")]
     .map((input) => input.value);
   if (qualities.length) params.quality = qualities.join(",");
-  if ($("#class-id").value !== "") params.class_id = $("#class-id").value;
+  if (selectedClass() !== "") params.class_id = selectedClass();
   const subclass = selectedSubclass();
   if (subclass !== "") params.subclass_id = subclass;
   const numeric = {
@@ -2201,7 +2192,7 @@ function resetStatRows() {
 function updateFilterCount() {
   let count = 0;
   if (document.querySelector("#quality-list input:checked")) count++;
-  if ($("#class-id").value !== "") count++;
+  if (selectedClass() !== "") count++;
   if (selectedSubclass() !== "") count++;
   if ($("#min-ilvl").value.trim() || $("#max-ilvl").value.trim()) count++;
   if ($("#min-req-level").value.trim() || $("#max-req-level").value.trim()) count++;
@@ -2232,50 +2223,419 @@ function buildQualityFilters() {
   });
 }
 
-function buildClassFilter() {
-  const select = $("#class-id");
-  select.textContent = "";
-  const any = document.createElement("option");
-  any.value = "";
-  any.textContent = "Any class";
-  select.append(any);
+// ---------- Class / subclass picker ----------
+// Mirrors the in-game browser: the Class menu opens below its button and
+// hovering a class that has subclasses opens a subclass flyout beside it.
+// Touch users pick a class first, then choose from the Subclass dropdown.
+
+const CLASS_SUBMENU_DELAY = 150;
+const classPicker = {
+  open: "",        // "" | "class" | "subclass"
+  flyoutClass: "",
+  hideTimer: 0,
+};
+
+function normalizeSubclassID(raw) {
+  const text = String(raw ?? "").trim();
+  if (!/^\d+$/.test(text)) return "";
+  const value = Number(text);
+  return Number.isFinite(value) ? String(value) : "";
+}
+
+function hasSubclasses(classID) {
+  const list = SUBCLASSES[classID];
+  return Boolean(list && Object.keys(list).length);
+}
+
+function classButtonLabel() {
+  if (selectedClass() === "") return "Class: any";
+  return `Class: ${CLASS_NAMES[selectedClass()] || selectedClass()}`;
+}
+
+function subclassButtonLabel() {
+  if (selectedSubclass() === "") return "Subclass: any";
+  const name = subclassName(selectedClass(), selectedSubclass());
+  return name ? `Subclass: ${name}` : `Subclass ${selectedSubclass()}`;
+}
+
+function setClassSelection(classID, subclassID) {
+  let nextClass = String(classID ?? "").trim();
+  if (!Object.prototype.hasOwnProperty.call(CLASS_NAMES, nextClass)) nextClass = "";
+  const nextSubclass = nextClass === "" ? "" : normalizeSubclassID(subclassID);
+  state.classID = nextClass;
+  state.subclassID = nextSubclass;
+  renderClassPicker();
+}
+
+function renderClassPicker() {
+  const classButton = $("#class-button");
+  const subclassButton = $("#subclass-button");
+  if (!classButton || !subclassButton) return;
+  classButton.textContent = classButtonLabel();
+  classButton.title = classButtonLabel();
+  classButton.classList.toggle("is-active", selectedClass() !== "");
+  subclassButton.textContent = subclassButtonLabel();
+  subclassButton.title = subclassButtonLabel();
+  subclassButton.classList.toggle("is-active", selectedSubclass() !== "");
+  if (!$("#class-menu").hidden) buildClassMenu();
+  if (!$("#subclass-menu").hidden) buildSubclassMenu();
+}
+
+function pickerRow({ label, selected = false, hasSubmenu = false, disabled = false, onSelect }) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "picker-row";
+  if (disabled) {
+    row.disabled = true;
+    row.setAttribute("role", "menuitem");
+    row.setAttribute("aria-disabled", "true");
+    row.classList.add("is-disabled");
+  } else if (hasSubmenu) {
+    row.setAttribute("role", "menuitem");
+    row.setAttribute("aria-haspopup", "menu");
+    row.setAttribute("aria-expanded", "false");
+  } else {
+    row.setAttribute("role", "menuitemradio");
+    row.setAttribute("aria-checked", String(Boolean(selected)));
+  }
+  if (selected) row.classList.add("is-selected");
+  const text = document.createElement("span");
+  text.className = "picker-row-label";
+  text.textContent = label;
+  row.append(text);
+  if (hasSubmenu) {
+    const arrow = document.createElement("span");
+    arrow.className = "picker-row-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = ">";
+    row.append(arrow);
+  }
+  if (!disabled && onSelect) row.addEventListener("click", onSelect);
+  return row;
+}
+
+function buildClassMenu() {
+  const menu = $("#class-menu");
+  menu.textContent = "";
+  const anyRow = pickerRow({
+    label: "Any class",
+    selected: selectedClass() === "",
+    onSelect: () => chooseClass(""),
+  });
+  anyRow.addEventListener("mouseenter", () => {
+    cancelHideTimer();
+    hideSubmenu();
+  });
+  anyRow.addEventListener("focus", () => {
+    cancelHideTimer();
+    hideSubmenu();
+  });
+  menu.append(anyRow);
+
   for (const [id, name] of Object.entries(CLASS_NAMES)) {
-    const option = document.createElement("option");
-    option.value = id;
-    option.textContent = name;
-    select.append(option);
+    const hasSub = hasSubclasses(id);
+    const row = pickerRow({
+      label: name,
+      selected: selectedClass() === id,
+      hasSubmenu: hasSub,
+      onSelect: () => chooseClass(id),
+    });
+    if (hasSub) {
+      row.dataset.classId = id;
+      row.addEventListener("mouseenter", () => {
+        cancelHideTimer();
+        showSubmenuFor(id);
+      });
+      row.addEventListener("mouseleave", scheduleHideSubmenu);
+      row.addEventListener("focus", () => showSubmenuFor(id));
+    } else {
+      row.addEventListener("mouseenter", () => {
+        cancelHideTimer();
+        hideSubmenu();
+      });
+      row.addEventListener("focus", () => {
+        cancelHideTimer();
+        hideSubmenu();
+      });
+    }
+    menu.append(row);
   }
 }
 
-function syncSubclassFilter() {
-  const classID = $("#class-id").value;
-  const subclasses = SUBCLASSES[classID];
-  const selectField = $("#subclass-select-field");
-  const inputField = $("#subclass-input-field");
-  const select = $("#subclass-select");
-  if (subclasses) {
-    select.textContent = "";
-    const any = document.createElement("option");
-    any.value = "";
-    any.textContent = "Any subclass";
-    select.append(any);
-    for (const [id, name] of Object.entries(subclasses)) {
-      const option = document.createElement("option");
-      option.value = id;
-      option.textContent = name;
-      select.append(option);
-    }
-    $("#subclass-id").value = "";
-    selectField.hidden = false;
-    inputField.hidden = true;
-  } else {
-    select.textContent = "";
-    select.value = "";
-    $("#subclass-id").value = "";
-    selectField.hidden = true;
-    inputField.hidden = false;
+function appendSubclassRows(menu, classID, onSelect) {
+  menu.append(pickerRow({
+    label: "Any subclass",
+    selected: selectedClass() === classID && selectedSubclass() === "",
+    onSelect: () => onSelect(classID, ""),
+  }));
+  const list = SUBCLASSES[classID] || {};
+  for (const [id, name] of Object.entries(list)) {
+    menu.append(pickerRow({
+      label: name,
+      selected: selectedClass() === classID && selectedSubclass() === id,
+      onSelect: () => onSelect(classID, id),
+    }));
   }
-  updateFilterCount();
+  // Keep an unknown subclass from a shared link visible and selectable.
+  if (selectedClass() === classID && selectedSubclass() !== "" &&
+      !Object.prototype.hasOwnProperty.call(list, selectedSubclass())) {
+    menu.append(pickerRow({
+      label: `Subclass ${selectedSubclass()}`,
+      selected: true,
+      onSelect: () => onSelect(classID, selectedSubclass()),
+    }));
+  }
+}
+
+function buildSubmenuFor(classID) {
+  const submenu = $("#class-submenu");
+  submenu.textContent = "";
+  submenu.setAttribute("aria-label", `${CLASS_NAMES[classID] || classID} subclasses`);
+  const onSelect = (cls, sub) => chooseSubclass(cls, sub, "class");
+  appendSubclassRows(submenu, classID, onSelect);
+}
+
+function buildSubclassMenu() {
+  const menu = $("#subclass-menu");
+  menu.textContent = "";
+  if (selectedClass() === "") {
+    menu.append(pickerRow({ label: "Select a class first", disabled: true }));
+    return;
+  }
+  const onSelect = (cls, sub) => chooseSubclass(cls, sub, "subclass");
+  appendSubclassRows(menu, selectedClass(), onSelect);
+}
+
+function cancelHideTimer() {
+  if (classPicker.hideTimer) {
+    clearTimeout(classPicker.hideTimer);
+    classPicker.hideTimer = 0;
+  }
+}
+
+function syncSubmenuAria(classID) {
+  for (const row of document.querySelectorAll("#class-menu .picker-row[aria-haspopup]")) {
+    row.setAttribute("aria-expanded", String(Boolean(classID) && row.dataset.classId === classID));
+  }
+}
+
+function hideSubmenu() {
+  cancelHideTimer();
+  const submenu = $("#class-submenu");
+  if (!submenu || submenu.hidden) return;
+  submenu.hidden = true;
+  submenu.textContent = "";
+  classPicker.flyoutClass = "";
+  syncSubmenuAria("");
+}
+
+function scheduleHideSubmenu() {
+  if ($("#class-submenu").hidden) return;
+  cancelHideTimer();
+  classPicker.hideTimer = setTimeout(() => {
+    classPicker.hideTimer = 0;
+    hideSubmenu();
+  }, CLASS_SUBMENU_DELAY);
+}
+
+function positionSubmenu() {
+  const picker = $("#class-picker");
+  const menu = $("#class-menu");
+  const submenu = $("#class-submenu");
+  if (!picker || !menu || !submenu || submenu.hidden) return;
+  const pr = picker.getBoundingClientRect();
+  const mr = menu.getBoundingClientRect();
+  const sw = submenu.offsetWidth;
+  const sh = submenu.offsetHeight;
+  const margin = 8;
+  const gap = 2;
+  let left = mr.right - pr.left + gap;
+  if (mr.right + gap + sw > window.innerWidth - margin) {
+    const fitsLeft = mr.left - sw - gap >= margin;
+    left = fitsLeft
+      ? mr.left - pr.left - sw - gap
+      : Math.max(margin - pr.left, window.innerWidth - margin - pr.left - sw);
+  }
+  let top = mr.top - pr.top;
+  const overflowBottom = mr.top + sh - (window.innerHeight - margin);
+  if (overflowBottom > 0) top -= Math.min(overflowBottom, Math.max(0, top));
+  if (mr.top + top + sh > window.innerHeight - margin) {
+    top = window.innerHeight - margin - mr.top - sh;
+  }
+  top = Math.max(margin - pr.top, top);
+  submenu.style.left = `${Math.round(left)}px`;
+  submenu.style.top = `${Math.round(top)}px`;
+}
+
+function showSubmenuFor(classID) {
+  if ($("#class-menu").hidden) return;
+  cancelHideTimer();
+  const submenu = $("#class-submenu");
+  if (classPicker.flyoutClass !== classID || submenu.hidden) {
+    buildSubmenuFor(classID);
+    classPicker.flyoutClass = classID;
+    submenu.hidden = false;
+    syncSubmenuAria(classID);
+    positionSubmenu();
+  }
+}
+
+// Keep a dropdown inside the viewport: cap its height to the space below the
+// picker and open it upward when there is more room above.
+function positionDropdownMenu(menu) {
+  if (!menu || menu.hidden) return;
+  const picker = $("#class-picker");
+  if (!picker) return;
+  const pr = picker.getBoundingClientRect();
+  const margin = 8;
+  const gap = 4;
+  const below = Math.floor(window.innerHeight - pr.bottom - gap - margin);
+  const above = Math.floor(pr.top - gap - margin);
+  menu.classList.remove("open-up");
+  if (below < 220 && above > below) {
+    menu.classList.add("open-up");
+    menu.style.maxHeight = `${Math.max(120, Math.min(500, above))}px`;
+  } else {
+    menu.style.maxHeight = `${Math.max(120, Math.min(500, below))}px`;
+  }
+}
+
+function repositionOpenMenus() {
+  const classMenu = $("#class-menu");
+  const subclassMenu = $("#subclass-menu");
+  if (classMenu && !classMenu.hidden) positionDropdownMenu(classMenu);
+  if (subclassMenu && !subclassMenu.hidden) positionDropdownMenu(subclassMenu);
+  positionSubmenu();
+}
+
+function openClassMenu() {
+  closeMenus();
+  buildClassMenu();
+  $("#class-menu").hidden = false;
+  classPicker.open = "class";
+  $("#class-button").setAttribute("aria-expanded", "true");
+  positionDropdownMenu($("#class-menu"));
+}
+
+function openSubclassMenu() {
+  closeMenus();
+  buildSubclassMenu();
+  $("#subclass-menu").hidden = false;
+  classPicker.open = "subclass";
+  $("#subclass-button").setAttribute("aria-expanded", "true");
+  positionDropdownMenu($("#subclass-menu"));
+}
+
+function closeMenus() {
+  cancelHideTimer();
+  hideSubmenu();
+  const classMenu = $("#class-menu");
+  const subclassMenu = $("#subclass-menu");
+  if (classMenu) classMenu.hidden = true;
+  if (subclassMenu) subclassMenu.hidden = true;
+  classPicker.open = "";
+  const classButton = $("#class-button");
+  const subclassButton = $("#subclass-button");
+  if (classButton) classButton.setAttribute("aria-expanded", "false");
+  if (subclassButton) subclassButton.setAttribute("aria-expanded", "false");
+}
+
+function focusPickerButton(selector) {
+  const button = $(selector);
+  if (button) button.focus({ preventScroll: true });
+}
+
+function chooseClass(classID) {
+  closeMenus();
+  setClassSelection(classID, "");
+  applyFilters();
+  focusPickerButton("#class-button");
+}
+
+function chooseSubclass(classID, subclassID, source) {
+  closeMenus();
+  setClassSelection(classID, subclassID);
+  applyFilters();
+  focusPickerButton(source === "subclass" ? "#subclass-button" : "#class-button");
+}
+
+function initClassPicker() {
+  const classButton = $("#class-button");
+  const subclassButton = $("#subclass-button");
+  if (!classButton || !subclassButton) return;
+  classButton.addEventListener("click", () => {
+    if (classPicker.open === "class") closeMenus();
+    else openClassMenu();
+  });
+  subclassButton.addEventListener("click", () => {
+    if (classPicker.open === "subclass") closeMenus();
+    else openSubclassMenu();
+  });
+
+  const classMenu = $("#class-menu");
+  const classSubmenu = $("#class-submenu");
+  const subclassMenu = $("#subclass-menu");
+  classMenu.addEventListener("mouseenter", cancelHideTimer);
+  classMenu.addEventListener("mouseleave", scheduleHideSubmenu);
+  classSubmenu.addEventListener("mouseenter", cancelHideTimer);
+  classSubmenu.addEventListener("mouseleave", scheduleHideSubmenu);
+
+  for (const menu of [classMenu, classSubmenu, subclassMenu]) {
+    menu.addEventListener("keydown", (event) => {
+      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+      if (!keys.includes(event.key)) return;
+      const rows = [...menu.querySelectorAll(".picker-row:not(:disabled)")];
+      if (!rows.length) return;
+      event.preventDefault();
+      const current = rows.indexOf(document.activeElement);
+      let next;
+      if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = rows.length - 1;
+      else if (event.key === "ArrowDown") next = current < 0 ? 0 : (current + 1) % rows.length;
+      else next = current < 0 ? rows.length - 1 : (current - 1 + rows.length) % rows.length;
+      rows[next].focus();
+    });
+  }
+
+  const openers = [
+    [classButton, classMenu, "class", openClassMenu],
+    [subclassButton, subclassMenu, "subclass", openSubclassMenu],
+  ];
+  for (const [button, menu, name, open] of openers) {
+    button.addEventListener("keydown", (event) => {
+      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+      if (!keys.includes(event.key)) return;
+      event.preventDefault();
+      if (classPicker.open !== name) open();
+      const rows = [...menu.querySelectorAll(".picker-row:not(:disabled)")];
+      if (!rows.length) return;
+      const last = event.key === "ArrowUp" || event.key === "End";
+      rows[last ? rows.length - 1 : 0].focus();
+    });
+  }
+
+  document.addEventListener("click", (event) => {
+    if (!classPicker.open) return;
+    if (event.target.closest && event.target.closest("#class-filter")) return;
+    closeMenus();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !classPicker.open) return;
+    const target = classPicker.open === "subclass" ? "#subclass-button" : "#class-button";
+    closeMenus();
+    focusPickerButton(target);
+  });
+
+  const filters = $("#filters");
+  if (filters) {
+    filters.addEventListener("toggle", () => {
+      if (!filters.open) closeMenus();
+    });
+  }
+
+  window.addEventListener("resize", repositionOpenMenus);
+  renderClassPicker();
 }
 
 function resetFilters() {
@@ -2283,9 +2643,8 @@ function resetFilters() {
     input.checked = false;
   });
   $("#query").value = "";
-  $("#class-id").value = "";
-  $("#subclass-id").value = "";
-  $("#subclass-select").value = "";
+  closeMenus();
+  setClassSelection("", "");
   for (const selector of [
     "#min-ilvl", "#max-ilvl", "#min-req-level", "#max-req-level",
     "#min-price-gold", "#max-price-gold",
@@ -2298,7 +2657,6 @@ function resetFilters() {
   resetStatRows();
   $("#sort").value = "price";
   setSortDir(DEFAULT_SORT_DIR.price);
-  syncSubclassFilter();
   clearTimeout(searchTimer);
   clearTimeout(statTimer);
   applyFilters();
@@ -2350,7 +2708,7 @@ $("#search-form").addEventListener("submit", (event) => {
 
 for (const selector of [
   "#min-ilvl", "#max-ilvl", "#min-req-level", "#max-req-level",
-  "#min-price-gold", "#max-price-gold", "#subclass-id",
+  "#min-price-gold", "#max-price-gold",
 ]) {
   const input = $(selector);
   let timer;
@@ -2404,11 +2762,6 @@ $("#add-stat").addEventListener("click", () => {
   row.querySelector(".stat-key").focus();
 });
 
-$("#class-id").addEventListener("change", () => {
-  syncSubclassFilter();
-  applyFilters();
-});
-$("#subclass-select").addEventListener("change", applyFilters);
 $("#sort").addEventListener("change", () => {
   setSortDir(DEFAULT_SORT_DIR[$("#sort").value] || "asc");
   applyFilters();
@@ -2502,8 +2855,7 @@ $("#results").addEventListener("scroll", () => {
 $("#filters").open = window.innerWidth > 900;
 setSortDir(DEFAULT_SORT_DIR[$("#sort").value] || "asc");
 buildQualityFilters();
-buildClassFilter();
-syncSubclassFilter();
+initClassPicker();
 addStatRow();
 updateFilterCount();
 loadLive();
