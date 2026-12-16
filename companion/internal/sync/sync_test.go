@@ -123,3 +123,22 @@ func TestHeartbeatWritesOnlineAndOfflineStaysOffline(t *testing.T) {
 		t.Fatalf("offline status was overwritten after SetOnline(false):\n%s", content)
 	}
 }
+
+func TestIngestMetaFromCopiesSources(t *testing.T) {
+	meta := ingestMetaFrom(export.Meta{
+		ID:   2589,
+		Name: "Linen Cloth",
+		Sources: []export.Source{
+			{Kind: "vendor", Name: "Mia", Zone: "Elwynn"},
+			{Kind: "quest", Note: "reward"},
+		},
+	})
+	if len(meta.Sources) != 2 {
+		t.Fatalf("expected 2 sources, got %+v", meta.Sources)
+	}
+	if meta.Sources[0].Kind != "vendor" || meta.Sources[0].Name != "Mia" ||
+		meta.Sources[0].Zone != "Elwynn" || meta.Sources[1].Kind != "quest" ||
+		meta.Sources[1].Note != "reward" {
+		t.Fatalf("unexpected sources: %+v", meta.Sources)
+	}
+}

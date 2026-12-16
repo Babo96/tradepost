@@ -271,3 +271,168 @@ func TestLoadCompanionRequest(t *testing.T) {
 		t.Fatalf("unexpected companion request: %d", parsed.CompanionRequest)
 	}
 }
+
+func TestLoadItemSources(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_ITEMS = {
+  [2589] = { n = "Linen Cloth", q = 1, c = 7, s = 5, i = 132889 },
+  [12345] = { n = "Test Blade", q = 3, c = 2, s = 7, i = 135274 },
+}
+TRADEPOST_ITEM_DETAILS = {
+  [2589] = {
+    id = 2589, name = "Linen Cloth", quality = 1,
+    class_id = 7, subclass_id = 5, icon = 132889,
+    details = { lines = { { left = "Linen Cloth", right = "", type = 0 } } },
+  },
+  [777] = {
+    id = 777, name = "Detail Only", quality = 2,
+    class_id = 7, subclass_id = 5, icon = 132889,
+    details = { lines = { { left = "Detail Only", right = "", type = 0 } } },
+  },
+}
+TRADEPOST_META_BATCH = {
+  seq = 9,
+  count = 1,
+  items = {
+    {
+      id = 12345, name = "Test Blade", quality = 3,
+      class_id = 2, subclass_id = 7, icon = 135274,
+      details = { lines = { { left = "Test Blade", right = "", type = 0 } } },
+    },
+  },
+}
+TRADEPOST_ITEM_SOURCES = {
+  [2589] = {
+    "vendor\tMia Greymane\tElwynn Forest\t",
+    "quest\tQuest Giver\t\tchoice",
+    "quest\tQuest Giver\t\tchoice",
+    "loot\tWolves\tElwynn Forest\t",
+    "bogus\tIgnored\t\t",
+  },
+  [12345] = "craft\tBlacksmith\tStormwind City\trecipe",
+  [777] = { "loot\tChest\t\t" },
+  [999] = { "vendor\tNobody\t\t" },
+  bad = { "vendor\tBad\t\t" },
+}
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(loaded.Items))
+	}
+	var cloth Meta
+	for _, item := range loaded.Items {
+		if item.ID == 2589 {
+			cloth = item
+		}
+	}
+	if len(cloth.Sources) != 3 {
+		t.Fatalf("expected 3 deduped/sorted sources, got %+v", cloth.Sources)
+	}
+	want := []Source{
+		{Kind: "loot", Name: "Wolves", Zone: "Elwynn Forest"},
+		{Kind: "quest", Name: "Quest Giver", Note: "choice"},
+		{Kind: "vendor", Name: "Mia Greymane", Zone: "Elwynn Forest"},
+	}
+	for i := range want {
+		if cloth.Sources[i] != want[i] {
+			t.Fatalf("source %d = %+v, want %+v", i, cloth.Sources[i], want[i])
+		}
+	}
+
+	// Details receive sources by ID, including IDs absent from TRADEPOST_ITEMS.
+	if len(loaded.Details) != 2 {
+		t.Fatalf("expected 2 details, got %d", len(loaded.Details))
+	}
+	for _, detail := range loaded.Details {
+		switch detail.ID {
+		case 2589:
+			if len(detail.Sources) != 3 {
+				t.Fatalf("detail 2589 sources: %+v", detail.Sources)
+			}
+		case 777:
+			if len(detail.Sources) != 1 || detail.Sources[0].Kind != "loot" {
+				t.Fatalf("detail 777 sources: %+v", detail.Sources)
+			}
+		}
+	}
+
+	// Batch items receive sources from either list or single-string entries.
+	if loaded.MetaBatch == nil || len(loaded.MetaBatch.Items) != 1 {
+		t.Fatalf("unexpected batch: %+v", loaded.MetaBatch)
+	}
+	batchItem := loaded.MetaBatch.Items[0]
+	if len(batchItem.Sources) != 1 || batchItem.Sources[0].Kind != "craft" ||
+		batchItem.Sources[0].Name != "Blacksmith" || batchItem.Sources[0].Note != "recipe" {
+		t.Fatalf("batch sources: %+v", batchItem.Sources)
+	}
+
+	without := cloth
+	without.Sources = nil
+	if cloth.Hash() == without.Hash() {
+		t.Fatal("expected sources to affect metadata hash")
+	}
+	first := cloth.Hash()
+	again := cloth
+	again.Sources = append([]Source(nil), cloth.Sources...)
+	if first != again.Hash() {
+		t.Fatal("expected stable metadata hash with sources")
+	}
+}
+
+func TestLoadItemSourcesMalformed(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_ITEMS = {
+  [2589] = { n = "Linen Cloth", q = 1, c = 7, s = 5, i = 132889 },
+}
+TRADEPOST_ITEM_SOURCES = {
+  [2589] = { "", "invalid\tName\t\t", "\t\t\t", 12, { "vendor\tNested\t\t" } },
+}
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Items) != 1 || len(loaded.Items[0].Sources) != 0 {
+		t.Fatalf("expected malformed entries ignored, got %+v", loaded.Items)
+	}
+}
+
+func TestLoadDataItemsCompactStrings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_ITEMS = {
+  ["2589"] = "Linen Cloth\t132889\t7\t5\t1",
+  ["12345"] = "Test Blade\t135274\t2\t7\t3",
+  ["bad"] = "not enough fields",
+}
+TRADEPOST_ITEM_SOURCES = {
+  [2589] = { "vendor\tMia\tElwynn\t" },
+}
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Items) != 2 {
+		t.Fatalf("expected 2 compact items, got %+v", loaded.Items)
+	}
+	if loaded.Items[0].ID != 2589 || loaded.Items[0].Name != "Linen Cloth" ||
+		loaded.Items[0].Icon != 132889 || loaded.Items[0].Quality != 1 ||
+		len(loaded.Items[0].Sources) != 1 || loaded.Items[0].Sources[0].Kind != "vendor" {
+		t.Fatalf("unexpected compact item: %+v", loaded.Items[0])
+	}
+}
