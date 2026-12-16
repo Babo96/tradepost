@@ -98,6 +98,36 @@ local function activate(content)
   end
 end
 
+local function hideOwn()
+  if state and state.content then
+    pcall(state.content.Hide, state.content)
+  end
+  if state and state.tab then
+    deselectTab(state.tab)
+  end
+end
+
+local function hookOtherTabs()
+  if not state or state.mode ~= "fallback" or not state.tab then
+    return
+  end
+  local ah = state.ah
+  if type(ah) ~= "table" or type(ah.Tabs) ~= "table" then
+    return
+  end
+  state.hookedTabs = state.hookedTabs or {}
+  for _, other in ipairs(ah.Tabs) do
+    if other ~= state.tab and not state.hookedTabs[other] then
+      state.hookedTabs[other] = true
+      if type(other.HookScript) == "function" then
+        pcall(other.HookScript, other, "OnClick", function()
+          hideOwn()
+        end)
+      end
+    end
+  end
+end
+
 local function createContent(ah)
   local ok, content = pcall(CreateFrame, "Frame", CONTENT_FRAME_NAME, ah)
   if not ok or not content then
@@ -114,7 +144,7 @@ local function createContent(ah)
       level = l
     end
   end
-  pcall(content.SetFrameLevel, content, level + 20)
+  pcall(content.SetFrameLevel, content, level + 30)
   if type(content.EnableMouse) == "function" then
     pcall(content.EnableMouse, content, true)
   end
@@ -209,6 +239,7 @@ local function fitTab()
     return
   end
   repositionTab()
+  hookOtherTabs()
   local ah = state.ah
   local scale = 1
   if type(ah) == "table" and type(ah.GetScale) == "function" then
@@ -253,6 +284,7 @@ local function onTabClick()
     local ok, shown = pcall(content.IsShown, content)
     wasShown = ok and shown and true or false
   end
+  hookOtherTabs()
   pcall(content.Show, content)
   -- If it was already shown, OnShow does not fire; refresh explicitly so a
   -- browser detached via /tradepost browse gets re-embedded.
@@ -268,12 +300,7 @@ local function installDisplayModeHook(ah)
   state.modeHooked = true
   pcall(hooksecurefunc, ah, "SetDisplayMode", function(_, mode)
     if type(mode) == "table" and #mode > 0 then
-      if state.content then
-        pcall(state.content.Hide, state.content)
-      end
-      if state.tab then
-        deselectTab(state.tab)
-      end
+      hideOwn()
     end
   end)
 end
@@ -288,6 +315,7 @@ local function installFallbackHooks(ah, tab)
   if type(hooksecurefunc) == "function" then
     pcall(hooksecurefunc, ah, "SetScale", fitTab)
   end
+  hookOtherTabs()
 end
 
 local function ensureTab(ah)
