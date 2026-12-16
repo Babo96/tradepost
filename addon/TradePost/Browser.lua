@@ -2160,7 +2160,17 @@ function TP:CreateBrowser()
 
   local function setFontObject(target, fontObject)
     if target and target.SetFontObject then
+      -- Reapply the FontString's current color after changing the font object
+      -- so state-specific colors (muted status, cream rows, gold labels) stay
+      -- intact when switching between normal and compact typography.
+      local r, g, b, a
+      if target.GetTextColor then
+        r, g, b, a = target:GetTextColor()
+      end
       target:SetFontObject(fontObject)
+      if r and target.SetTextColor then
+        target:SetTextColor(r, g, b, a or 1)
+      end
     end
   end
 
