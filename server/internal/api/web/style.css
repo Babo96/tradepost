@@ -354,6 +354,9 @@ main {
 .status { color: var(--muted); font-size: 13px; }
 
 .results { max-height: 68vh; overflow: auto; }
+.items-table { min-width: 640px; }
+.items-table th { white-space: nowrap; }
+.items-table .item-name { overflow-wrap: anywhere; }
 
 /* ---------- Filters ---------- */
 
@@ -774,6 +777,11 @@ main {
 }
 .card-price .card-price-main strong { color: var(--gold); }
 .card-price .card-price-main span { color: var(--gold); opacity: .8; }
+.card-price .price-na strong,
+.card-price .price-dash strong { color: var(--muted); font-weight: 600; }
+.card-price .price-na span { color: var(--muted); opacity: .85; }
+.card-price .vendor-sell strong { color: #7fd6a4; }
+.card-price .vendor-buy strong { color: #8db9ea; }
 
 .card-sources {
   margin-top: 8px;
@@ -986,7 +994,10 @@ tr.row:focus-visible {
   .page-label { margin-left: 0; }
   .page-of { margin-left: auto; }
   .item-card { width: min(300px, calc(100vw - 16px)); }
-  th:nth-child(4), td:nth-child(4) { display: none; }
+  .items-table { min-width: 480px; }
+  .items-table th:nth-child(6), .items-table td:nth-child(6),
+  .items-table th:nth-child(7), .items-table td:nth-child(7) { display: none; }
+  .items-table th, .items-table td { padding-left: 6px; padding-right: 6px; }
 }
 
 @media (max-width: 420px) {
@@ -1026,11 +1037,12 @@ tr.row.active { background: #1e2b3a; box-shadow: inset 3px 0 var(--gold); }
 .item-sub-hint { color: #c9b06a; }
 .price { color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price.not-auction {
-  color: #c79a4b;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: .2px;
+  color: #566273;
+  font-weight: 500;
 }
+.price-dash { color: #566273; font-weight: 500; }
+.price.vendor-sell { color: #7fd6a4; }
+.price.vendor-buy { color: #8db9ea; }
 .qty, .age { color: var(--muted); white-space: nowrap; }
 tr.row.non-auction .qty,
 tr.row.non-auction .age { color: #566273; }
@@ -1062,6 +1074,26 @@ tr.row.non-auction .age { color: #566273; }
 }
 .detail .current strong { display: block; color: var(--gold); font-size: 18px; }
 .detail .current span { color: var(--muted); font-size: 12px; }
+.detail .current .price-na strong,
+.detail .current .price-dash strong { color: var(--muted); font-weight: 600; }
+.detail .current .price-na span { color: #6b7787; }
+.detail .current .vendor-sell strong { color: #7fd6a4; }
+.detail .current .vendor-buy strong { color: #8db9ea; }
+
+.detail-meta {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #10161e;
+}
+.detail-meta .card-sub { margin-top: 0; }
+.detail-meta .card-line:first-child { margin-top: 0; }
+.detail-meta .card-pre { max-height: 220px; }
+.detail-meta .card-loading { margin-top: 0; }
+.detail .detail-sources { margin: 0 0 14px; }
+.detail .detail-sources:empty { display: none; }
+.detail .detail-sources .card-sources { margin: 0; }
 
 /* Variant block sits between the current price and the watch button. */
 .detail .variants {
