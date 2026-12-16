@@ -870,6 +870,10 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 	if interval < 5*time.Second {
 		interval = 60 * time.Second
 	}
+	// Keep the status and ring heartbeats fresh even while a large
+	// SavedVariables parse or a slow server sync is blocking the main loop.
+	go s.heartbeatLoop(ctx)
+
 	_ = s.Sync(ctx)
 
 	// The addon calls C_AddOns.SaveAddOns() after a scan, so watching the
@@ -882,7 +886,6 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 		lastMod = info.ModTime()
 	}
 	lastFull := time.Now()
-	lastHeartbeat := time.Now()
 
 	for {
 		select {
@@ -891,12 +894,6 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 		case <-ticker.C:
 			if ctx.Err() != nil {
 				return
-			}
-			// Independent of sync success: keep the status addon's heartbeat
-			// fresh so the game does not treat the companion as stale.
-			if time.Since(lastHeartbeat) >= time.Minute {
-				s.Heartbeat()
-				lastHeartbeat = time.Now()
 			}
 			s.maybeRefreshLoginCode(ctx)
 			info, err := os.Stat(s.savedVariablesPath())
@@ -910,6 +907,26 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) {
 					}
 					lastFull = time.Now()
 				}
+			}
+		}
+	}
+}
+
+func (s *Service) heartbeatLoop(ctx context.Context) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	lastHeartbeat := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			if time.Since(lastHeartbeat) >= time.Minute {
+				s.Heartbeat()
+				lastHeartbeat = time.Now()
 			}
 		}
 	}
