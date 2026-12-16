@@ -311,6 +311,89 @@ func TestSourcesAreAdditive(t *testing.T) {
 	}
 }
 
+func TestSourceVendorPrice(t *testing.T) {
+	srv, _ := newTestServer(t)
+	client := enroll(t, srv)
+
+	body := `{"v":1,"scans":[],"items":[{"id":2589,"name":"Linen Cloth","quality":1,"class_id":7,"subclass_id":5,"icon":1,
+	  "sources":[{"kind":"vendor","name":"Vendor","zone":"Elwynn Forest","price":5000}]}]}`
+	rec := postIngest(t, srv, client.Token, body)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("ingest status %d: %s", rec.Code, rec.Body.String())
+	}
+
+	items, total := searchJSON(t, srv, "market="+testMarket+"&q=linen")
+	if total != 1 || len(items) != 1 || len(items[0].Sources) != 1 {
+		t.Fatalf("unexpected search result total=%d items=%+v", total, items)
+	}
+	if got := items[0].Sources[0]; got.Price != 5000 || got.Kind != "vendor" || got.Zone != "Elwynn Forest" {
+		t.Fatalf("search source = %+v, want price 5000", got)
+	}
+
+	detail := detailJSON(t, srv, testMarket, "i:2589")
+	if len(detail.Sources) != 1 || detail.Sources[0].Price != 5000 {
+		t.Fatalf("detail sources = %+v, want price 5000", detail.Sources)
+	}
+
+	neg := `{"v":1,"scans":[],"items":[{"id":2589,"name":"Linen Cloth","quality":1,"class_id":7,"subclass_id":5,"icon":1,
+	  "sources":[{"kind":"vendor","name":"Vendor","zone":"Elwynn Forest","price":-5}]}]}`
+	rec = postIngest(t, srv, client.Token, neg)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("negative price status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSourceVendorPriceAdditiveUpdate(t *testing.T) {
+	srv, _ := newTestServer(t)
+	client := enroll(t, srv)
+
+	ingest := func(price int) {
+		t.Helper()
+		body := fmt.Sprintf(`{"v":1,"scans":[],"items":[{"id":2589,"name":"Linen Cloth","quality":1,"class_id":7,"subclass_id":5,"icon":1,
+		  "sources":[{"kind":"vendor","name":"Vendor","zone":"Elwynn Forest","price":%d}]}]}`, price)
+		rec := postIngest(t, srv, client.Token, body)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("ingest status %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+	assertPrice := func(want int64) {
+		t.Helper()
+		items, total := searchJSON(t, srv, "market="+testMarket+"&q=linen")
+		if total != 1 || len(items) != 1 || len(items[0].Sources) != 1 {
+			t.Fatalf("unexpected search result total=%d items=%+v", total, items)
+		}
+		if got := items[0].Sources[0].Price; got != want {
+			t.Fatalf("search source price = %d, want %d", got, want)
+		}
+		detail := detailJSON(t, srv, testMarket, "i:2589")
+		if len(detail.Sources) != 1 || detail.Sources[0].Price != want {
+			t.Fatalf("detail sources = %+v, want price %d", detail.Sources, want)
+		}
+	}
+
+	ingest(5000)
+	assertPrice(5000)
+	ingest(0)
+	assertPrice(5000)
+	ingest(6000)
+	assertPrice(6000)
+}
+
+func TestNormalizeSourcesDedupePrice(t *testing.T) {
+	got, ok := normalizeSources([]store.ItemSource{
+		{Kind: "vendor", Name: "Vendor", Price: 5000},
+		{Kind: "vendor", Name: "Vendor", Price: 0},
+		{Kind: "vendor", Name: "Vendor", Price: 6000},
+		{Kind: "vendor", Name: "Vendor", Price: 0},
+	})
+	if !ok || len(got) != 1 || got[0].Price != 6000 {
+		t.Fatalf("normalizeSources = %+v ok=%v, want single source price 6000", got, ok)
+	}
+	if _, ok := normalizeSources([]store.ItemSource{{Kind: "vendor", Name: "Vendor", Price: -1}}); ok {
+		t.Fatal("normalizeSources accepted negative price")
+	}
+}
+
 func TestSourceIngestValidation(t *testing.T) {
 	srv, _ := newTestServer(t)
 	client := enroll(t, srv)
@@ -333,6 +416,7 @@ func TestSourceIngestValidation(t *testing.T) {
 		{"overlong note", `{"id":1,"name":"Item","quality":1,"class_id":1,"subclass_id":1,"icon":1,"sources":[{"kind":"vendor","name":"Vendor","note":"` + strings.Repeat("x", 161) + `"}]}`},
 		{"control in name", `{"id":1,"name":"Item","quality":1,"class_id":1,"subclass_id":1,"icon":1,"sources":[{"kind":"vendor","name":"Ven\u0001dor"}]}`},
 		{"control in note", `{"id":1,"name":"Item","quality":1,"class_id":1,"subclass_id":1,"icon":1,"sources":[{"kind":"vendor","name":"Vendor","note":"a\u007fb"}]}`},
+		{"negative price", `{"id":1,"name":"Item","quality":1,"class_id":1,"subclass_id":1,"icon":1,"sources":[{"kind":"vendor","name":"Vendor","price":-1}]}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

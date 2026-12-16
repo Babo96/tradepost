@@ -119,10 +119,11 @@ type ItemMeta struct {
 
 // ItemSource is one place an item can be obtained outside the auction house.
 type ItemSource struct {
-	Kind string `json:"kind"`
-	Name string `json:"name,omitempty"`
-	Zone string `json:"zone,omitempty"`
-	Note string `json:"note,omitempty"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name,omitempty"`
+	Zone  string `json:"zone,omitempty"`
+	Note  string `json:"note,omitempty"`
+	Price int64  `json:"price,omitempty"`
 }
 
 // StatFilter constrains the numeric value of a single item stat.

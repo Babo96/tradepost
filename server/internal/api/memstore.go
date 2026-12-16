@@ -348,14 +348,17 @@ func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error 
 
 func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource) {
 	type sourceKey struct{ kind, name, zone, note string }
-	seen := map[sourceKey]bool{}
+	seen := map[sourceKey]int{}
 	merged := make([]store.ItemSource, 0, len(m.sources[id])+len(incoming))
 	for _, source := range append(append([]store.ItemSource{}, m.sources[id]...), incoming...) {
 		key := sourceKey{source.Kind, source.Name, source.Zone, source.Note}
-		if seen[key] {
+		if idx, ok := seen[key]; ok {
+			if source.Price != 0 {
+				merged[idx].Price = source.Price
+			}
 			continue
 		}
-		seen[key] = true
+		seen[key] = len(merged)
 		merged = append(merged, source)
 	}
 	sort.Slice(merged, func(i, j int) bool {
