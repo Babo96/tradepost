@@ -8,6 +8,21 @@ A minimal icon, similar in spirit to the Dungeon Journal button, opens a
 searchable auction-data window fed by the same local/live/central sources as
 the tooltips.
 
+## Current additions
+
+- **Auction House tab:** `AuctionTab.lua` adds a native **TradePost** tab in the
+  Auction House frame beside the Blizzard tabs (and OneForAll's fallback tab)
+  that embeds the same browser. It uses `LibAHTab-1-0` when available and
+  otherwise Blizzard's `AuctionHouseFrameDisplayModeTabTemplate`; selecting
+  another tab hides it, closing/reopening the AH reuses it.
+- **Fuzzy full-text search:** a persisted **Fuzzy** checkbox next to the search
+  box matches item names plus all tooltip/description lines from
+  `TRADEPOST_ITEM_DETAILS` (all whitespace terms in any order). Category and
+  other filters are applied first, and lowercased searchable text is cached per
+  item ID and only rebuilt when item details change, keeping typing responsive.
+  Unchecked search remains the original name/item-ID/key search. Blizzard's
+  default AH search is unchanged.
+
 ## Original implementation (0.1.0)
 
 - Minimap TradePost button; left click toggles the window, `/tradepost browse` also works.

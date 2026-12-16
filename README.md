@@ -25,7 +25,7 @@ already makes.
 | In game | On the website |
 | --- | --- |
 | Price, quantity and age in item tooltips | Search with rarity, class, slot, level, price and stat filters |
-| A searchable browser with history and watchlist | Text-only item cards with tooltips, stats and resistances |
+| Searchable browser with fuzzy full-text search, watchlist and a TradePost Auction House tab | Text-only item cards with tooltips, stats and resistances |
 | Auctionator price bridge (read-only) | 12 h, 7 d and all-time price history |
 | Multi-character support (Horde/Alliance, PvE/PvP) | Watchlist sync per character |
 | Optional one-time website login code | Market comparison and live contributor count |
