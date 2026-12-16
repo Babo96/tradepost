@@ -10,14 +10,214 @@ local BROWSER_HEIGHT = 640
 local LIST_WIDTH = 528
 local DEFAULT_ICON = 134400 -- inv_misc_questionmark
 
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
+
 local BROWSER_BACKDROP = {
-  bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-  edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+  bgFile = WHITE_TEXTURE,
+  edgeFile = WHITE_TEXTURE,
   tile = true,
-  tileSize = 32,
-  edgeSize = 32,
-  insets = { left = 11, right = 12, top = 12, bottom = 11 },
+  tileSize = 8,
+  edgeSize = 1,
+  insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
+
+-- Warm dark + muted gold palette matching OneForAll's "Gold Modern" look.
+local STYLE = {
+  windowBg = { 0.055, 0.047, 0.040, 0.98 },
+  cardBg = { 0.045, 0.040, 0.035, 0.55 },
+  sunkenBg = { 0.045, 0.040, 0.035, 0.98 },
+  gold = { 0.72, 0.50, 0.16, 0.85 },
+  goldDim = { 0.45, 0.36, 0.20, 0.55 },
+  goldBright = { 0.95, 0.82, 0.50, 1 },
+  goldAccent = { 0.95, 0.75, 0.30, 1 },
+  goldHot = { 1.00, 0.93, 0.66, 1 },
+  goldText = { 0.95, 0.78, 0.34, 1 },
+  headerGold = { 0.78, 0.60, 0.30, 1 },
+  hover = { 0.78, 0.55, 0.18, 0.18 },
+  rowHover = { 0.78, 0.55, 0.18, 0.12 },
+  selected = { 0.22, 0.155, 0.055, 0.98 },
+  cream = { 0.92, 0.84, 0.66, 1 },
+  rowMeta = { 0.70, 0.65, 0.56, 1 },
+  placeholder = { 0.62, 0.55, 0.45, 0.85 },
+  buttonBg = { 0.075, 0.065, 0.050, 0.98 },
+  buttonPressed = { 0.11, 0.085, 0.050, 1.0 },
+  status = { 0.66, 0.59, 0.45, 1 },
+  starOff = { 0.48, 0.42, 0.34, 1 },
+  track = { 0.055, 0.047, 0.040, 1 },
+  thumb = { 0.78, 0.58, 0.22, 1 },
+}
+
+local function setColor(texture, color)
+  texture:SetColorTexture(color[1], color[2], color[3], color[4])
+end
+
+local function applyStandaloneBackdrop(frame)
+  frame:SetBackdrop(BROWSER_BACKDROP)
+  if frame.SetBackdropColor then
+    frame:SetBackdropColor(STYLE.windowBg[1], STYLE.windowBg[2], STYLE.windowBg[3], STYLE.windowBg[4])
+  end
+  if frame.SetBackdropBorderColor then
+    frame:SetBackdropBorderColor(STYLE.gold[1], STYLE.gold[2], STYLE.gold[3], STYLE.gold[4])
+  end
+end
+
+-- Flat dark button with a 1px gold border, gold label and subtle gold hover
+-- highlight. Mirrors the button look of OneForAll's plugin pages.
+local function createGoldButton(parent, width, height, text)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(width, height)
+
+  local edge = button:CreateTexture(nil, "BACKGROUND")
+  edge:SetAllPoints()
+  setColor(edge, STYLE.gold)
+
+  local fill = button:CreateTexture(nil, "BORDER")
+  fill:SetPoint("TOPLEFT", 1, -1)
+  fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(fill, STYLE.buttonBg)
+
+  local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+  highlight:SetPoint("TOPLEFT", 1, -1)
+  highlight:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(highlight, STYLE.hover)
+  button:SetHighlightTexture(highlight)
+
+  local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  label:SetPoint("CENTER", 0, 0)
+  label:SetTextColor(STYLE.goldBright[1], STYLE.goldBright[2], STYLE.goldBright[3])
+  label:SetText(text or "")
+  button._text = text or ""
+  button.text = text or ""
+  if button.SetFontString then
+    button:SetFontString(label)
+  end
+
+  local active = false
+  local pressed = false
+  local function paint()
+    local fillColor = STYLE.buttonBg
+    if pressed then
+      fillColor = STYLE.buttonPressed
+    elseif active then
+      fillColor = STYLE.selected
+    end
+    setColor(fill, fillColor)
+    setColor(edge, active and STYLE.goldAccent or STYLE.gold)
+    setColor(label, active and STYLE.goldHot or STYLE.goldBright)
+  end
+  paint()
+
+  button.SetText = function(self, value)
+    value = value or ""
+    self._text = value
+    self.text = value
+    label:SetText(value)
+  end
+  button.GetText = function(self)
+    return self._text or ""
+  end
+  button.GetFontString = function()
+    return label
+  end
+  function button:SetActiveStyle(isActive)
+    active = isActive and true or false
+    paint()
+  end
+
+  button:SetScript("OnMouseDown", function(self)
+    if type(self.IsEnabled) ~= "function" or self:IsEnabled() then
+      pressed = true
+      paint()
+    end
+  end)
+  button:SetScript("OnMouseUp", function()
+    pressed = false
+    paint()
+  end)
+  return button
+end
+
+-- Plain dark/gold EditBox (no classic input template chrome).
+local function createGoldEdit(parent, width, height, inset)
+  local edit = CreateFrame("EditBox", nil, parent)
+  edit:SetSize(width, height)
+  edit:SetAutoFocus(false)
+
+  local edge = edit:CreateTexture(nil, "BACKGROUND")
+  edge:SetAllPoints()
+  setColor(edge, STYLE.gold)
+
+  local fill = edit:CreateTexture(nil, "BORDER")
+  fill:SetPoint("TOPLEFT", 1, -1)
+  fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(fill, STYLE.sunkenBg)
+
+  if edit.SetFontObject then
+    edit:SetFontObject("GameFontNormal")
+  end
+  if edit.SetTextColor then
+    edit:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3], STYLE.cream[4])
+  end
+  if edit.SetTextInsets then
+    local pad = inset or 8
+    edit:SetTextInsets(pad, pad, 0, 0)
+  end
+  edit:SetScript("OnEditFocusGained", function()
+    setColor(edge, STYLE.goldAccent)
+  end)
+  edit:SetScript("OnEditFocusLost", function()
+    setColor(edge, STYLE.gold)
+  end)
+  return edit
+end
+
+-- Compact dark checkbox with a thin gold border and a gold check mark.
+local function createGoldCheck(parent)
+  local checkbox = CreateFrame("CheckButton", nil, parent)
+  checkbox:SetSize(18, 18)
+
+  local edge = checkbox:CreateTexture(nil, "BACKGROUND")
+  edge:SetAllPoints()
+  setColor(edge, STYLE.gold)
+
+  local fill = checkbox:CreateTexture(nil, "BORDER")
+  fill:SetPoint("TOPLEFT", 1, -1)
+  fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(fill, STYLE.sunkenBg)
+
+  local check = checkbox:CreateTexture(nil, "ARTWORK")
+  check:SetPoint("TOPLEFT", 3, -3)
+  check:SetPoint("BOTTOMRIGHT", -3, 3)
+  check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  check:Hide()
+
+  local label = checkbox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  label:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
+  label:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3])
+  checkbox.Text = label
+  checkbox.check = check
+
+  local function paint()
+    local checked = checkbox:GetChecked() and true or false
+    if checked then
+      check:Show()
+      setColor(edge, STYLE.goldAccent)
+      setColor(fill, STYLE.selected)
+      setColor(label, STYLE.goldHot)
+    else
+      check:Hide()
+      setColor(edge, STYLE.gold)
+      setColor(fill, STYLE.sunkenBg)
+      setColor(label, STYLE.cream)
+    end
+  end
+  checkbox:SetScript("PostClick", paint)
+  if checkbox.SetChecked then
+    checkbox:SetChecked(false)
+  end
+  paint()
+  return checkbox
+end
 
 local function setUISpecialFrame(name, enabled)
   if type(UISpecialFrames) ~= "table" then
@@ -483,10 +683,10 @@ function TP:RefreshBrowser()
       row.name:SetTextColor(qualityColor(item.quality or 1))
       row.price:SetText(self:MoneyText(entry.p))
       row.meta:SetText(string.format(
-        "%s  |cff9ca3af%d|r%s",
+        "%s  |cffa99c84%d|r%s",
         self:AgeString(age),
         entry.q or 0,
-        self:SourceLabel(item.source) and ("  |cff60a5fa" .. self:SourceLabel(item.source) .. "|r") or ""
+        self:SourceLabel(item.source) and ("  |cffc9a45c" .. self:SourceLabel(item.source) .. "|r") or ""
       ))
       row.itemID = item.itemID
       row.itemLevel = item.ilvl
@@ -506,9 +706,9 @@ function TP:RefreshBrowser()
       local watched = self:IsWatched(item.key)
       row.star.text:SetText(watched and "★" or "☆")
       if watched then
-        row.star.text:SetTextColor(1, 0.82, 0.25)
+        row.star.text:SetTextColor(STYLE.goldAccent[1], STYLE.goldAccent[2], STYLE.goldAccent[3])
       else
-        row.star.text:SetTextColor(0.45, 0.5, 0.58)
+        row.star.text:SetTextColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
       end
       row:Show()
     else
@@ -568,30 +768,55 @@ function TP:CreateBrowser()
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetBackdrop(BROWSER_BACKDROP)
+  applyStandaloneBackdrop(frame)
   self.browser.frame = frame
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 20, -18)
   title:SetText(L["TradePost — Auction Data"])
+  title:SetTextColor(STYLE.goldText[1], STYLE.goldText[2], STYLE.goldText[3])
   frame.title = title
 
-  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -6, -6)
+  local topRule = frame:CreateTexture(nil, "ARTWORK")
+  topRule:SetPoint("TOPLEFT", 20, -40)
+  topRule:SetPoint("TOPRIGHT", -20, -40)
+  topRule:SetHeight(1)
+  setColor(topRule, STYLE.goldDim)
+
+  local close = createGoldButton(frame, 24, 24, "X")
+  close:SetPoint("TOPRIGHT", -10, -10)
+  local closeLabel = close:GetFontString()
+  if closeLabel and closeLabel.SetFontObject then
+    closeLabel:SetFontObject("GameFontNormalLarge")
+  end
+  close:SetScript("OnClick", function()
+    frame:Hide()
+  end)
   frame.close = close
 
-  local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
-  search:SetSize(390, 26)
+  local search = createGoldEdit(frame, 390, 26, 8)
   search:SetPoint("TOPLEFT", 20, -48)
-  search:SetAutoFocus(false)
-  -- Hook instead of SetScript so SearchBoxTemplate keeps its own placeholder
-  -- handling and hides the "Search" hint while typing.
-  search:HookScript("OnTextChanged", function(edit)
+  local placeholder = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  placeholder:SetPoint("LEFT", search, "LEFT", 9, 0)
+  placeholder:SetText(L["Search"])
+  placeholder:SetTextColor(
+    STYLE.placeholder[1], STYLE.placeholder[2], STYLE.placeholder[3], STYLE.placeholder[4])
+  local function updateSearchPlaceholder(edit)
+    local text = edit:GetText() or ""
+    if text == "" then
+      placeholder:Show()
+    else
+      placeholder:Hide()
+    end
+  end
+  updateSearchPlaceholder(search)
+  search:SetScript("OnTextChanged", function(edit)
     self.browser.query = edit:GetText() or ""
+    updateSearchPlaceholder(edit)
     self:FilterBrowser()
   end)
   local syncElapsed = 0
-  search:HookScript("OnUpdate", function(edit, elapsed)
+  search:SetScript("OnUpdate", function(edit, elapsed)
     syncElapsed = syncElapsed + elapsed
     if syncElapsed < 0.2 then
       return
@@ -600,24 +825,23 @@ function TP:CreateBrowser()
     local text = edit:GetText() or ""
     if text ~= self.browser.query then
       self.browser.query = text
+      updateSearchPlaceholder(edit)
       self:FilterBrowser()
     end
   end)
-  search:HookScript("OnEscapePressed", function(edit)
+  search:SetScript("OnEscapePressed", function(edit)
     edit:ClearFocus()
   end)
-  search:HookScript("OnEnterPressed", function(edit)
+  search:SetScript("OnEnterPressed", function(edit)
     edit:ClearFocus()
   end)
+  search.placeholder = placeholder
   frame.search = search
 
-  local sortButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  sortButton:SetSize(104, 24)
+  local sortButton = createGoldButton(frame, 104, 24, sortLabel(self.browser.sort))
   sortButton:SetPoint("TOPRIGHT", -78, -49)
-  sortButton:SetText(sortLabel(self.browser.sort))
 
-  local dirButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  dirButton:SetSize(52, 24)
+  local dirButton = createGoldButton(frame, 52, 24)
   dirButton:SetPoint("TOPRIGHT", -20, -49)
 
   local dirArrow = dirButton:CreateTexture(nil, "OVERLAY")
@@ -693,13 +917,12 @@ function TP:CreateBrowser()
     return values[index % #values + 1]
   end
 
-  local qualityButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  qualityButton:SetSize(140, 22)
+  local qualityButton = createGoldButton(frame, 140, 22, qualityLabel(self.browser.quality))
   qualityButton:SetPoint("TOPLEFT", 20, -80)
-  qualityButton:SetText(qualityLabel(self.browser.quality))
   qualityButton:SetScript("OnClick", function(button)
     self.browser.quality = cycleValue(QUALITY_VALUES, self.browser.quality)
     button:SetText(qualityLabel(self.browser.quality))
+    button:SetActiveStyle((self.browser.quality or -1) >= 0)
     self:FilterBrowser()
   end)
 
@@ -710,12 +933,10 @@ function TP:CreateBrowser()
     end
   end
 
-  local classButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  classButton:SetSize(150, 22)
+  local classButton = createGoldButton(frame, 150, 22)
   classButton:SetPoint("TOPLEFT", 166, -80)
 
-  local subclassButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  subclassButton:SetSize(162, 22)
+  local subclassButton = createGoldButton(frame, 162, 22)
   subclassButton:SetPoint("TOPLEFT", 322, -80)
 
   local subclassValues = { -1 }
@@ -750,8 +971,10 @@ function TP:CreateBrowser()
     self.browser.classID = cycleValue(classValues, self.browser.classID)
     self.browser.subclassID = -1
     button:SetText(classLabel(self.browser.classID))
+    button:SetActiveStyle((self.browser.classID or -1) >= 0)
     buildSubclasses()
     subclassButton:SetText(subclassLabel(-1))
+    subclassButton:SetActiveStyle(false)
     self:FilterBrowser()
   end)
   buildSubclasses()
@@ -759,11 +982,15 @@ function TP:CreateBrowser()
   subclassButton:SetScript("OnClick", function(button)
     self.browser.subclassID = cycleValue(subclassValues, self.browser.subclassID)
     button:SetText(subclassLabel(self.browser.subclassID))
+    button:SetActiveStyle((self.browser.subclassID or -1) >= 0)
     self:FilterBrowser()
   end)
+  qualityButton:SetActiveStyle((self.browser.quality or -1) >= 0)
+  classButton:SetActiveStyle((self.browser.classID or -1) >= 0)
+  subclassButton:SetActiveStyle((self.browser.subclassID or -1) >= 0)
 
   local function createFilterCheck(x, y, label, key)
-    local checkbox = CreateFrame("CheckButton", nil, frame, "InterfaceOptionsCheckButtonTemplate")
+    local checkbox = createGoldCheck(frame)
     checkbox:SetPoint("TOPLEFT", x, y)
     checkbox.Text:SetText(label)
     checkbox:SetScript("OnClick", function(button)
@@ -798,10 +1025,8 @@ function TP:CreateBrowser()
   end
 
   local function createFilterEdit(x, y, width, onChange)
-    local edit = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
-    edit:SetSize(width, 20)
+    local edit = createGoldEdit(frame, width, 20, 6)
     edit:SetPoint("TOPLEFT", x, y)
-    edit:SetAutoFocus(false)
     edit:SetMaxLetters(12)
     edit:SetScript("OnEscapePressed", function(box)
       box:ClearFocus()
@@ -832,18 +1057,29 @@ function TP:CreateBrowser()
     self:FilterBrowser()
   end)
 
+  local function styleFilterLabel(label)
+    label:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3])
+  end
+  local function styleColumnHeader(label)
+    label:SetTextColor(STYLE.headerGold[1], STYLE.headerGold[2], STYLE.headerGold[3])
+  end
+
   local ilvlLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ilvlLabel:SetPoint("TOPLEFT", 20, -113)
   ilvlLabel:SetText(L["ilvl"])
+  styleFilterLabel(ilvlLabel)
   local ilvlTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   ilvlTo:SetPoint("TOPLEFT", 105, -113)
   ilvlTo:SetText("–")
+  styleFilterLabel(ilvlTo)
   local priceLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   priceLabel:SetPoint("TOPLEFT", 176, -113)
   priceLabel:SetText(L["price (g)"])
+  styleFilterLabel(priceLabel)
   local priceTo = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   priceTo:SetPoint("TOPLEFT", 306, -113)
   priceTo:SetText("–")
+  styleFilterLabel(priceTo)
 
   local inStockCheck = createFilterCheck(398, -108, L["In stock"], "inStock")
   frame.filterInStock = inStockCheck
@@ -852,12 +1088,24 @@ function TP:CreateBrowser()
   local headerName = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerName:SetPoint("TOPLEFT", 52, -136)
   headerName:SetText(L["ITEM"])
+  styleColumnHeader(headerName)
   local headerPrice = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerPrice:SetPoint("TOPRIGHT", -256, -136)
   headerPrice:SetText(L["PRICE"])
+  styleColumnHeader(headerPrice)
   local headerMeta = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   headerMeta:SetPoint("TOPRIGHT", -114, -136)
   headerMeta:SetText(L["AGE / QTY"])
+  styleColumnHeader(headerMeta)
+
+  local listEdge = frame:CreateTexture(nil, "BACKGROUND")
+  listEdge:SetPoint("TOPLEFT", 16, -148)
+  listEdge:SetPoint("BOTTOMRIGHT", -48, 64)
+  setColor(listEdge, STYLE.goldDim)
+  local listCard = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+  listCard:SetPoint("TOPLEFT", 17, -149)
+  listCard:SetPoint("BOTTOMRIGHT", -49, 65)
+  setColor(listCard, STYLE.cardBg)
 
   local list = CreateFrame("Frame", nil, frame)
   list:SetPoint("TOPLEFT", 24, -152)
@@ -873,7 +1121,26 @@ function TP:CreateBrowser()
   slider:SetPoint("TOPLEFT", list, "TOPRIGHT", 10, 0)
   slider:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 10, 0)
   slider:SetWidth(16)
-  slider:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+  local trackEdge = slider:CreateTexture(nil, "BACKGROUND")
+  trackEdge:SetPoint("TOP", slider, "TOP", 0, 0)
+  trackEdge:SetPoint("BOTTOM", slider, "BOTTOM", 0, 0)
+  trackEdge:SetWidth(6)
+  setColor(trackEdge, STYLE.goldDim)
+  local track = slider:CreateTexture(nil, "BACKGROUND", nil, 1)
+  track:SetPoint("TOP", slider, "TOP", 0, 0)
+  track:SetPoint("BOTTOM", slider, "BOTTOM", 0, 0)
+  track:SetWidth(4)
+  setColor(track, STYLE.track)
+  slider:SetThumbTexture(WHITE_TEXTURE)
+  if type(slider.GetThumbTexture) == "function" then
+    local thumb = slider:GetThumbTexture()
+    if thumb then
+      if thumb.SetSize then
+        thumb:SetSize(10, 18)
+      end
+      thumb:SetVertexColor(STYLE.thumb[1], STYLE.thumb[2], STYLE.thumb[3], STYLE.thumb[4])
+    end
+  end
   slider:SetMinMaxValues(0, 1)
   slider:SetValueStep(1)
   slider:SetObeyStepOnDrag(true)
@@ -905,14 +1172,17 @@ function TP:CreateBrowser()
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     row.name:SetWidth(250)
     row.name:SetJustifyH("LEFT")
+    row.name:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3])
 
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.price:SetPoint("RIGHT", row, "RIGHT", -168, 0)
     row.price:SetJustifyH("RIGHT")
+    row.price:SetTextColor(STYLE.goldBright[1], STYLE.goldBright[2], STYLE.goldBright[3])
 
     row.meta = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.meta:SetPoint("RIGHT", row, "RIGHT", -26, 0)
     row.meta:SetJustifyH("RIGHT")
+    row.meta:SetTextColor(STYLE.rowMeta[1], STYLE.rowMeta[2], STYLE.rowMeta[3])
 
     row.alert = row:CreateTexture(nil, "OVERLAY")
     row.alert:SetSize(10, 10)
@@ -925,6 +1195,7 @@ function TP:CreateBrowser()
     row.star.text = row.star:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.star.text:SetPoint("CENTER")
     row.star.text:SetText("☆")
+    row.star.text:SetTextColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
     row.star:SetScript("OnClick", function(button)
       local parent = button:GetParent()
       if parent.itemKey then
@@ -941,7 +1212,11 @@ function TP:CreateBrowser()
       GameTooltip:Hide()
     end)
 
-    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local rowHover = row:CreateTexture(nil, "HIGHLIGHT")
+    rowHover:SetPoint("TOPLEFT", 0, 0)
+    rowHover:SetPoint("BOTTOMRIGHT", 0, 0)
+    setColor(rowHover, STYLE.rowHover)
+    row:SetHighlightTexture(rowHover)
     row:SetScript("OnEnter", function(button)
       if not button.itemID then
         return
@@ -974,10 +1249,17 @@ function TP:CreateBrowser()
   end
   self.browser.rows = rows
 
+  local bottomRule = frame:CreateTexture(nil, "ARTWORK")
+  bottomRule:SetPoint("BOTTOMLEFT", 20, 38)
+  bottomRule:SetPoint("BOTTOMRIGHT", -20, 38)
+  bottomRule:SetHeight(1)
+  setColor(bottomRule, STYLE.goldDim)
+
   local status = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   status:SetPoint("BOTTOMLEFT", 22, 16)
   status:SetPoint("BOTTOMRIGHT", -22, 16)
   status:SetJustifyH("LEFT")
+  status:SetTextColor(STYLE.status[1], STYLE.status[2], STYLE.status[3])
   self.browser.status = status
 
   setUISpecialFrame("TradePostBrowser", true)
@@ -1053,7 +1335,7 @@ function TP:UnembedBrowser()
   frame:SetPoint("CENTER")
   frame:SetSize(BROWSER_WIDTH, BROWSER_HEIGHT)
   frame:SetScale(1)
-  frame:SetBackdrop(BROWSER_BACKDROP)
+  applyStandaloneBackdrop(frame)
   if frame.close then
     frame.close:Show()
   end

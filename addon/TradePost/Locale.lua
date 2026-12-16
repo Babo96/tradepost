@@ -296,6 +296,7 @@ local de = {
   -- Browser -----------------------------------------------------------
   ["Item #%s"] = "Gegenstand #%s",
   ["TradePost — Auction Data"] = "TradePost — Auktionsdaten",
+  ["Search"] = "Suchen",
   ["Sort: price"] = "Sortierung: Preis",
   ["Sort: age"] = "Sortierung: Alter",
   ["Sort: quality"] = "Sortierung: Qualität",
