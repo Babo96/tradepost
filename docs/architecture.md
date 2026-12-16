@@ -13,7 +13,7 @@ companion is the bridge.
 | **Addon** (`addon/TradePost`) | Scans the auction house, keeps a local per-market database, renders tooltips, the in-game browser, watchlist, Auctionator bridge and settings. Applies the live ring deltas and the central data addon. |
 | **Data addon** (`TradePost_Data`) | Full price baseline for every known market. Written by the companion on startup and every 30 minutes; loaded by the game at login/reload. |
 | **Ring slots** (`TradePost_Data_XX`) | Load-on-demand addons that carry the 5-minute live price deltas for the active character's market. |
-| **Status addon** (`TradePost_Companion`) | A tiny addon with `TRADEPOST_COMPANION.online`, `addon_latest` and `addon_url`. It is written on companion start/stop, on a reload request, and when the update check finds a new addon release. No heartbeat. |
+| **Status addon** (`TradePost_Companion`) | A tiny addon with `TRADEPOST_COMPANION.online`, `updated`, `heartbeat`, `addon_latest` and `addon_url`. While running the companion refreshes `heartbeat` every 60 s; it writes online=false on stop, on a reload request, and when the update check finds a new addon release. Older companions without a heartbeat are accepted while online. |
 | **Companion** (`companion/`) | Go service on the player's machine. Setup wizard, local dashboard, SavedVariables parsing, uploads, snapshot/data-addon/ring writing, login codes, watchlist, metadata backfill and self-update. |
 | **Server** (`server/`) | Go + Postgres API. Async ingest queue, price aggregation, item metadata, search/filters, history, auth, watchlist, snapshots and the embedded website. |
 | **Website** (`https://tradepost.b4b0.de/`) | The same API's web UI: search, filters, stats, history, hover cards, market selector, watchlist and live contributor count. |
@@ -141,15 +141,22 @@ startup, every 6 windows (30 minutes), on a market change, or when more than
 few hundred bytes to a few tens of kilobytes. The default is 64 slots: 56 price windows (about 4 h 40 min) plus 8
 reserved for login codes; the slider allows up to 128.
 
-The **status addon** is the presence check, not a heartbeat. The companion
-writes `online = true` when it starts, `online = false` when it stops, once
-more when the addon writes `TRADEPOST_EXPORT.companionRequest` after a reload,
-and when its update check finds a new addon release (`addon_latest` +
-`addon_url`). The addon reads the flags once at login/reload. It compares
-`TP.version` to `addon_latest` and its TOC `## Interface` to
-`GetBuildInfo()`, and shows a chat/Settings update notice. Without the
-companion it shows a warning and disables live-only options; local scans,
-central data, the browser, watchlist and Auctionator bridge still work.
+The **status addon** is the presence check and carries a heartbeat. The
+companion writes `online = true` with a fresh `heartbeat` when it starts and
+refreshes the heartbeat every 60 seconds while the service is alive, writes
+`online = false` (without a heartbeat) when it stops, responds once when the
+addon writes `TRADEPOST_EXPORT.companionRequest` after a reload, and writes when
+its update check finds a new addon release (`addon_latest` + `addon_url`). The
+addon reads the flag at login/reload and re-evaluates freshness every 30
+seconds; a heartbeat older than 5 minutes is stale and the companion is treated
+as not detected. Older companions that never wrote a heartbeat are still
+accepted while `online = true`. It compares `TP.version` to `addon_latest` and
+its TOC `## Interface` to `GetBuildInfo()`, and shows a chat/Settings update
+notice. Without the companion it shows a browser warning banner and a chat
+warning (both can be disabled with the **Companion warning** setting or
+`/tradepost warning off`) and disables live-only options; local scans, central
+data, the browser, watchlist and Auctionator bridge still work. `/tradepost
+companion` prints detection diagnostics.
 
 The data addon is a login-time baseline and is refreshed on startup, every 30
 minutes. The 5-minute live data rides the ring.

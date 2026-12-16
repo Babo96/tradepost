@@ -48,9 +48,13 @@ The setup wizard opens at `http://127.0.0.1:8787/setup` (using `xdg-open`). Add
   SavedVariables change.
 - The data addon is refreshed on startup and every 30 minutes; the live ring
   carries the 5-minute updates.
-- The tiny `TradePost_Companion` status addon carries the `online` flag. No
-  heartbeat. If the companion is not running, the addon warns and disables
-  live-only options.
+- The tiny `TradePost_Companion` status addon carries the `online` flag and a
+  `heartbeat` that the companion refreshes every 60 seconds. A heartbeat older
+  than 5 minutes is treated as stale. If the companion is not running or is
+  stale, the addon shows a browser warning banner and a chat warning (disable
+  both with Settings → **Companion warning** or `/tradepost warning off`) and
+  disables live-only options. `/tradepost companion` shows detection
+  diagnostics.
 
 ## Run in the background
 

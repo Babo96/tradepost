@@ -12,19 +12,24 @@ TradePost is distributed in two ways:
 
 The addon works without the companion at a reduced level:
 
-- it prints a chat warning at login/reload that not all functionality is
-  available;
+- it shows a browser warning banner and prints a chat warning at login/reload
+  that not all functionality is available (both can be disabled with the
+  **Companion warning** setting or `/tradepost warning off`);
 - it disables the live price ring, web login and metadata backfill options in
   Settings;
 - local scans, the browser, tooltips from the central data addon, the watchlist,
   and the Auctionator bridge keep working.
 
 The companion installs a tiny **`TradePost_Companion`** status addon containing
-`TRADEPOST_COMPANION = { online = true/false }`. It is written once when the
-companion starts, once when it stops, and once when the addon writes
-`TRADEPOST_EXPORT.companionRequest` after a reload. There is **no heartbeat**;
-the addon checks the flag once at login/reload. A missing status addon is
-treated as "companion not running".
+`TRADEPOST_COMPANION = { online = true/false, updated = <unix>,
+heartbeat = <unix>, ... }`. The companion refreshes `heartbeat` every 60
+seconds while running and writes `online = false` without a heartbeat when it
+stops; it also responds to `TRADEPOST_EXPORT.companionRequest` after a reload.
+The addon checks the flag at login/reload and re-checks it every 30 seconds; a
+heartbeat older than 5 minutes is treated as stale. Older companions without a
+heartbeat field are still recognized while `online = true`. A missing status
+addon is treated as "companion not running". `/tradepost companion` prints
+detection diagnostics.
 
 The price data addon (`TradePost_Data`) is a login-time baseline refreshed on
 companion startup and every 30 minutes; the 5-minute live data rides the ring.

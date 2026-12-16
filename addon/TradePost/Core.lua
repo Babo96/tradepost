@@ -4,7 +4,7 @@ local function tr(key)
   return (TP.L and TP.L[key]) or key
 end
 TP.name = ADDON
-TP.version = "0.3.2"
+TP.version = "0.4.0"
 TP.atAuctionHouse = false
 
 function TP:Print(...)
@@ -91,7 +91,7 @@ function TP:OnLogin()
   end
   if not self:CompanionReady() then
     -- One small SavedVariables request per reload; the companion answers by
-    -- setting the status addon's online flag once. No heartbeat.
+    -- setting the status addon's online flag and heartbeat.
     TRADEPOST_EXPORT = TRADEPOST_EXPORT or {}
     TRADEPOST_EXPORT.companionRequest = time()
     self:WarnNoCompanion()

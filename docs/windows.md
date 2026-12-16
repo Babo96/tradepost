@@ -70,9 +70,13 @@ separate download.
   SavedVariables change (the client throttles writes; the addon retries).
 - The data addon is refreshed on companion startup and every 30 minutes. Live
   prices arrive in the 5-minute ring windows.
-- The tiny `TradePost_Companion` status addon carries the `online` flag. There
-  is no heartbeat. If the companion is not running, the addon warns once and
-  disables live-only options.
+- The tiny `TradePost_Companion` status addon carries the `online` flag and a
+  `heartbeat` that the companion refreshes every 60 seconds. A heartbeat older
+  than 5 minutes is treated as stale. If the companion is not running or is
+  stale, the addon shows a browser warning banner and a chat warning (disable
+  both with Settings → **Companion warning** or `/tradepost warning off`) and
+  disables live-only options. `/tradepost companion` shows detection
+  diagnostics.
 - The companion does not install a Windows service. Start it when you want to
   play, or place a shortcut in your startup folder.
 
