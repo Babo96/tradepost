@@ -80,11 +80,14 @@ TRADEPOST_COMPANION = {
   its TOC `## Interface` with `GetBuildInfo()` and shows a chat/Settings
   notice.
 
-The addon re-checks the flag and heartbeat age every 30 seconds while playing
-and at login/reload. A status with no heartbeat field (older companion builds
-that only wrote on events) is still treated as running while `online = true`.
-A heartbeat older than 5 minutes is treated as stale and the companion is not
-detected:
+The addon evaluates the flag and heartbeat when the status addon is loaded at
+login/reload (or loads later) and checks it again periodically, but WoW keeps
+that Lua table in memory and does not reload `Data.lua` when the companion
+rewrites it. The same loaded snapshot is therefore not aged out while the
+client stays logged in; `/reload` reads the newest heartbeat. A status with no
+heartbeat field (older companion builds that only wrote on events) is still
+treated as running while `online = true`. A loaded heartbeat older than 5
+minutes is treated as stale and the companion is not detected:
 
 ```lua
 if not self:CompanionReady() then

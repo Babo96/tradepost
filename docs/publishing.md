@@ -25,9 +25,12 @@ The companion installs a tiny **`TradePost_Companion`** status addon containing
 heartbeat = <unix>, ... }`. The companion refreshes `heartbeat` every 60
 seconds while running and writes `online = false` without a heartbeat when it
 stops; it also responds to `TRADEPOST_EXPORT.companionRequest` after a reload.
-The addon checks the flag at login/reload and re-checks it every 30 seconds; a
-heartbeat older than 5 minutes is treated as stale. Older companions without a
-heartbeat field are still recognized while `online = true`. A missing status
+The addon checks the flag and heartbeat when it loads the status addon at
+login/reload; a heartbeat older than 5 minutes is treated as stale. The loaded
+status table does not change while playing (the companion rewrites the file on
+disk; `/reload` picks it up), so the same snapshot is not re-aged in-session.
+Older companions without a heartbeat field are still recognized while
+`online = true`. A missing status
 addon is treated as "companion not running". `/tradepost companion` prints
 detection diagnostics.
 

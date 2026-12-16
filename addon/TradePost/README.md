@@ -17,9 +17,12 @@ The companion installs the generated `TradePost_Data` addon, the ring/auth
 slots, and a tiny `TradePost_Companion` status addon with `online`, `updated`
 and `heartbeat` fields plus the latest addon release
 (`addon_latest`/`addon_url`). The companion refreshes the heartbeat every 60
-seconds while running; the addon re-checks it every 30 seconds and treats a
-heartbeat older than 5 minutes as stale (for example after a crash). Older
-companion builds without a heartbeat are still accepted while `online = true`.
+seconds while running; when the client loads the status addon at login/reload
+the addon treats a heartbeat older than 5 minutes as stale (for example after a
+crash). WoW keeps the loaded status table in memory and does not reload it when
+the companion rewrites the file, so the same snapshot is not re-aged during the
+session; `/reload` picks up a newer heartbeat. Older companion builds without a
+heartbeat are still accepted while `online = true`.
 The addon warns in chat and Settings when a newer release is reported, or when
 its TOC `## Interface` is older than the client.
 

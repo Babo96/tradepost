@@ -53,9 +53,34 @@ local function isAddonLoaded(name)
   return false
 end
 
+local function statusSignature(status)
+  if type(status) ~= "table" then
+    return nil
+  end
+  return table.concat({
+    tostring(status.online),
+    tostring(status.updated),
+    tostring(status.heartbeat),
+    tostring(status.addon_latest),
+    tostring(status.addon_url),
+    tostring(status.share),
+    tostring(status.active_24h),
+  }, "|")
+end
+
 function TP:LoadCompanion()
   local status = TRADEPOST_COMPANION
   local present = type(status) == "table"
+  local signature = statusSignature(status)
+  if present and self.companion and self.companionSource == status
+    and self.companionSignature == signature then
+    -- WoW loads the status addon once per login/reload and keeps that Lua
+    -- table in memory; rewriting Data.lua on disk (the companion heartbeat)
+    -- does not update this table. Evaluate freshness on the loaded snapshot
+    -- and do not age the same snapshot out while the client stays logged in.
+    return self.companion
+  end
+
   local online = present and status.online == true
   local heartbeat = present and tonumber(status.heartbeat) or nil
   local updated = present and tonumber(status.updated) or nil
@@ -87,6 +112,8 @@ function TP:LoadCompanion()
     legacy = true
   end
 
+  self.companionSource = status
+  self.companionSignature = signature
   self.companion = {
     present = present,
     online = online,
@@ -105,6 +132,7 @@ function TP:LoadCompanion()
     active24 = present and tonumber(status.active_24h) or nil,
     addonLoaded = isAddonLoaded("TradePost_Companion"),
   }
+  return self.companion
 end
 
 function TP:CheckCompanion()

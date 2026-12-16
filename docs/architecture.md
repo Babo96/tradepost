@@ -149,10 +149,13 @@ refreshes the heartbeat every 60 seconds while the service is alive, writes
 `online = false` (without a heartbeat) when it stops, responds once when the
 addon writes `TRADEPOST_EXPORT.companionRequest` after a reload, and writes when
 its update check finds a new addon release (`addon_latest` + `addon_url`). The
-addon reads the flag at login/reload and re-evaluates freshness every 30
-seconds; a heartbeat older than 5 minutes is stale and the companion is treated
-as not detected. Older companions that never wrote a heartbeat are still
-accepted while `online = true`. It compares `TP.version` to `addon_latest` and
+addon evaluates freshness when it loads the status addon at login/reload (or
+when the status addon loads later); a heartbeat older than 5 minutes is stale
+and the companion is treated as not detected. WoW keeps the loaded status Lua
+table in memory and does not reload it when the companion rewrites Data.lua, so
+the same snapshot is not re-aged during the session; `/reload` reads a newer
+heartbeat. Older companions that never wrote a heartbeat are still accepted
+while `online = true`. It compares `TP.version` to `addon_latest` and
 its TOC `## Interface` to `GetBuildInfo()`, and shows a chat/Settings update
 notice. Without the companion it shows a browser warning banner and a chat
 warning (both can be disabled with the **Companion warning** setting or
