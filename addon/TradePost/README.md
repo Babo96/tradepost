@@ -76,9 +76,11 @@ auction browser is embedded directly in the OneForAll window page body and
 scaled to fit while keeping its 640x640 layout and compact typography.
 `/tradepost oneforall` opens that page; the minimap button and `/tradepost
 browse` open the browser standalone (or detach it from the OneForAll page if
-it is currently embedded). The standalone browser and the TradePost Auction
-House tab use normal Auction House-sized text; the OneForAll plugin page keeps
-the compact look. Detaching from OneForAll restores the normal-sized text.
+it is currently embedded). The standalone browser uses normal Auction
+House-sized text in its 640x640 window; the Auction House tab has a separate
+full-panel layout described below. The OneForAll plugin page keeps the compact
+look and 640x640 layout. Detaching from OneForAll restores the standalone
+window.
 
 Without OneForAll, or while OneForAll is disabled, TradePost behaves exactly as
 before and the standalone browser keeps working. OneForAll plugins cannot add
@@ -201,11 +203,15 @@ empty queries or when Fuzzy is off.
 
 A native **TradePost** tab is added to the Auction House screen next to the
 Blizzard tabs (and OneForAll's fallback tab). Selecting it embeds the same
-auction browser in the Auction House frame using normal Auction House-sized
-text, fills the window's dark/gold content panel, and refreshes market/live
-data when shown. Clicking a Blizzard
-or other addon tab switches away and hides the TradePost content; closing and
-reopening the AH reuses the same page/tab. When `LibAHTab-1-0` is loaded
+auction browser in a full-panel layout that fills the window's dark/gold
+content panel at scale 1: the redundant inner title/close chrome is hidden,
+the search and filter rows span the panel width, the item list and columns use
+the full panel width, and the footer status/warning banner sit along the
+bottom. The layout recalculates when the content panel is resized, and
+dropdown menus/submenus stay inside the panel bounds. Text uses normal Auction
+House sizing, and the dark/gold palette is kept. Clicking a Blizzard or other
+addon tab switches away and hides the TradePost content; closing and reopening
+the AH reuses the same page/tab. When `LibAHTab-1-0` is loaded
 (Auctionator/TSM-style tab management) it registers through that public API;
 otherwise it uses Blizzard's own `AuctionHouseFrameDisplayModeTabTemplate`.
 The Fuzzy search checkbox is available in the standalone browser, OneForAll
