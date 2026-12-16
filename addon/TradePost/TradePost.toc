@@ -36,3 +36,4 @@ Settings.lua
 Commands.lua
 OneForAll.lua
 AuctionTab.lua
+AHFuzzy.lua

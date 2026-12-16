@@ -40,6 +40,11 @@ local DEFAULTS = {
   -- words must match) instead of only the item name. Toggled by the Fuzzy
   -- checkbox in the auction browser.
   browserFuzzy = false,
+  -- Normal Auction House Buy search: fetch the selected category/filters and
+  -- filter locally by item name + TRADEPOST_ITEM_DETAILS tooltip text (all
+  -- words must match). Separate from browserFuzzy; toggled by the Fuzzy
+  -- checkbox next to the normal search box.
+  ahFuzzy = false,
 }
 
 -- Bumped when a default must be migrated for existing SavedVariables.
