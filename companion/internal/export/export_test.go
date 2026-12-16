@@ -304,7 +304,7 @@ TRADEPOST_META_BATCH = {
 }
 TRADEPOST_ITEM_SOURCES = {
   [2589] = {
-    "vendor\tMia Greymane\tElwynn Forest\t",
+    "vendor\tMia Greymane\tElwynn Forest\t\t1250",
     "quest\tQuest Giver\t\tchoice",
     "quest\tQuest Giver\t\tchoice",
     "loot\tWolves\tElwynn Forest\t",
@@ -338,7 +338,7 @@ TRADEPOST_ITEM_SOURCES = {
 	want := []Source{
 		{Kind: "loot", Name: "Wolves", Zone: "Elwynn Forest"},
 		{Kind: "quest", Name: "Quest Giver", Note: "choice"},
-		{Kind: "vendor", Name: "Mia Greymane", Zone: "Elwynn Forest"},
+		{Kind: "vendor", Name: "Mia Greymane", Zone: "Elwynn Forest", Price: 1250},
 	}
 	for i := range want {
 		if cloth.Sources[i] != want[i] {
@@ -378,6 +378,14 @@ TRADEPOST_ITEM_SOURCES = {
 	if cloth.Hash() == without.Hash() {
 		t.Fatal("expected sources to affect metadata hash")
 	}
+	withoutPrice := cloth
+	withoutPrice.Sources = append([]Source(nil), cloth.Sources...)
+	for i := range withoutPrice.Sources {
+		withoutPrice.Sources[i].Price = 0
+	}
+	if cloth.Hash() == withoutPrice.Hash() {
+		t.Fatal("expected source price to affect metadata hash")
+	}
 	first := cloth.Hash()
 	again := cloth
 	again.Sources = append([]Source(nil), cloth.Sources...)
@@ -413,7 +421,8 @@ func TestLoadDataItemsCompactStrings(t *testing.T) {
 	path := filepath.Join(dir, "TradePost.lua")
 	data := `TRADEPOST_ITEMS = {
   ["2589"] = "Linen Cloth\t132889\t7\t5\t1",
-  ["12345"] = "Test Blade\t135274\t2\t7\t3",
+  ["12345"] = "Test Blade\t135274\t2\t7\t3\t420",
+  ["456"] = "Bad Vendor\t10\t2\t3\t4\tnope",
   ["bad"] = "not enough fields",
 }
 TRADEPOST_ITEM_SOURCES = {
@@ -427,12 +436,69 @@ TRADEPOST_ITEM_SOURCES = {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Items) != 2 {
-		t.Fatalf("expected 2 compact items, got %+v", loaded.Items)
+	if len(loaded.Items) != 3 {
+		t.Fatalf("expected 3 compact items, got %+v", loaded.Items)
 	}
-	if loaded.Items[0].ID != 2589 || loaded.Items[0].Name != "Linen Cloth" ||
-		loaded.Items[0].Icon != 132889 || loaded.Items[0].Quality != 1 ||
-		len(loaded.Items[0].Sources) != 1 || loaded.Items[0].Sources[0].Kind != "vendor" {
-		t.Fatalf("unexpected compact item: %+v", loaded.Items[0])
+	byID := map[int64]Meta{}
+	for _, item := range loaded.Items {
+		byID[item.ID] = item
+	}
+	cloth, ok := byID[2589]
+	if !ok || cloth.Name != "Linen Cloth" || cloth.Icon != 132889 ||
+		cloth.Quality != 1 || cloth.VendorPrice != nil ||
+		len(cloth.Sources) != 1 || cloth.Sources[0].Kind != "vendor" {
+		t.Fatalf("unexpected old 5-field compact item: %+v", cloth)
+	}
+	blade, ok := byID[12345]
+	if !ok || blade.Name != "Test Blade" || blade.Icon != 135274 ||
+		blade.Quality != 3 || blade.VendorPrice == nil || *blade.VendorPrice != 420 {
+		t.Fatalf("unexpected 6-field compact item: %+v", blade)
+	}
+	badVendor, ok := byID[456]
+	if !ok || badVendor.Name != "Bad Vendor" || badVendor.VendorPrice != nil {
+		t.Fatalf("malformed vendor price should be ignored: %+v", badVendor)
+	}
+}
+
+func TestSourcePriceParsingAndDedupe(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_ITEMS = {
+  [2589] = { n = "Linen Cloth", q = 1, c = 7, s = 5, i = 132889 },
+}
+TRADEPOST_ITEM_SOURCES = {
+  [2589] = {
+    "vendor\tV\tZ\t\t1250",
+    "vendor\tV\tZ\t\t1250",
+    "vendor\tV\tZ\t\t999",
+    "vendor\tV\tZ\t\tnotanumber",
+    "vendor\tOld\tZ\t",
+  },
+}
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Items) != 1 {
+		t.Fatalf("expected 1 item, got %+v", loaded.Items)
+	}
+	sources := loaded.Items[0].Sources
+	if len(sources) != 4 {
+		t.Fatalf("expected 4 deduped sources, got %+v", sources)
+	}
+	want := []Source{
+		{Kind: "vendor", Name: "Old", Zone: "Z"},
+		{Kind: "vendor", Name: "V", Zone: "Z"},
+		{Kind: "vendor", Name: "V", Zone: "Z", Price: 999},
+		{Kind: "vendor", Name: "V", Zone: "Z", Price: 1250},
+	}
+	for i := range want {
+		if sources[i] != want[i] {
+			t.Fatalf("source %d = %+v, want %+v", i, sources[i], want[i])
+		}
 	}
 }

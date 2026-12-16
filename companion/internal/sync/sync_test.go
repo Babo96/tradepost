@@ -129,7 +129,7 @@ func TestIngestMetaFromCopiesSources(t *testing.T) {
 		ID:   2589,
 		Name: "Linen Cloth",
 		Sources: []export.Source{
-			{Kind: "vendor", Name: "Mia", Zone: "Elwynn"},
+			{Kind: "vendor", Name: "Mia", Zone: "Elwynn", Price: 1250},
 			{Kind: "quest", Note: "reward"},
 		},
 	})
@@ -137,8 +137,9 @@ func TestIngestMetaFromCopiesSources(t *testing.T) {
 		t.Fatalf("expected 2 sources, got %+v", meta.Sources)
 	}
 	if meta.Sources[0].Kind != "vendor" || meta.Sources[0].Name != "Mia" ||
-		meta.Sources[0].Zone != "Elwynn" || meta.Sources[1].Kind != "quest" ||
-		meta.Sources[1].Note != "reward" {
+		meta.Sources[0].Zone != "Elwynn" || meta.Sources[0].Price != 1250 ||
+		meta.Sources[1].Kind != "quest" || meta.Sources[1].Note != "reward" ||
+		meta.Sources[1].Price != 0 {
 		t.Fatalf("unexpected sources: %+v", meta.Sources)
 	}
 }

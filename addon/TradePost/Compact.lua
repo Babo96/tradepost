@@ -3,10 +3,10 @@ local ADDON, TP = ...
 -- Compact SavedVariables encoding for the local price DB and item cache.
 -- The tables keep their keys, but each value is a string:
 --   prices[key] = "price,qty,listings,scanned"
---   TRADEPOST_ITEMS[id] = "name\ticon\tclass\tsubclass\tquality"
+--   TRADEPOST_ITEMS[id] = "name\ticon\tclass\tsubclass\tquality\tvendor_sell"
 -- This removes the per-entry table syntax that dominates the file size.
--- Decoders accept both strings and legacy tables, and CompactMigrate converts
--- old tables once at load.
+-- Decoders accept both strings and legacy tables, old 5-field item strings
+-- (without vendor sell price), and CompactMigrate converts old tables once at load.
 
 -- "%d" raises "integer overflow" once a value leaves 32-bit signed range.
 -- Max-gold auctions exceed it (9,999,999g 99s 99c = 99,999,999,999 copper),
@@ -64,12 +64,13 @@ function TP.EncodeItem(meta)
     return meta
   end
   local name = tostring(meta.n or ""):gsub("[\t\r\n]+", " ")
-  return string.format("%s\t%d\t%d\t%d\t%d",
+  return string.format("%s\t%d\t%d\t%d\t%d\t%s",
     name,
     tonumber(meta.i) or 0,
     tonumber(meta.c) or 0,
     tonumber(meta.s) or 0,
-    tonumber(meta.q) or 1)
+    tonumber(meta.q) or 1,
+    TP.IntString(tonumber(meta.v) or 0))
 end
 
 function TP.DecodeItem(value)
@@ -79,8 +80,8 @@ function TP.DecodeItem(value)
   if type(value) ~= "string" then
     return nil
   end
-  local name, icon, classID, subclassID, quality =
-    value:match("^([^\t]*)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)$")
+  local name, icon, classID, subclassID, quality, vendor =
+    value:match("^([^\t]*)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t(%-?%d+)\t?(%-?%d*)$")
   if not name then
     return nil
   end
@@ -90,6 +91,7 @@ function TP.DecodeItem(value)
     c = tonumber(classID),
     s = tonumber(subclassID),
     q = tonumber(quality),
+    v = tonumber(vendor) or 0,
   }
 end
 

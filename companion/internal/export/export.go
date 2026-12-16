@@ -29,10 +29,11 @@ type Scan struct {
 
 // Source is one compact "where to get it" hint discovered during normal play.
 type Source struct {
-	Kind string `json:"kind"`
-	Name string `json:"name,omitempty"`
-	Zone string `json:"zone,omitempty"`
-	Note string `json:"note,omitempty"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name,omitempty"`
+	Zone  string `json:"zone,omitempty"`
+	Note  string `json:"note,omitempty"`
+	Price int64  `json:"price,omitempty"`
 }
 
 // Meta is the client-side item cache uploaded separately from price scans.
@@ -225,7 +226,10 @@ func loadSources(L *lua.LState) map[int64][]Source {
 			if a.Zone != b.Zone {
 				return a.Zone < b.Zone
 			}
-			return a.Note < b.Note
+			if a.Note != b.Note {
+				return a.Note < b.Note
+			}
+			return a.Price < b.Price
 		})
 		deduped := sources[:0]
 		for _, source := range sources {
@@ -243,7 +247,7 @@ func loadSources(L *lua.LState) map[int64][]Source {
 }
 
 func parseSource(record string) (Source, bool) {
-	parts := strings.SplitN(record, "\t", 4)
+	parts := strings.SplitN(record, "\t", 5)
 	kind := strings.ToLower(strings.TrimSpace(parts[0]))
 	switch kind {
 	case "vendor", "quest", "craft", "loot", "other":
@@ -259,6 +263,11 @@ func parseSource(record string) (Source, bool) {
 	}
 	if len(parts) > 3 {
 		source.Note = strings.TrimSpace(parts[3])
+	}
+	if len(parts) > 4 {
+		if price, err := strconv.ParseInt(strings.TrimSpace(parts[4]), 10, 64); err == nil && price > 0 {
+			source.Price = price
+		}
 	}
 	return source, true
 }
@@ -308,19 +317,24 @@ func loadItems(L *lua.LState) []Meta {
 			if name == "" {
 				return
 			}
-			result = append(result, Meta{
+			meta := Meta{
 				ID:         id,
 				Name:       name,
 				Quality:    int(lua.LVAsNumber(fields.RawGetString("q"))),
 				ClassID:    int(lua.LVAsNumber(fields.RawGetString("c"))),
 				SubclassID: int(lua.LVAsNumber(fields.RawGetString("s"))),
 				Icon:       int64(lua.LVAsNumber(fields.RawGetString("i"))),
-			})
+			}
+			if vendor := optionalInt64(fields.RawGetString("v")); vendor != nil && *vendor > 0 {
+				meta.VendorPrice = vendor
+			}
+			result = append(result, meta)
 		case lua.LString:
 			// Compact cache written by Compact.lua:
-			// "name	icon	class	subclass	quality"
+			// "name	icon	class	subclass	quality" (old)
+			// "name	icon	class	subclass	quality	vendor_sell" (new)
 			parts := strings.Split(string(fields), "\t")
-			if len(parts) != 5 || parts[0] == "" {
+			if (len(parts) != 5 && len(parts) != 6) || parts[0] == "" {
 				return
 			}
 			icon, err1 := strconv.ParseInt(parts[1], 10, 64)
@@ -330,14 +344,20 @@ func loadItems(L *lua.LState) []Meta {
 			if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 				return
 			}
-			result = append(result, Meta{
+			meta := Meta{
 				ID:         id,
 				Name:       parts[0],
 				Quality:    quality,
 				ClassID:    classID,
 				SubclassID: subclassID,
 				Icon:       icon,
-			})
+			}
+			if len(parts) == 6 {
+				if vendor, err := strconv.ParseInt(strings.TrimSpace(parts[5]), 10, 64); err == nil && vendor > 0 {
+					meta.VendorPrice = &vendor
+				}
+			}
+			result = append(result, meta)
 		}
 	})
 	return result

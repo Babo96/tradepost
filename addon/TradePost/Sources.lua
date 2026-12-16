@@ -3,12 +3,17 @@ local ADDON, TP = ...
 -- Passive discovery of non-auction item sources during normal play.
 --
 -- Every source hint is stored compactly as one tab-separated record per item:
---   TRADEPOST_ITEM_SOURCES[itemID] = { "kind\tname\tzone\tnote", ... }
--- (max 8 records per item). Basic item metadata is cached in TRADEPOST_ITEMS
+--   TRADEPOST_ITEM_SOURCES[itemID] = { "kind\tname\tzone\tnote\tprice", ... }
+-- (max 8 records per item, price = vendor buy price in copper; old 4-field
+-- records are read as price 0). Basic item metadata is cached in TRADEPOST_ITEMS
 -- via TP:CacheItemMeta so the companion can upload the item together with its
--- "where to get it" sources. Nothing here scans auctions, inventory or prices.
+-- "where to get it" sources. Observed non-auction items also get full metadata
+-- collected in TRADEPOST_ITEM_DETAILS. Nothing here scans auctions or inventory.
 
 local MAX_SOURCES = 8
+local MAX_META = 500
+local META_BATCH_SIZE = 4
+local META_BATCH_DELAY = 0.05
 local MAX_MERCHANT_ITEMS = 500
 local MAX_QUEST_ITEMS = 100
 local MAX_CRAFT_LEGACY = 500
@@ -19,6 +24,7 @@ local QUEST_REQUEST_COOLDOWN = 300
 
 TRADEPOST_ITEM_SOURCES = TRADEPOST_ITEM_SOURCES or {}
 TRADEPOST_ITEMS = TRADEPOST_ITEMS or {}
+TRADEPOST_ITEM_DETAILS = TRADEPOST_ITEM_DETAILS or {}
 
 local ALLOWED_KINDS = {
   vendor = true,
@@ -37,6 +43,67 @@ local questTitles = {}
 local questRequested = {}
 local questDataQueue = {}
 local debounces = {}
+local metaQueue = {}
+local metaQueued = {}
+local metaIndex = 1
+local metaBatchTimer
+
+local function cleanPrice(value)
+  local n = tonumber(value)
+  if not n or n ~= n or n < 0 then
+    n = 0
+  end
+  n = math.floor(n)
+  if n < 0 then
+    n = 0
+  end
+  return n
+end
+
+local function priceString(value)
+  local n = cleanPrice(value)
+  if type(TP.IntString) == "function" then
+    local ok, text = pcall(TP.IntString, n)
+    if ok and type(text) == "string" then
+      return text
+    end
+  end
+  if n > 2147483647 then
+    return string.format("%.0f", n)
+  end
+  return string.format("%d", n)
+end
+
+-- Canonical dedupe key: old 4-field records are treated as price 0, so a
+-- re-observed source with price 0 does not duplicate a persisted old record.
+local function splitRecord(encoded)
+  local fields = {}
+  local start = 1
+  for _ = 1, 4 do
+    local pos = encoded:find("\t", start, true)
+    if not pos then
+      break
+    end
+    fields[#fields + 1] = encoded:sub(start, pos - 1)
+    start = pos + 1
+  end
+  fields[#fields + 1] = encoded:sub(start)
+  return fields
+end
+
+local function sourceKey(encoded)
+  if type(encoded) ~= "string" then
+    return nil
+  end
+  local fields = splitRecord(encoded)
+  if #fields < 4 then
+    return encoded
+  end
+  local price = #fields >= 5 and fields[5] or "0"
+  return table.concat({
+    fields[1], fields[2], fields[3], fields[4], priceString(price),
+  }, "\t")
+end
 
 local function clean(value, maxLen)
   if value == nil then
@@ -101,7 +168,7 @@ do
       local map = {}
       for _, encoded in ipairs(list) do
         if type(encoded) == "string" then
-          map[encoded] = true
+          map[sourceKey(encoded)] = true
         end
       end
       seen[itemID] = map
@@ -221,7 +288,8 @@ local function getItemInfo(value)
   if not (C_Item and type(C_Item.GetItemInfo) == "function") then
     return nil
   end
-  local ok, name, link, quality, _, _, _, _, _, icon = pcall(C_Item.GetItemInfo, value)
+  local ok, name, link, quality, _, _, _, _, _, _, icon, sellPrice =
+    pcall(C_Item.GetItemInfo, value)
   if not ok then
     return nil
   end
@@ -233,6 +301,7 @@ local function getItemInfo(value)
     link = type(link) == "string" and link or nil,
     quality = tonumber(quality),
     icon = tonumber(icon),
+    sellPrice = tonumber(sellPrice),
   }
 end
 
@@ -279,7 +348,19 @@ local function existingMeta(itemID)
 end
 
 local function ensureMeta(itemID, linkOrID)
-  if existingMeta(itemID) then
+  local existing = existingMeta(itemID)
+  if existing then
+    if not existing.v or existing.v == 0 then
+      local info = getItemInfo(linkOrID or itemID)
+      local sellPrice = info and info.sellPrice
+      if sellPrice and sellPrice > 0 and type(TP.CacheItemMeta) == "function" then
+        local ok, meta = pcall(TP.CacheItemMeta, TP, itemID, existing.n,
+          existing.q, existing.i, linkOrID or itemID, sellPrice)
+        if ok and meta and (meta.v or 0) > 0 then
+          markDirty()
+        end
+      end
+    end
     pendingMeta[itemID] = nil
     return true
   end
@@ -290,10 +371,12 @@ local function ensureMeta(itemID, linkOrID)
   local instantIcon, classID, subclassID = getItemInstant(itemID, linkOrID)
   local icon = (info and info.icon) or instantIcon
   local link = (info and info.link) or (type(linkOrID) == "string" and linkOrID ~= "" and linkOrID or nil)
+  local sellPrice = info and info.sellPrice or 0
 
   if name and name ~= "" then
     if type(TP.CacheItemMeta) == "function" then
-      local ok, meta = pcall(TP.CacheItemMeta, TP, itemID, name, quality, icon, link or linkOrID or itemID)
+      local ok, meta = pcall(TP.CacheItemMeta, TP, itemID, name, quality, icon,
+        link or linkOrID or itemID, sellPrice)
       if ok and meta then
         pendingMeta[itemID] = nil
         return true
@@ -312,6 +395,7 @@ local function ensureMeta(itemID, linkOrID)
           q = q,
           c = classID or 0,
           s = subclassID or 0,
+          v = sellPrice or 0,
         })
       end)
       if ok then
@@ -333,7 +417,111 @@ local function ensureMeta(itemID, linkOrID)
   return false
 end
 
-local function observe(target, kind, name, zone, note)
+local function hasMetaTimer()
+  return C_Timer and (type(C_Timer.NewTimer) == "function"
+    or type(C_Timer.After) == "function")
+end
+
+local scheduleMetaBatch
+
+local function processMetaBatch()
+  metaBatchTimer = nil
+  repeat
+    local processed = 0
+    while metaIndex <= #metaQueue and processed < META_BATCH_SIZE do
+      local id = metaQueue[metaIndex]
+      metaIndex = metaIndex + 1
+      processed = processed + 1
+      metaQueued[id] = nil
+      if TRADEPOST_ITEM_DETAILS[id] == nil and type(TP.MetaCollect) == "function" then
+        local ok, detail = pcall(TP.MetaCollect, TP, id)
+        if ok and type(detail) == "table" and type(detail.name) == "string"
+          and detail.name ~= "" then
+          TRADEPOST_ITEM_DETAILS[id] = detail
+          pendingMeta[id] = nil
+          requestedMeta[id] = nil
+          markDirty()
+        else
+          -- Item data/tooltip not ready yet: request load and retry on the
+          -- item-loaded event via pendingMeta instead of spinning here.
+          if not pendingMeta[id] then
+            pendingMeta[id] = id
+          end
+          if not requestedMeta[id] then
+            requestedMeta[id] = true
+            if C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then
+              pcall(C_Item.RequestLoadItemDataByID, id)
+            end
+          end
+        end
+      end
+    end
+    if metaIndex <= #metaQueue then
+      if hasMetaTimer() then
+        scheduleMetaBatch()
+        return
+      end
+    end
+  until metaIndex > #metaQueue
+  metaQueue = {}
+  metaQueued = {}
+  metaIndex = 1
+end
+
+scheduleMetaBatch = function()
+  if metaBatchTimer then
+    return
+  end
+  local entry = { active = true }
+  metaBatchTimer = entry
+  local function run()
+    if not entry.active then
+      return
+    end
+    entry.active = false
+    if metaBatchTimer == entry then
+      metaBatchTimer = nil
+    end
+    local ok, err = pcall(processMetaBatch)
+    if not ok then
+      report("sources-meta", err)
+    end
+  end
+  if C_Timer and type(C_Timer.NewTimer) == "function" then
+    local ok, timer = pcall(C_Timer.NewTimer, META_BATCH_DELAY, run)
+    if ok and timer then
+      entry.timer = timer
+      return
+    end
+  end
+  if C_Timer and type(C_Timer.After) == "function" then
+    local ok = pcall(C_Timer.After, META_BATCH_DELAY, run)
+    if ok then
+      return
+    end
+  end
+  run()
+end
+
+local function queueMetaDetail(itemID)
+  if type(TP.MetaCollect) ~= "function" then
+    return
+  end
+  if TRADEPOST_ITEM_DETAILS[itemID] ~= nil then
+    return
+  end
+  if metaQueued[itemID] then
+    return
+  end
+  if (#metaQueue - metaIndex + 1) >= MAX_META then
+    return
+  end
+  metaQueued[itemID] = true
+  metaQueue[#metaQueue + 1] = itemID
+  scheduleMetaBatch()
+end
+
+local function observe(target, kind, name, zone, note, price)
   local itemID = resolveItemID(target)
   if not itemID then
     return false
@@ -348,7 +536,9 @@ local function observe(target, kind, name, zone, note)
     clean(name, 120),
     clean(zone, 120),
     clean(note, 160),
+    priceString(price),
   }, "\t")
+  local key = sourceKey(encoded)
 
   local list = TRADEPOST_ITEM_SOURCES[itemID]
   if type(list) ~= "table" then
@@ -360,16 +550,16 @@ local function observe(target, kind, name, zone, note)
     itemSeen = {}
     for _, existing in ipairs(list) do
       if type(existing) == "string" then
-        itemSeen[existing] = true
+        itemSeen[sourceKey(existing)] = true
       end
     end
     seen[itemID] = itemSeen
   end
 
   local changed = false
-  if not itemSeen[encoded] and #list < MAX_SOURCES then
+  if not itemSeen[key] and #list < MAX_SOURCES then
     list[#list + 1] = encoded
-    itemSeen[encoded] = true
+    itemSeen[key] = true
     changed = true
   end
 
@@ -377,6 +567,10 @@ local function observe(target, kind, name, zone, note)
   local hasMeta = ensureMeta(itemID, target)
   if changed or (hasMeta and not hadMeta) then
     markDirty()
+  end
+  if hasMeta and TRADEPOST_ITEM_DETAILS[itemID] == nil
+    and not pendingMeta[itemID] then
+    queueMetaDetail(itemID)
   end
   return true
 end
@@ -426,6 +620,34 @@ local function instanceName()
   return nil
 end
 
+local function merchantBuyPrice(index)
+  if C_MerchantFrame and type(C_MerchantFrame.GetItemInfo) == "function" then
+    local ok, info = pcall(C_MerchantFrame.GetItemInfo, index)
+    if ok and type(info) == "table" then
+      -- Extended cost / currency purchases have no money buy price.
+      if info.hasExtendedCost or (tonumber(info.currencyID) or 0) ~= 0 then
+        return 0
+      end
+      local price = cleanPrice(info.price)
+      if price > 0 then
+        return price
+      end
+      return 0
+    end
+  end
+  if type(GetMerchantItemInfo) == "function" then
+    -- Legacy: name, texture, price, stackCount, ...
+    local ok, _, _, price = pcall(GetMerchantItemInfo, index)
+    if ok then
+      price = cleanPrice(price)
+      if price > 0 then
+        return price
+      end
+    end
+  end
+  return 0
+end
+
 local function scanMerchant()
   local count
   if type(GetMerchantNumItems) == "function" then
@@ -463,7 +685,7 @@ local function scanMerchant()
       end
     end
     if target then
-      observe(target, "vendor", vendor, zone, "")
+      observe(target, "vendor", vendor, zone, "", merchantBuyPrice(i))
     end
   end
 end
@@ -1099,9 +1321,17 @@ local function retryPending(itemID, success)
     return
   end
   local hadMeta = existingMeta(id) ~= nil
-  local hasMeta = ensureMeta(id, pendingMeta[id])
+  local requested = pendingMeta[id]
+  requestedMeta[id] = nil
+  local hasMeta = ensureMeta(id, requested)
   if hasMeta and not hadMeta then
     markDirty()
+  end
+  if hasMeta and TRADEPOST_ITEM_DETAILS[id] == nil then
+    if not pendingMeta[id] or pendingMeta[id] == id then
+      pendingMeta[id] = nil
+      queueMetaDetail(id)
+    end
   end
 end
 
@@ -1177,6 +1407,9 @@ TP._sources = {
   scanLoot = scanLoot,
   retryPending = retryPending,
   resolveRecipe = resolveRecipe,
+  queueMetaDetail = queueMetaDetail,
+  processMetaBatch = processMetaBatch,
   pendingMeta = pendingMeta,
+  metaQueue = metaQueue,
   frame = frame,
 }

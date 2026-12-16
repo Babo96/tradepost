@@ -798,10 +798,11 @@ func ingestMetaFrom(item export.Meta) api.IngestMeta {
 		meta.Sources = make([]api.ItemSource, 0, len(item.Sources))
 		for _, source := range item.Sources {
 			meta.Sources = append(meta.Sources, api.ItemSource{
-				Kind: source.Kind,
-				Name: source.Name,
-				Zone: source.Zone,
-				Note: source.Note,
+				Kind:  source.Kind,
+				Name:  source.Name,
+				Zone:  source.Zone,
+				Note:  source.Note,
+				Price: source.Price,
 			})
 		}
 	}
