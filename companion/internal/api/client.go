@@ -67,6 +67,7 @@ type IngestMeta struct {
 	UniqueItem    *bool           `json:"unique_item,omitempty"`
 	SetID         *int            `json:"set_id,omitempty"`
 	Stats         json.RawMessage `json:"stats,omitempty"`
+	Traits        json.RawMessage `json:"traits,omitempty"`
 	Details       json.RawMessage `json:"details,omitempty"`
 	Sources       []ItemSource    `json:"sources,omitempty"`
 }

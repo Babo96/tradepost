@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,6 +143,48 @@ func TestIngestMetaFromCopiesSources(t *testing.T) {
 		meta.Sources[1].Kind != "quest" || meta.Sources[1].Note != "reward" ||
 		meta.Sources[1].Price != 0 {
 		t.Fatalf("unexpected sources: %+v", meta.Sources)
+	}
+}
+
+func TestIngestMetaFromCopiesTraits(t *testing.T) {
+	meta := ingestMetaFrom(export.Meta{
+		ID:   2589,
+		Name: "Linen Cloth",
+		Traits: map[string]float64{
+			"bag_slots":      16,
+			"mana_restore":   600,
+			"health_restore": 600,
+			"duration_sec":   20,
+		},
+	})
+	if len(meta.Traits) == 0 {
+		t.Fatal("expected traits to be copied into api.IngestMeta")
+	}
+	payload, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Traits map[string]float64 `json:"traits"`
+	}
+	if err := json.Unmarshal(payload, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Traits["bag_slots"] != 16 || decoded.Traits["mana_restore"] != 600 ||
+		decoded.Traits["health_restore"] != 600 || decoded.Traits["duration_sec"] != 20 {
+		t.Fatalf("unexpected traits in ingest JSON: %s", payload)
+	}
+
+	empty := ingestMetaFrom(export.Meta{ID: 1, Name: "No Traits"})
+	if len(empty.Traits) != 0 {
+		t.Fatalf("expected no traits for empty map, got %s", empty.Traits)
+	}
+	emptyPayload, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(emptyPayload), `"traits"`) {
+		t.Fatalf("expected traits to be omitted from ingest JSON: %s", emptyPayload)
 	}
 }
 

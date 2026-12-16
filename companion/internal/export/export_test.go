@@ -111,6 +111,7 @@ func TestLoadMetaBatchAndDetails(t *testing.T) {
     inventory_type = 0, equip_loc = "", vendor_price = 12,
     max_stack = 20, unique_item = false, set_id = 0,
     stats = { ITEM_MOD_STAMINA = 5, ITEM_MOD_ARMOR = 12 },
+    traits = { bag_slots = 16, mana_restore = 600, health_restore = 600, duration_sec = 20 },
     details = {
       lines = {
         { left = "Linen Cloth", right = "", type = 0 },
@@ -131,6 +132,7 @@ TRADEPOST_META_BATCH = {
       damage_min = 10, damage_max = 20, delay = 2000,
       vendor_price = 999, max_stack = 1, unique_item = true, set_id = 42,
       stats = { ITEM_MOD_AGILITY = 7 },
+      traits = { bag_slots = 20, duration_sec = 0 },
       details = { lines = { { left = "Test Blade", right = "", type = 0 } } },
     },
   },
@@ -153,6 +155,10 @@ TRADEPOST_META_BATCH = {
 	if detail.Details == nil || len(detail.Details.Lines) != 2 || detail.Details.Lines[1].Left != "5 Armor" {
 		t.Fatalf("unexpected detail lines: %+v", detail.Details)
 	}
+	if detail.Traits["bag_slots"] != 16 || detail.Traits["mana_restore"] != 600 ||
+		detail.Traits["health_restore"] != 600 || detail.Traits["duration_sec"] != 20 {
+		t.Fatalf("unexpected detail traits: %+v", detail.Traits)
+	}
 	if detail.ItemLevel == nil || *detail.ItemLevel != 5 || detail.RequiredLevel == nil || *detail.RequiredLevel != 1 {
 		t.Fatalf("unexpected optional levels: %+v", detail)
 	}
@@ -173,12 +179,62 @@ TRADEPOST_META_BATCH = {
 	if item.Stats["ITEM_MOD_AGILITY"] != 7 || item.Details == nil || len(item.Details.Lines) != 1 {
 		t.Fatalf("unexpected batch stats/details: %+v", item)
 	}
+	if item.Traits["bag_slots"] != 20 || item.Traits["duration_sec"] != 0 {
+		t.Fatalf("unexpected batch traits: %+v", item.Traits)
+	}
 
 	// Two otherwise identical records with different details must hash apart.
 	other := item
 	other.Details = &Details{Lines: []DetailLine{{Left: "Different", Type: 1}}}
 	if item.Hash() == other.Hash() {
 		t.Fatal("expected details to affect metadata hash")
+	}
+
+	// Changing traits must change the metadata hash.
+	traitOther := item
+	traitOther.Traits = map[string]float64{"bag_slots": 18}
+	if item.Hash() == traitOther.Hash() {
+		t.Fatal("expected traits to affect metadata hash")
+	}
+}
+
+func TestLoadTraitsValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_ITEM_DETAILS = {
+  [100] = {
+    id = 100, name = "Zero Traits",
+    traits = { bag_slots = 0, mana_restore = 600 },
+  },
+  [101] = {
+    id = 101, name = "Empty Traits",
+    traits = {},
+  },
+  [102] = {
+    id = 102, name = "Invalid Traits",
+    traits = { bag_slots = -5, health_restore = "bad", [1] = 10 },
+  },
+}
+`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]Meta{}
+	for _, meta := range loaded.Details {
+		byID[meta.ID] = meta
+	}
+	if got := byID[100].Traits; len(got) != 2 || got["bag_slots"] != 0 || got["mana_restore"] != 600 {
+		t.Fatalf("unexpected traits for zero-value entry: %+v", got)
+	}
+	if got := byID[101].Traits; got != nil {
+		t.Fatalf("expected empty traits map to be nil, got %+v", got)
+	}
+	if got := byID[102].Traits; got != nil {
+		t.Fatalf("expected invalid traits to be omitted, got %+v", got)
 	}
 }
 
