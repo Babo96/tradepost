@@ -384,6 +384,8 @@ local de = {
   ["Fuzzy search"] = "Fuzzy-Suche",
   ["Search item names and full item tooltip text (all words must match)."] =
     "Durchsucht Gegenstandsnamen und den vollständigen Tooltip-Text (alle Wörter müssen passen).",
+  ["Normal Auction House search: matches item names and full item tooltip text. Loads all items in the selected category and filters them locally; narrow the category for complete results."] =
+    "Normale Auktionshaus-Suche: findet Gegenstandsnamen und den vollständigen Tooltip-Text. Lädt alle Gegenstände der gewählten Kategorie und filtert sie lokal; grenze die Kategorie für vollständige Ergebnisse ein.",
 
   -- Watch / alerts ----------------------------------------------------
   ["Auction House favorites synced: %d item(s)"] =
