@@ -1571,7 +1571,7 @@ function sortDir() {
 const URL_FILTER_KEYS = [
   "q", "quality", "class_id", "subclass_id", "min_ilvl", "max_ilvl",
   "min_req", "max_req", "min_price", "max_price", "in_stock", "has_stats",
-  "stat", "min_stat", "max_stat", "sort", "dir", "page", "market",
+  "on_auction", "stat", "min_stat", "max_stat", "sort", "dir", "page", "market",
 ];
 
 function rawNumber(selector) {
@@ -1608,6 +1608,7 @@ function shareParams() {
   }
 
   if ($("#in-stock").checked) params.set("in_stock", "1");
+  if ($("#on-auction").value !== "") params.set("on_auction", $("#on-auction").value);
   if ($("#has-stats").checked) params.set("has_stats", "1");
 
   for (const entry of statEntries()) {
@@ -1729,6 +1730,10 @@ function applyShareParams(params) {
   const truthy = (value) => value === "1" || value === "true";
   $("#in-stock").checked = truthy(params.get("in_stock"));
   $("#has-stats").checked = truthy(params.get("has_stats"));
+  const onAuction = (params.get("on_auction") || "").trim();
+  $("#on-auction").value = onAuction === "1" || onAuction === "true" ? "1"
+    : onAuction === "0" || onAuction === "false" ? "0"
+    : "";
 
   const statKeys = params.getAll("stat");
   const statMins = params.getAll("min_stat");
@@ -1837,6 +1842,8 @@ function currentParams() {
     if (value !== "") params[key] = value;
   }
   if ($("#in-stock").checked) params.in_stock = "1";
+  const onAuction = $("#on-auction").value;
+  if (onAuction === "1" || onAuction === "0") params.on_auction = onAuction;
   const stats = statsParam();
   if (stats !== "") params.stats = stats;
   if ($("#has-stats").checked) params.has_stats = "1";
@@ -1961,6 +1968,7 @@ function updateFilterCount() {
   if ($("#min-req-level").value.trim() || $("#max-req-level").value.trim()) count++;
   if ($("#min-price-gold").value.trim() || $("#max-price-gold").value.trim()) count++;
   if ($("#in-stock").checked) count++;
+  if ($("#on-auction").value !== "") count++;
   count += statRows().filter((row) => row.querySelector(".stat-key").value !== "").length;
   if ($("#has-stats").checked) count++;
   const badge = $("#filter-count");
@@ -2046,6 +2054,7 @@ function resetFilters() {
     $(selector).value = "";
   }
   $("#in-stock").checked = false;
+  $("#on-auction").value = "";
   $("#has-stats").checked = false;
   resetStatRows();
   $("#sort").value = "price";
@@ -2172,6 +2181,7 @@ $("#sort-dir").addEventListener("click", (event) => {
   applyFilters();
 });
 $("#in-stock").addEventListener("change", applyFilters);
+$("#on-auction").addEventListener("change", applyFilters);
 $("#has-stats").addEventListener("change", () => {
   updateStatsHint();
   applyFilters();
