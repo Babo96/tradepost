@@ -12,6 +12,14 @@ local DEFAULT_ICON = 134400 -- inv_misc_questionmark
 
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
+-- Category / subclass dropdown menu metrics.
+local MENU_ROW_HEIGHT = 20
+local MENU_PAD = 1
+local CLASS_MENU_WIDTH = 180
+local SUBCLASS_MENU_WIDTH = 190
+local MENU_TRANSPARENT = { 0, 0, 0, 0 }
+local SUBMENU_HIDE_DELAY = 0.15
+
 local BROWSER_BACKDROP = {
   bgFile = WHITE_TEXTURE,
   edgeFile = WHITE_TEXTURE,
@@ -96,6 +104,9 @@ local function createGoldButton(parent, width, height, text)
   label:SetText(text or "")
   button._text = text or ""
   button.text = text or ""
+  button.edge = edge
+  button.fill = fill
+  button.label = label
   if button.SetFontString then
     button:SetFontString(label)
   end
@@ -143,6 +154,168 @@ local function createGoldButton(parent, width, height, text)
     paint()
   end)
   return button
+end
+
+-- Small built-in dropdown arrow on the right side of a gold button. The label
+-- is nudged left so it never collides with the arrow.
+local function addDropdownChevron(button)
+  local label = button:GetFontString()
+  if label then
+    label:ClearAllPoints()
+    label:SetPoint("CENTER", button, "CENTER", -8, 0)
+  end
+  local arrow = button:CreateTexture(nil, "OVERLAY")
+  arrow:SetSize(8, 8)
+  arrow:SetPoint("RIGHT", button, "RIGHT", -6, 0)
+  arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+  arrow:SetVertexColor(
+    STYLE.goldBright[1], STYLE.goldBright[2], STYLE.goldBright[3], STYLE.goldBright[4])
+  button.arrow = arrow
+  return arrow
+end
+
+-- Flat dark menu card with the same 1px gold border as the gold buttons.
+local function createMenuCard(parent, width, level)
+  local menu = CreateFrame("Frame", nil, parent)
+  menu:SetSize(width, MENU_PAD * 2)
+  menu:EnableMouse(true)
+  if level then
+    menu:SetFrameLevel(level)
+  end
+
+  local edge = menu:CreateTexture(nil, "BACKGROUND")
+  edge:SetAllPoints()
+  setColor(edge, STYLE.gold)
+
+  local fill = menu:CreateTexture(nil, "BORDER")
+  fill:SetPoint("TOPLEFT", 1, -1)
+  fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(fill, STYLE.sunkenBg)
+
+  menu.edge = edge
+  menu.fill = fill
+  menu.rows = {}
+  menu.width = width
+  menu:Hide()
+  return menu
+end
+
+local function createMenuRow(menu, index)
+  local row = CreateFrame("Button", nil, menu)
+  row:SetSize(menu.width - 2, MENU_ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -(MENU_PAD + (index - 1) * MENU_ROW_HEIGHT))
+
+  local fill = row:CreateTexture(nil, "BACKGROUND")
+  fill:SetAllPoints()
+  setColor(fill, MENU_TRANSPARENT)
+
+  local text = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  text:SetPoint("LEFT", row, "LEFT", 8, 0)
+  text:SetPoint("RIGHT", row, "RIGHT", -18, 0)
+  text:SetJustifyH("LEFT")
+  text:SetTextColor(STYLE.cream[1], STYLE.cream[2], STYLE.cream[3])
+
+  local arrow = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  arrow:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+  arrow:SetText(">")
+  arrow:SetTextColor(STYLE.gold[1], STYLE.gold[2], STYLE.gold[3])
+  arrow:Hide()
+
+  row.menu = menu
+  row.fill = fill
+  row.text = text
+  row.arrow = arrow
+  row.hovered = false
+  row.selected = false
+  row.disabled = false
+
+  function row:Paint()
+    if self.disabled then
+      setColor(self.fill, MENU_TRANSPARENT)
+      setColor(self.text, STYLE.rowMeta)
+      return
+    end
+    local fillColor = MENU_TRANSPARENT
+    if self.selected then
+      fillColor = STYLE.selected
+    elseif self.hovered then
+      fillColor = STYLE.hover
+    end
+    setColor(self.fill, fillColor)
+    if self.selected or self.hovered then
+      setColor(self.text, STYLE.goldHot)
+      setColor(self.arrow, STYLE.goldAccent)
+    else
+      setColor(self.text, STYLE.cream)
+      setColor(self.arrow, STYLE.gold)
+    end
+  end
+  function row:SetSelected(value)
+    self.selected = value and true or false
+    self:Paint()
+  end
+  function row:SetHovered(value)
+    self.hovered = value and true or false
+    self:Paint()
+  end
+  return row
+end
+
+-- Fill a menu with item descriptors:
+-- { value = number, label = string, selected = bool, disabled = bool,
+--   hasSubmenu = bool }.
+local function configureMenuRows(menu, items, handlers)
+  local count = #items
+  for index = #menu.rows + 1, count do
+    menu.rows[index] = createMenuRow(menu, index)
+  end
+  for index = 1, #menu.rows do
+    local row = menu.rows[index]
+    if index <= count then
+      row:Show()
+    else
+      row:Hide()
+      row.item = nil
+      row.value = nil
+      row:SetScript("OnEnter", nil)
+      row:SetScript("OnLeave", nil)
+      row:SetScript("OnClick", nil)
+    end
+  end
+  for index = 1, count do
+    local item = items[index]
+    local row = menu.rows[index]
+    row.item = item
+    row.value = item.value
+    row.disabled = item.disabled and true or false
+    row.text:SetText(item.label or "")
+    if item.hasSubmenu then
+      row.arrow:Show()
+    else
+      row.arrow:Hide()
+    end
+    row.selected = item.selected and true or false
+    row.hovered = false
+    row:SetScript("OnEnter", function(selfRow)
+      if handlers and handlers.onEnter then
+        handlers.onEnter(selfRow, item)
+      end
+    end)
+    row:SetScript("OnLeave", function(selfRow)
+      if handlers and handlers.onLeave then
+        handlers.onLeave(selfRow, item)
+      end
+    end)
+    row:SetScript("OnClick", function(selfRow)
+      if handlers and handlers.onClick then
+        handlers.onClick(selfRow, item)
+      end
+    end)
+    row:Paint()
+  end
+  menu:SetHeight(MENU_PAD * 2 + count * MENU_ROW_HEIGHT)
+  menu.items = items
+  return menu.rows
 end
 
 -- Plain dark/gold EditBox (no classic input template chrome).
@@ -1117,11 +1290,12 @@ function TP:CreateBrowser()
 
   local classButton = createGoldButton(frame, 150, 22)
   classButton:SetPoint("TOPLEFT", 166, -80)
+  addDropdownChevron(classButton)
 
   local subclassButton = createGoldButton(frame, 162, 22)
   subclassButton:SetPoint("TOPLEFT", 322, -80)
+  addDropdownChevron(subclassButton)
 
-  local subclassValues = { -1 }
   local function subclassLabel(value)
     if not value or value < 0 then
       return L["Subclass: any"]
@@ -1137,39 +1311,425 @@ function TP:CreateBrowser()
     return string.format(L["Class: %s"], itemClassInfo(value) or tostring(value))
   end
 
-  local function buildSubclasses()
-    subclassValues = { -1 }
-    if (self.browser.classID or -1) >= 0 then
-      for subclassID = 0, 20 do
-        if itemSubclassInfo(self.browser.classID, subclassID) then
-          subclassValues[#subclassValues + 1] = subclassID
-        end
+  local function hasSubclasses(classID)
+    if not classID or classID < 0 then
+      return false
+    end
+    for subclassID = 0, 20 do
+      if itemSubclassInfo(classID, subclassID) then
+        return true
       end
+    end
+    return false
+  end
+
+  -- Category / subclass dropdowns --------------------------------------
+  local baseLevel = (frame.GetFrameLevel and frame:GetFrameLevel()) or 0
+
+  local overlay = CreateFrame("Frame", nil, frame)
+  overlay:SetAllPoints(frame)
+  overlay:SetFrameLevel(baseLevel + 10)
+  overlay:EnableMouse(true)
+  overlay:Hide()
+
+  local classMenu = createMenuCard(frame, CLASS_MENU_WIDTH, baseLevel + 30)
+  classMenu:SetPoint("TOPLEFT", classButton, "BOTTOMLEFT", 0, -2)
+
+  local classSubmenu = createMenuCard(frame, SUBCLASS_MENU_WIDTH, baseLevel + 40)
+  classSubmenu:SetPoint("TOPLEFT", classMenu, "TOPRIGHT", 0, 0)
+
+  local subclassMenu = createMenuCard(frame, SUBCLASS_MENU_WIDTH, baseLevel + 30)
+  subclassMenu:SetPoint("TOPLEFT", subclassButton, "BOTTOMLEFT", 0, -2)
+
+  local hideTimer
+  local pendingHideToken
+  local submenuGeneration = 0
+  local hoveredClassRow
+  local hoveredSubmenuRow
+  local hoveredSubclassRow
+
+  local closeMenus, hideSubmenu, scheduleHideSubmenu, showSubmenuFor
+  local selectClass, selectSubclass, rebuildSubclassMenu, showClassMenu, showSubclassMenu
+
+  local function cancelHideTimer()
+    pendingHideToken = nil
+    if hideTimer then
+      if hideTimer.Cancel then
+        hideTimer:Cancel()
+      end
+      hideTimer = nil
     end
   end
 
-  classButton:SetText(classLabel(self.browser.classID))
-  classButton:SetScript("OnClick", function(button)
-    self.browser.classID = cycleValue(classValues, self.browser.classID)
+  local function menusOpen()
+    return (classMenu and classMenu:IsShown())
+      or (subclassMenu and subclassMenu:IsShown())
+      or (classSubmenu and classSubmenu:IsShown())
+  end
+
+  -- Menus are children of the browser frame. Recompute their levels against
+  -- the frame's current level each time they open so they stay above the
+  -- browser content after the frame is reparented into an embedded panel.
+  local function updateMenuLevels()
+    local level = (frame.GetFrameLevel and frame:GetFrameLevel()) or 0
+    overlay:SetFrameLevel(level + 10)
+    classMenu:SetFrameLevel(level + 30)
+    classSubmenu:SetFrameLevel(level + 40)
+    subclassMenu:SetFrameLevel(level + 30)
+  end
+
+  hideSubmenu = function()
+    cancelHideTimer()
+    submenuGeneration = submenuGeneration + 1
+    hoveredSubmenuRow = nil
+    if classSubmenu then
+      classSubmenu:Hide()
+    end
+  end
+
+  closeMenus = function()
+    cancelHideTimer()
+    submenuGeneration = submenuGeneration + 1
+    hoveredClassRow = nil
+    hoveredSubmenuRow = nil
+    hoveredSubclassRow = nil
+    if classSubmenu then
+      classSubmenu:Hide()
+    end
+    if classMenu then
+      classMenu:Hide()
+    end
+    if subclassMenu then
+      subclassMenu:Hide()
+    end
+    if overlay then
+      overlay:Hide()
+    end
+  end
+
+  scheduleHideSubmenu = function()
+    cancelHideTimer()
+    if not classSubmenu or not classSubmenu:IsShown() then
+      return
+    end
+    if not (C_Timer and type(C_Timer.NewTimer) == "function") then
+      local overMenu = type(classMenu.IsMouseOver) == "function" and classMenu:IsMouseOver()
+      local overSubmenu = type(classSubmenu.IsMouseOver) == "function"
+        and classSubmenu:IsMouseOver()
+      if not overMenu and not overSubmenu then
+        hideSubmenu()
+      end
+      return
+    end
+    local generation = submenuGeneration
+    local token = {}
+    pendingHideToken = token
+    local ok, timer = pcall(C_Timer.NewTimer, SUBMENU_HIDE_DELAY, function()
+      if pendingHideToken ~= token then
+        return
+      end
+      pendingHideToken = nil
+      hideTimer = nil
+      if generation ~= submenuGeneration then
+        return
+      end
+      if not frame:IsShown() then
+        hideSubmenu()
+        return
+      end
+      local overMenu = type(classMenu.IsMouseOver) == "function" and classMenu:IsMouseOver()
+      local overSubmenu = type(classSubmenu.IsMouseOver) == "function"
+        and classSubmenu:IsMouseOver()
+      if overMenu or overSubmenu then
+        scheduleHideSubmenu()
+        return
+      end
+      hideSubmenu()
+    end)
+    if ok and timer then
+      hideTimer = timer
+    end
+  end
+
+  selectSubclass = function(classID, subclassID)
+    if not classID or classID < 0 then
+      return
+    end
+    self.browser.classID = classID
+    self.browser.subclassID = subclassID
+    classButton:SetText(classLabel(classID))
+    classButton:SetActiveStyle(classID >= 0)
+    subclassButton:SetText(subclassLabel(subclassID))
+    subclassButton:SetActiveStyle((subclassID or -1) >= 0)
+    rebuildSubclassMenu()
+    closeMenus()
+    self:FilterBrowser()
+  end
+
+  selectClass = function(classID)
+    self.browser.classID = classID
     self.browser.subclassID = -1
-    button:SetText(classLabel(self.browser.classID))
-    button:SetActiveStyle((self.browser.classID or -1) >= 0)
-    buildSubclasses()
+    classButton:SetText(classLabel(classID))
+    classButton:SetActiveStyle((classID or -1) >= 0)
     subclassButton:SetText(subclassLabel(-1))
     subclassButton:SetActiveStyle(false)
+    hoveredSubmenuRow = nil
+    rebuildSubclassMenu()
+    closeMenus()
     self:FilterBrowser()
+  end
+
+  showSubmenuFor = function(classID)
+    updateMenuLevels()
+    cancelHideTimer()
+    submenuGeneration = submenuGeneration + 1
+    hoveredSubmenuRow = nil
+    local items = {}
+    items[1] = {
+      value = -1,
+      label = L["Any subclass"],
+      selected = (self.browser.classID == classID) and ((self.browser.subclassID or -1) < 0),
+    }
+    for subclassID = 0, 20 do
+      local name = itemSubclassInfo(classID, subclassID)
+      if name then
+        items[#items + 1] = {
+          value = subclassID,
+          label = name,
+          selected = (self.browser.classID == classID)
+            and (self.browser.subclassID == subclassID),
+        }
+      end
+    end
+    configureMenuRows(classSubmenu, items, {
+      onEnter = function(row)
+        cancelHideTimer()
+        if hoveredSubmenuRow and hoveredSubmenuRow ~= row then
+          hoveredSubmenuRow:SetHovered(false)
+        end
+        hoveredSubmenuRow = row
+        row:SetHovered(true)
+      end,
+      onLeave = function(row)
+        if hoveredSubmenuRow == row then
+          hoveredSubmenuRow = nil
+        end
+        row:SetHovered(false)
+        scheduleHideSubmenu()
+      end,
+      onClick = function(_, item)
+        selectSubclass(classID, item.value)
+      end,
+    })
+    classSubmenu.classID = classID
+    -- Keep the flyout clipped to the browser footprint: align its top with
+    -- the category menu, shifting it up only if a tall list would overflow.
+    local height = MENU_PAD * 2 + #items * MENU_ROW_HEIGHT
+    local menuTopY = -104 -- classButton y -80, height 22, 2 px gap
+    local minBottom = -(BROWSER_HEIGHT - 8)
+    local offsetY = 0
+    if menuTopY - height < minBottom then
+      offsetY = minBottom - (menuTopY - height)
+    end
+    classSubmenu:ClearAllPoints()
+    classSubmenu:SetPoint("TOPLEFT", classMenu, "TOPRIGHT", 0, offsetY)
+    classSubmenu:Show()
+  end
+
+  rebuildSubclassMenu = function()
+    local classID = self.browser.classID or -1
+    local items = {}
+    if classID < 0 then
+      items[1] = {
+        value = -1,
+        label = L["Select a category first"],
+        disabled = true,
+      }
+    else
+      items[1] = {
+        value = -1,
+        label = L["Any subclass"],
+        selected = (self.browser.subclassID or -1) < 0,
+      }
+      for subclassID = 0, 20 do
+        local name = itemSubclassInfo(classID, subclassID)
+        if name then
+          items[#items + 1] = {
+            value = subclassID,
+            label = name,
+            selected = self.browser.subclassID == subclassID,
+          }
+        end
+      end
+    end
+    configureMenuRows(subclassMenu, items, {
+      onEnter = function(row, item)
+        if item.disabled then
+          return
+        end
+        if hoveredSubclassRow and hoveredSubclassRow ~= row then
+          hoveredSubclassRow:SetHovered(false)
+        end
+        hoveredSubclassRow = row
+        row:SetHovered(true)
+      end,
+      onLeave = function(row)
+        if hoveredSubclassRow == row then
+          hoveredSubclassRow = nil
+        end
+        row:SetHovered(false)
+      end,
+      onClick = function(_, item)
+        if item.disabled then
+          return
+        end
+        selectSubclass(classID, item.value)
+      end,
+    })
+  end
+
+  showClassMenu = function()
+    closeMenus()
+    updateMenuLevels()
+    local items = {}
+    items[1] = {
+      value = -1,
+      label = L["Any category"],
+      hasSubmenu = false,
+      selected = (self.browser.classID or -1) < 0,
+    }
+    for _, classID in ipairs(classValues) do
+      if classID >= 0 then
+        items[#items + 1] = {
+          value = classID,
+          label = itemClassInfo(classID) or tostring(classID),
+          hasSubmenu = hasSubclasses(classID),
+          selected = self.browser.classID == classID,
+        }
+      end
+    end
+    configureMenuRows(classMenu, items, {
+      onEnter = function(row, item)
+        cancelHideTimer()
+        if hoveredClassRow and hoveredClassRow ~= row then
+          hoveredClassRow:SetHovered(false)
+        end
+        hoveredClassRow = row
+        row:SetHovered(true)
+        if item.hasSubmenu then
+          showSubmenuFor(item.value)
+        else
+          hideSubmenu()
+        end
+      end,
+      onLeave = function(row)
+        if hoveredClassRow == row then
+          hoveredClassRow = nil
+        end
+        row:SetHovered(false)
+        if classSubmenu:IsShown() then
+          scheduleHideSubmenu()
+        end
+      end,
+      onClick = function(_, item)
+        selectClass(item.value)
+      end,
+    })
+    classMenu:Show()
+    overlay:Show()
+  end
+
+  showSubclassMenu = function()
+    closeMenus()
+    updateMenuLevels()
+    rebuildSubclassMenu()
+    subclassMenu:Show()
+    overlay:Show()
+  end
+
+  overlay:SetScript("OnMouseDown", function()
+    closeMenus()
   end)
-  buildSubclasses()
+  overlay:SetScript("OnMouseWheel", function()
+    closeMenus()
+  end)
+
+  classMenu:SetScript("OnEnter", function()
+    cancelHideTimer()
+  end)
+  classMenu:SetScript("OnLeave", function()
+    if classSubmenu:IsShown() then
+      scheduleHideSubmenu()
+    end
+  end)
+  classSubmenu:SetScript("OnEnter", function()
+    cancelHideTimer()
+  end)
+  classSubmenu:SetScript("OnLeave", function()
+    scheduleHideSubmenu()
+  end)
+
+  classButton:SetText(classLabel(self.browser.classID))
+  classButton:SetScript("OnClick", function()
+    if classMenu:IsShown() then
+      closeMenus()
+    else
+      showClassMenu()
+    end
+  end)
+
   subclassButton:SetText(subclassLabel(self.browser.subclassID))
-  subclassButton:SetScript("OnClick", function(button)
-    self.browser.subclassID = cycleValue(subclassValues, self.browser.subclassID)
-    button:SetText(subclassLabel(self.browser.subclassID))
-    button:SetActiveStyle((self.browser.subclassID or -1) >= 0)
-    self:FilterBrowser()
+  subclassButton:SetScript("OnClick", function()
+    if subclassMenu:IsShown() then
+      closeMenus()
+    else
+      showSubclassMenu()
+    end
   end)
+
+  rebuildSubclassMenu()
   qualityButton:SetActiveStyle((self.browser.quality or -1) >= 0)
   classButton:SetActiveStyle((self.browser.classID or -1) >= 0)
   subclassButton:SetActiveStyle((self.browser.subclassID or -1) >= 0)
+
+  frame.classButton = classButton
+  frame.subclassButton = subclassButton
+  frame.classMenu = classMenu
+  frame.classSubmenu = classSubmenu
+  frame.subclassMenu = subclassMenu
+  frame.menuOverlay = overlay
+  frame.hideMenus = closeMenus
+  self.browser.classButton = classButton
+  self.browser.subclassButton = subclassButton
+  self.browser.classMenu = classMenu
+  self.browser.classSubmenu = classSubmenu
+  self.browser.subclassMenu = subclassMenu
+  self.browser.menuOverlay = overlay
+  self.browser.hideMenus = closeMenus
+
+  frame:HookScript("OnHide", function()
+    closeMenus()
+  end)
+
+  if type(frame.EnableKeyboard) == "function" then
+    frame:EnableKeyboard(true)
+  end
+  if type(frame.SetPropagateKeyboardInput) == "function" then
+    frame:SetPropagateKeyboardInput(true)
+  end
+  frame:SetScript("OnKeyDown", function(_, key)
+    if key == "ESCAPE" and menusOpen() then
+      closeMenus()
+      if type(frame.SetPropagateKeyboardInput) == "function" then
+        frame:SetPropagateKeyboardInput(false)
+      end
+    end
+  end)
+  frame:SetScript("OnKeyUp", function()
+    if type(frame.SetPropagateKeyboardInput) == "function" then
+      frame:SetPropagateKeyboardInput(true)
+    end
+  end)
 
   local function createFilterCheck(x, y, label, key)
     local checkbox = createGoldCheck(frame)
@@ -1564,6 +2124,9 @@ function TP:EmbedBrowser(panel)
     return frame
   end
   browser.embeddedPanel = panel
+  if browser.hideMenus then
+    browser.hideMenus()
+  end
   frame:SetParent(panel)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", panel, "CENTER", 0, 0)
@@ -1593,6 +2156,9 @@ function TP:UnembedBrowser()
     return frame
   end
   browser.embeddedPanel = nil
+  if browser.hideMenus then
+    browser.hideMenus()
+  end
   frame:SetParent(UIParent)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER")

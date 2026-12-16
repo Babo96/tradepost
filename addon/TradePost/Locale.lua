@@ -353,6 +353,10 @@ local de = {
   ["Class: %s"] = "Klasse: %s",
   ["Subclass: any"] = "Unterklasse: alle",
   ["Subclass: %s"] = "Unterklasse: %s",
+  -- Browser category dropdowns
+  ["Any category"] = "Alle Kategorien",
+  ["Any subclass"] = "Alle Unterklassen",
+  ["Select a category first"] = "Wähle zuerst eine Kategorie",
   ["Has stats"] = "Hat Werte",
   ["In stock"] = "Verfügbar",
   ["ilvl"] = "ilvl",
