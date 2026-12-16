@@ -265,6 +265,181 @@ local function hasUniqueLine(lines)
   return nil
 end
 
+-- Structured non-equipment traits parsed from plain tooltip text.
+--
+-- These values are additive to the metadata record (the companion ignores
+-- unknown fields). When the same trait appears on several lines we keep the
+-- largest positive value, which is the most useful if a tooltip lists multiple
+-- ranks/charges.
+
+local function parsePositiveInt(raw)
+  if type(raw) ~= "string" and type(raw) ~= "number" then
+    return nil
+  end
+  local cleaned = tostring(raw):gsub(",", "")
+  local value = tonumber(cleaned)
+  if not value then
+    return nil
+  end
+  value = math.floor(value)
+  if value > 0 then
+    return value
+  end
+  return nil
+end
+
+local function keepMax(current, value)
+  if value and value > 0 and (not current or value > current) then
+    return value
+  end
+  return current
+end
+
+local function detailLineText(line)
+  if type(line) == "string" then
+    return line
+  end
+  if type(line) ~= "table" then
+    return nil
+  end
+  local left = line.left or line.leftText
+  local right = line.right or line.rightText
+  if type(left) ~= "string" then
+    left = nil
+  end
+  if type(right) ~= "string" then
+    right = nil
+  end
+  if left and right and left ~= "" and right ~= "" then
+    return left .. " " .. right
+  end
+  if left and left ~= "" then
+    return left
+  end
+  if right and right ~= "" then
+    return right
+  end
+  if type(line.text) == "string" and line.text ~= "" then
+    return line.text
+  end
+  return nil
+end
+
+-- Match "<number> <keyword>" where the number is directly adjacent to the
+-- localized keyword (optional whitespace/commas only). This intentionally
+-- ignores percentages like "Restores 2% of your mana" because "%" sits between
+-- the number and the keyword. Returns the largest positive integer found.
+local function matchNumberBefore(text, keywords)
+  local best
+  for _, keyword in ipairs(keywords) do
+    local init = 1
+    while true do
+      local startPos, endPos, raw = text:find("([%d][%d,]*)%s*" .. keyword, init)
+      if not startPos then
+        break
+      end
+      local prev = startPos > 1 and text:sub(startPos - 1, startPos - 1) or ""
+      local nextChar = text:sub(endPos + 1, endPos + 1)
+      local valid = not prev:match("[%d%.,]")
+        and not nextChar:match("[%a]")
+      if valid then
+        best = keepMax(best, parsePositiveInt(raw))
+      end
+      init = startPos + 1
+    end
+  end
+  return best
+end
+
+local function matchBagSlots(text)
+  local best
+  local keywords = { "slot", "platz", "plätz", "plÄtz" }
+  for _, keyword in ipairs(keywords) do
+    local init = 1
+    while true do
+      local startPos, _, raw = text:find(
+        "([%d][%d,]*)%s*%-?%s*" .. keyword, init)
+      if not startPos then
+        break
+      end
+      local prev = startPos > 1 and text:sub(startPos - 1, startPos - 1) or ""
+      if not prev:match("[%d%.,]") then
+        best = keepMax(best, parsePositiveInt(raw))
+      end
+      init = startPos + 1
+    end
+  end
+  return best
+end
+
+local function matchDuration(text)
+  local best
+  local patterns = {
+    "over%s+(%d[%d,]*)%s*sec",
+    "über%s+(%d[%d,]*)%s*sek",
+    "Über%s+(%d[%d,]*)%s*sek",
+  }
+  for _, pattern in ipairs(patterns) do
+    local init = 1
+    while true do
+      local startPos, _, raw = text:find(pattern, init)
+      if not startPos then
+        break
+      end
+      best = keepMax(best, parsePositiveInt(raw))
+      init = startPos + 1
+    end
+  end
+  return best
+end
+
+local function parseTraits(lines)
+  local traits = {}
+  local mana, health, bagSlots, duration
+  for _, line in ipairs(lines or {}) do
+    local text = detailLineText(line)
+    if text then
+      local lower = text:lower()
+      local lineMana = matchNumberBefore(lower, { "mana" })
+      local lineHealth = matchNumberBefore(lower, { "health", "gesundheit" })
+      if lineMana then
+        mana = keepMax(mana, lineMana)
+      end
+      if lineHealth then
+        health = keepMax(health, lineHealth)
+      end
+      local lineBag = matchBagSlots(lower)
+      if lineBag then
+        bagSlots = keepMax(bagSlots, lineBag)
+      end
+      if lineMana or lineHealth then
+        local lineDuration = matchDuration(lower)
+        if lineDuration then
+          duration = keepMax(duration, lineDuration)
+        end
+      end
+    end
+  end
+  if bagSlots then
+    traits.bag_slots = bagSlots
+  end
+  if mana then
+    traits.mana_restore = mana
+  end
+  if health then
+    traits.health_restore = health
+  end
+  if (mana or health) and duration then
+    traits.duration_sec = duration
+  end
+  if next(traits) == nil then
+    return nil
+  end
+  return traits
+end
+
+TP._parseTraits = parseTraits
+
 -- Build one compact detail record for an item id. Returns nil for ids the
 -- client cannot resolve (they are excluded from the batch rather than uploaded
 -- with an empty name, which the server rejects).
@@ -363,6 +538,7 @@ function TP:MetaCollect(id)
 
   local armor = numberOrNil(stats["ITEM_MOD_ARMOR"])
     or numberOrNil(stats["ITEM_MOD_ARMOR_SHORT"])
+  local traits = parseTraits(detailLines.lines)
 
   return {
     id = id,
@@ -382,6 +558,7 @@ function TP:MetaCollect(id)
     unique_item = hasUniqueLine(detailLines.lines),
     set_id = readSetID(id, link),
     stats = stats,
+    traits = traits,
     details = detailLines,
   }
 end
