@@ -35,3 +35,4 @@ Bridge.lua
 Settings.lua
 Commands.lua
 OneForAll.lua
+AuctionTab.lua
