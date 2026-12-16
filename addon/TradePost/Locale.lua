@@ -288,6 +288,17 @@ local de = {
   ["Force a full metadata refresh? The pending batch is discarded and every known item is queued again."] =
     "Eine vollständige Metadaten-Aktualisierung erzwingen? Der ausstehende Batch wird verworfen und jeder bekannte Gegenstand erneut eingereiht.",
 
+  -- Companion warning (browser banner + settings) ----------------------
+  ["Companion warning"] = "Companion-Warnung",
+  ["Show a warning in the browser and chat when the TradePost companion is not detected."] =
+    "Zeigt eine Warnung im Browser und im Chat, wenn der TradePost-Companion nicht erkannt wird.",
+  ["Companion not detected — live data, web login and sync disabled."] =
+    "Companion nicht erkannt — Live-Daten, Web-Login und Sync deaktiviert.",
+  ["Install and run the TradePost companion for live prices, web login, watchlist sync and metadata. /tradepost warning off disables this warning."] =
+    "Installiere und starte den TradePost-Companion für Live-Preise, Web-Login, Watchlist-Sync und Metadaten. /tradepost warning off deaktiviert diese Warnung.",
+  ["Disable companion warnings. Re-enable with /tradepost warning on or in Settings."] =
+    "Companion-Warnungen deaktivieren. Mit /tradepost warning on oder in den Einstellungen wieder aktivieren.",
+
   -- Tooltips ----------------------------------------------------------
   ["24h: %+.1f%%"] = "24h: %+.1f%%",
   ["tooltips disabled after an error; /tradepost tooltips on to retry"] =

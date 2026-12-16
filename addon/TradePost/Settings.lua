@@ -208,6 +208,13 @@ local function createPanel()
   settings.controls.tooltipTrend = createCheckbox(content, 20, y, L["Tooltip trend"], "tooltipTrend",
     L["Append the 24h price change to item tooltips when a previous day's price is known."],
     nil, "/tradepost trend on|off")
+  settings.controls.companionWarning = createCheckbox(content, 320, y, L["Companion warning"], "companionWarning",
+    L["Show a warning in the browser and chat when the TradePost companion is not detected."],
+    function()
+      if TP.UpdateCompanionWarning then
+        TP:UpdateCompanionWarning()
+      end
+    end, "/tradepost warning on|off")
 
   y = y - 28
   settings.controls.ring = createCheckbox(content, 20, y, L["Live data ring"], "ring",
@@ -480,6 +487,9 @@ local function createPanel()
     TP:UpdateMarket()
 
     local config = TP.config or {}
+    if TP.CheckCompanion then
+      TP:CheckCompanion()
+    end
     local ready = TP:CompanionReady()
     for key, checkbox in pairs(settings.controls) do
       local value = config[key] and true or false
@@ -590,7 +600,7 @@ local function createPanel()
         string.format(L[" (v%s available)"], tostring(TP:AddonLatest())) .. "|r"
     end
     settings.status:SetText(table.concat({
-      ready and L["Companion: |cff33ff99running|r"] or L["Companion: |cffff5555not detected|r (local data only)"],
+      TP.CompanionStatusLine and TP:CompanionStatusLine() or (ready and L["Companion: |cff33ff99running|r"] or L["Companion: |cffff5555not detected|r (local data only)"]),
       addonState,
       string.format(L["Market: %s  [%s]"], TP:MarketLabel(), TP:MarketKey()),
       string.format(L["Local: %d items, last scan %s"], TP:CountLocal(), ageText(db.lastScan)),

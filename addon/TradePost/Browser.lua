@@ -45,6 +45,10 @@ local STYLE = {
   starOff = { 0.48, 0.42, 0.34, 1 },
   track = { 0.055, 0.047, 0.040, 1 },
   thumb = { 0.78, 0.58, 0.22, 1 },
+  warningBg = { 0.16, 0.065, 0.050, 0.94 },
+  warningBorder = { 0.72, 0.34, 0.22, 0.88 },
+  warningAccent = { 0.95, 0.45, 0.32, 1 },
+  warningText = { 0.96, 0.88, 0.72, 1 },
 }
 
 local function setColor(region, color)
@@ -727,6 +731,12 @@ function TP:RefreshBrowser()
     L["%d / %d items  ·  %s  ·  %s"],
     #filtered, #(browser.all or {}), self:MarketKey(), self:CentralLabel()
   ))
+
+  if self.CheckCompanion then
+    self:CheckCompanion()
+  elseif self.UpdateCompanionWarning then
+    self:UpdateCompanionWarning()
+  end
 end
 
 local function scrollRows(browser, delta)
@@ -1267,8 +1277,89 @@ function TP:CreateBrowser()
   status:SetTextColor(STYLE.status[1], STYLE.status[2], STYLE.status[3])
   self.browser.status = status
 
+  -- Companion warning banner ---------------------------------------------
+  -- Sits in the footer strip between the list card (64 from bottom) and the
+  -- bottom rule (38 from bottom), so none of the existing controls move.
+  local warning = CreateFrame("Frame", nil, frame)
+  warning:SetPoint("BOTTOMLEFT", 20, 40)
+  warning:SetPoint("BOTTOMRIGHT", -20, 40)
+  warning:SetHeight(22)
+  warning:EnableMouse(true)
+
+  local warningEdge = warning:CreateTexture(nil, "BACKGROUND")
+  warningEdge:SetAllPoints()
+  setColor(warningEdge, STYLE.warningBorder)
+  local warningFill = warning:CreateTexture(nil, "BORDER")
+  warningFill:SetPoint("TOPLEFT", 1, -1)
+  warningFill:SetPoint("BOTTOMRIGHT", -1, 1)
+  setColor(warningFill, STYLE.warningBg)
+
+  local warningAccent = warning:CreateTexture(nil, "ARTWORK")
+  warningAccent:SetSize(2, 12)
+  warningAccent:SetPoint("LEFT", 6, 0)
+  setColor(warningAccent, STYLE.warningAccent)
+
+  local warningIcon = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  warningIcon:SetPoint("LEFT", 13, 0)
+  warningIcon:SetText("!")
+  warningIcon:SetTextColor(STYLE.warningAccent[1], STYLE.warningAccent[2], STYLE.warningAccent[3])
+
+  local warningText = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  warningText:SetPoint("LEFT", 24, 0)
+  warningText:SetWidth(530)
+  warningText:SetJustifyH("LEFT")
+  warningText:SetText(L["Companion not detected — live data, web login and sync disabled."])
+  warningText:SetTextColor(STYLE.warningText[1], STYLE.warningText[2], STYLE.warningText[3])
+
+  local warningClose = createGoldButton(warning, 18, 18, "X")
+  warningClose:SetPoint("RIGHT", warning, "RIGHT", -3, 0)
+  local warningCloseLabel = warningClose:GetFontString()
+  if warningCloseLabel and warningCloseLabel.SetFontObject then
+    warningCloseLabel:SetFontObject("GameFontNormalSmall")
+  end
+  warningClose:SetScript("OnClick", function()
+    self:SetConfig("companionWarning", false)
+    if self.UpdateCompanionWarning then
+      self:UpdateCompanionWarning()
+    end
+    warning:Hide()
+    if self.settings and self.settings.refresh then
+      self.settings.refresh()
+    end
+  end)
+  warningClose:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    GameTooltip:AddLine(L["Disable companion warnings. Re-enable with /tradepost warning on or in Settings."], 0.85, 0.8, 0.65, true)
+    GameTooltip:Show()
+  end)
+  warningClose:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  warning:SetScript("OnEnter", function(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:AddLine(L["Install and run the TradePost companion for live prices, web login, watchlist sync and metadata. /tradepost warning off disables this warning."], 0.85, 0.8, 0.65, true)
+    GameTooltip:Show()
+  end)
+  warning:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+
+  warning.text = warningText
+  warning.icon = warningIcon
+  warning.button = warningClose
+  warning.close = warningClose
+  warning:Hide()
+  self.browser.companionWarning = warning
+  frame.companionWarning = warning
+
   setUISpecialFrame("TradePostBrowser", true)
   self.browser.frame:Hide()
+  if self.CheckCompanion then
+    self:CheckCompanion()
+  elseif self.UpdateCompanionWarning then
+    self:UpdateCompanionWarning()
+  end
   return frame
 end
 
