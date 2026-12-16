@@ -112,7 +112,9 @@ A cleanup loop removes expired buckets. A newer `scanned_at` replaces
 level, required level, bind type, inventory type, equip location, armor, damage,
 delay, vendor price, max stack, unique flag, set id, JSON `stats`, and JSON
 `details` (the rendered tooltip lines). `details_version` and `details_updated`
-track the metadata backfill.
+track the metadata backfill. `item_sources` stores additive "where to get it"
+hints per item (`kind`, `name`, `zone`, `note`; kinds `vendor`, `quest`, `craft`,
+`loot`, `other`).
 
 The client-side price DB and item cache are stored as compact per-entry strings
 (`prices[key] = "p,q,n,t"`, `items[id] = "name\ticon\tclass\tsubclass\tquality"`).
@@ -126,10 +128,10 @@ and read SavedVariables and can load a pre-created LoadOnDemand addon at most
 once per UI session. TradePost uses those two facts:
 
 - **Outbound (game → companion):** SavedVariables (`TRADEPOST_EXPORT`,
-  `TRADEPOST_ITEMS`, `TRADEPOST_ITEM_DETAILS`, `TRADEPOST_META_BATCH`,
-  `TRADEPOST_AUTH`, `TRADEPOST_WATCH`, `TRADEPOST_ACTIVE` and the
-  `companionRequest` flag). The client throttles `SaveAddOns`; the addon
-  retries the flush.
+  `TRADEPOST_ITEMS`, `TRADEPOST_ITEM_SOURCES`, `TRADEPOST_ITEM_DETAILS`,
+  `TRADEPOST_META_BATCH`, `TRADEPOST_AUTH`, `TRADEPOST_WATCH`,
+  `TRADEPOST_ACTIVE` and the `companionRequest` flag). The client throttles
+  `SaveAddOns`; the addon retries the flush.
 - **Inbound (companion → game):** a full **data addon** at login, small
   **live ring deltas**, the tiny **status addon**, and one-shot
   auth/metadata-ack slot addons.
@@ -180,15 +182,42 @@ companion uploads changed details and acknowledges batches through the 16
 `TradePost_Ack_XX` slots. The website renders the text lines and stats in the
 hover card; `GET /v1/items/missing-details` drives the next pass.
 
+## Non-auction item sources
+
+The addon passively observes obtainable items during normal play without extra
+scanning or requests:
+
+- **Merchants:** `MERCHANT_SHOW`/`MERCHANT_UPDATE` records vendor stock with the
+  vendor NPC name and zone (`kind = vendor`).
+- **Quests:** quest detail/complete/reward frames and loaded quest-log entries
+  record reward and choice items with the quest title (`kind = quest`, note
+  `reward`/`choice`).
+- **Professions:** legacy/manual trade-skill windows, `C_TradeSkillUI` recipe
+  lists and (when installed) read-only `OneForAll_API` recipe data record crafted
+  outputs with the profession and recipe name (`kind = craft`).
+- **Loot:** loot window items record the target/instrument/zone (`kind = loot`).
+
+Observed items are cached in `TRADEPOST_ITEMS` for basic metadata and their
+source hints in compact `TRADEPOST_ITEM_SOURCES` records (max 8 per item). The
+companion attaches them to metadata uploads; the server stores them in
+`item_sources` and accepts up to 16 validated hints per item. No price key or
+market row is created for a source-only item. Search includes metadata-only
+items that have at least one source hint (with synthetic key `i:<id>`,
+`on_auction = false`, price/stock zero), while price/stock filters still apply
+only to auction items. The website shows `Not on AH` and a "Where to get it"
+block for these items; items that also trade on the AH show both. Admin full
+metadata sync can still enrich these items with tooltip lines/stats because its
+queue walks all known `TRADEPOST_ITEMS` IDs.
+
 ## Website and API
 
 The website is embedded in the server binary; there is no separate frontend
 build.
 
-- Search by name, item ID or exact key; filters for quality, class, subclass,
-  inventory type, item level, required level, price, stock, and structured
-  stats/resistances; page size 50; sort by price/name/ilvl/quality/scanned in
-  either direction.
+- Search by name, item ID or exact key, including non-auction items with source
+  hints; filters for quality, class, subclass, inventory type, item level,
+  required level, price, stock, and structured stats/resistances; page size 50;
+  sort by price/name/ilvl/quality/scanned in either direction.
 - Text-only hover cards with the full tooltip, stats, bind, slot, vendor price,
   max stack and current price. No item images are rendered.
 - History: 12 h at 1-minute, 7 days at 15-minute, all time hourly.

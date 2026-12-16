@@ -189,11 +189,23 @@ covers or blocks the auction house. Searching, changing category or filters
 and the previous search is not restored over your new one. A **Full** scan
 uses `ReplicateItems` and is silent already.
 
-## Metadata
+## Metadata and non-auction item sources
 
-Full tooltip/stat metadata is opt-in under **Advanced / Admin**. Normal users
-do not collect it: `TRADEPOST_ITEM_DETAILS`, `TRADEPOST_META_BATCH` and the
+Normal users always sync **basic item metadata** (name, quality, class,
+subclass, icon) for items they have seen. In addition, the addon passively
+records **where non-auction items come from** while you play: merchant stock
+(vendor + zone), quest reward/choice items (quest title), profession recipe
+outputs (profession + recipe), and looted items (target/zone), stored compactly
+in `TRADEPOST_ITEM_SOURCES` (max 8 hints per item). These hints are uploaded by
+the companion with item metadata and shown on the website search as `Not on AH`
+with a **Where to get it** hint. No extra configuration is required; source
+collection never writes prices or auction rows.
+
+Full tooltip/stat metadata is still opt-in under **Advanced / Admin**. Normal
+users do not collect it: `TRADEPOST_ITEM_DETAILS`, `TRADEPOST_META_BATCH` and the
 metadata queue stay empty. Acknowledged details are pruned from SavedVariables.
+When admin full sync is enabled, observed non-auction items are included in the
+backfill queue automatically.
 
 ## Data addon
 

@@ -26,6 +26,14 @@ heartbeat field are still recognized while `online = true`. The price data
 addon refreshes on startup and every 30 minutes; the live ring carries the
 5-minute updates.
 
+## Non-auction item sources
+
+The addon passively collects source hints for non-auction items (vendors,
+quests, professions, loot) into `TRADEPOST_ITEM_SOURCES`. The companion parses
+them and attaches `sources` to the item metadata uploaded via `/v1/ingest`;
+basic `TRADEPOST_ITEMS` cache entries are uploaded in both table and compact
+string form. Full tooltip details remain the optional admin backfill.
+
 ## Multiple characters and markets
 
 The addon publishes the active character's market (`region:ruleset:faction`) in

@@ -10,8 +10,10 @@ It is embedded in the server binary (`server/internal/api/web`), so there is no
 separate frontend build or static host.
 
 The website reads the same crowd-sourced data as the in-game addon. A player's
-companion uploads scans; the server aggregates them; the site shows the shared
-prices, history and metadata. The website does not need the companion itself.
+companion uploads scans and basic item metadata (including source hints for
+non-auction items observed during play); the server aggregates them; the site
+shows the shared prices, history, metadata and non-auction items with
+where-to-get hints. The website does not need the companion itself.
 
 ## Downloads
 
@@ -36,6 +38,13 @@ CurseForge/WoWUI or manual installs.
 - Hover or click a row for a text-only item card with the full tooltip lines,
   stats, bind, slot, item level, required level, vendor price, max stack and
   current price. No item images are rendered.
+- Search also includes **non-auction items** discovered by players from vendors,
+  quest rewards/choices, professions and loot. These rows show `Not on AH`
+  instead of a price and a `Where to get it` hint in the row subline; the hover
+  card and detail pane list all known sources (vendor/zone, quest, crafted
+  profession/recipe, loot source). Items with a current-market price show both
+  the price rows and any source hints. Price/stock filters apply only to auction
+  items.
 - View 12-hour (1-minute), 7-day (15-minute) and all-time (hourly) history.
 - Compare the latest price across markets.
 - Keep a per-character watchlist, optionally logged in with a one-time code.

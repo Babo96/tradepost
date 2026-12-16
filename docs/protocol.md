@@ -36,6 +36,7 @@ so scans, batches and requests eventually reach the companion without
 | `TRADEPOST_EXPORT.companionRequest` | one-time reload request: "refresh the status flag" |
 | `TRADEPOST_EXPORT.ringRequest` | `{ market, at }`: force a full ring snapshot |
 | `TRADEPOST_ITEMS` | basic item cache: name, quality, class, subclass, icon |
+| `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote"` entries (vendor/quest/craft/loot/other; max 8 per item) |
 | `TRADEPOST_ITEM_DETAILS` | full tooltip lines + stats for the metadata backfill |
 | `TRADEPOST_META_BATCH` | current 500-item metadata batch |
 | `TRADEPOST_AUTH` | login-code request (`seq`, `character`, `market`) |
@@ -43,7 +44,11 @@ so scans, batches and requests eventually reach the companion without
 | `TRADEPOST_ACTIVE` | active character and market (`character`, `market`, `seen`) |
 
 The companion hashes scans and metadata (`state.json`) and only uploads new or
-changed records.
+changed records. `TRADEPOST_ITEM_SOURCES` is populated passively while playing
+(merchant windows, quest frames/quest log, profession windows, loot windows):
+each observed non-auction item also gets its basic metadata cached in
+`TRADEPOST_ITEMS`. The companion attaches the source list to the item's
+metadata in `POST /v1/ingest`.
 
 ## Companion → game
 
@@ -215,7 +220,9 @@ gzip JSON:
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,
              "class_id": 7, "subclass_id": 5, "icon": 132889,
-             "stats": {"ITEM_MOD_STAMINA_SHORT": 4}}]
+             "stats": {"ITEM_MOD_STAMINA_SHORT": 4},
+             "sources": [{"kind": "vendor", "name": "Auctioneer Jaxon",
+                          "zone": "Stormwind City"}]}]
 }
 ```
 
@@ -226,7 +233,9 @@ gzip JSON:
   `prices_latest`.
 - Duplicate `(client, checksum)` scans are rejected.
 - Optional metadata is upserted synchronously; `details` increments
-  `details_version`.
+  `details_version`. `sources` are validated (kind in `vendor|quest|craft|loot|other`,
+  non-empty name, max 16 entries, length limits) and stored additively in
+  `item_sources`; omitting `sources` leaves existing source hints untouched.
 
 ## Limits and recovery
 

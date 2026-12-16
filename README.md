@@ -86,6 +86,15 @@ heartbeat older than 5 minutes as stale (for example after a companion crash).
 Older companion builds without a `heartbeat` field are still recognized while
 `online = true`. `/tradepost companion` prints detection diagnostics.
 
+During normal play the addon also passively records **where non-auction items
+come from** (merchant stock, quest rewards/choices, profession recipe outputs
+and looted items) together with basic item names/icons. The companion uploads
+these source hints with item metadata, and the website search includes those
+non-auction items with a **“Where to get it”** hint and **“Not on AH”** instead
+of an auction price. Only item/source names and coarse zone names are sent — no
+character name or precise player location. Full tooltip/stat metadata remains
+opt-in under Advanced / Admin.
+
 ## Windows
 
 1. Download **`tradepost-companion-<version>-windows-amd64.zip`** from the
