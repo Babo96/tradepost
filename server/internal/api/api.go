@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/babo96/tradepost/server/internal/store"
 )
@@ -162,27 +163,86 @@ type ingestRequest struct {
 }
 
 type ingestMeta struct {
-	ID            int64           `json:"id"`
-	Name          string          `json:"name"`
-	Quality       int             `json:"quality"`
-	ClassID       int             `json:"class_id"`
-	SubclassID    int             `json:"subclass_id"`
-	Icon          int64           `json:"icon"`
-	ItemLevel     *int            `json:"item_level"`
-	RequiredLevel *int            `json:"required_level"`
-	BindType      *int            `json:"bind_type"`
-	InventoryType *int            `json:"inventory_type"`
-	EquipLoc      *string         `json:"equip_loc"`
-	Armor         *int            `json:"armor"`
-	DamageMin     *int            `json:"damage_min"`
-	DamageMax     *int            `json:"damage_max"`
-	Delay         *int            `json:"delay"`
-	VendorPrice   *int64          `json:"vendor_price"`
-	MaxStack      *int            `json:"max_stack"`
-	UniqueItem    *bool           `json:"unique_item"`
-	SetID         *int            `json:"set_id"`
-	Stats         json.RawMessage `json:"stats"`
-	Details       json.RawMessage `json:"details"`
+	ID            int64              `json:"id"`
+	Name          string             `json:"name"`
+	Quality       int                `json:"quality"`
+	ClassID       int                `json:"class_id"`
+	SubclassID    int                `json:"subclass_id"`
+	Icon          int64              `json:"icon"`
+	ItemLevel     *int               `json:"item_level"`
+	RequiredLevel *int               `json:"required_level"`
+	BindType      *int               `json:"bind_type"`
+	InventoryType *int               `json:"inventory_type"`
+	EquipLoc      *string            `json:"equip_loc"`
+	Armor         *int               `json:"armor"`
+	DamageMin     *int               `json:"damage_min"`
+	DamageMax     *int               `json:"damage_max"`
+	Delay         *int               `json:"delay"`
+	VendorPrice   *int64             `json:"vendor_price"`
+	MaxStack      *int               `json:"max_stack"`
+	UniqueItem    *bool              `json:"unique_item"`
+	SetID         *int               `json:"set_id"`
+	Stats         json.RawMessage    `json:"stats"`
+	Details       json.RawMessage    `json:"details"`
+	Sources       []store.ItemSource `json:"sources,omitempty"`
+}
+
+var sourceKinds = map[string]bool{
+	"vendor": true,
+	"quest":  true,
+	"craft":  true,
+	"loot":   true,
+	"other":  true,
+}
+
+const maxSourcesPerItem = 16
+
+func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
+	if len(raw) == 0 {
+		return nil, true
+	}
+	if len(raw) > maxSourcesPerItem {
+		return nil, false
+	}
+	type sourceKey struct{ kind, name, zone, note string }
+	seen := make(map[sourceKey]bool, len(raw))
+	result := make([]store.ItemSource, 0, len(raw))
+	for _, source := range raw {
+		kind := strings.ToLower(strings.TrimSpace(source.Kind))
+		name := strings.TrimSpace(source.Name)
+		zone := strings.TrimSpace(source.Zone)
+		note := strings.TrimSpace(source.Note)
+		if !sourceKinds[kind] || name == "" {
+			return nil, false
+		}
+		if len(kind) > 24 || len(name) > 120 || len(zone) > 120 || len(note) > 160 {
+			return nil, false
+		}
+		if hasControl(kind) || hasControl(name) || hasControl(zone) || hasControl(note) {
+			return nil, false
+		}
+		key := sourceKey{kind, name, zone, note}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		result = append(result, store.ItemSource{
+			Kind: kind,
+			Name: name,
+			Zone: zone,
+			Note: note,
+		})
+	}
+	return result, true
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f || unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
 }
 
 type ingestScan struct {
@@ -260,6 +320,11 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid item metadata json")
 			return
 		}
+		sources, ok := normalizeSources(item.Sources)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid item metadata sources")
+			return
+		}
 		meta = append(meta, store.ItemMeta{
 			ID:            item.ID,
 			Name:          item.Name,
@@ -282,6 +347,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			SetID:         item.SetID,
 			Stats:         normalizeJSON(item.Stats),
 			Details:       normalizeJSON(item.Details),
+			Sources:       sources,
 		})
 	}
 

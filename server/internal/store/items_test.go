@@ -20,9 +20,9 @@ func TestSearchOrderUsesRequestedDirection(t *testing.T) {
 		{"ilvl desc", "ilvl", "desc", "i.item_level DESC"},
 		{"quality asc", "quality", "asc", "i.quality ASC"},
 		{"quality desc", "quality", "desc", "i.quality DESC"},
-		{"scanned asc", "scanned", "asc", "p.scanned_at ASC"},
-		{"scanned desc", "scanned", "desc", "p.scanned_at DESC"},
-		{"price default", "price", "", "p.price ASC"},
+		{"scanned asc", "scanned", "asc", "p.on_auction DESC, p.scanned ASC"},
+		{"scanned desc", "scanned", "desc", "p.on_auction DESC, p.scanned DESC"},
+		{"price default", "price", "", "p.on_auction DESC, p.price ASC"},
 		{"ilvl default", "ilvl", "", "i.item_level DESC"},
 	}
 	for _, tc := range cases {
