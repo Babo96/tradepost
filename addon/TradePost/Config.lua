@@ -36,6 +36,10 @@ local DEFAULTS = {
   -- Show a warning in the browser/chat when the companion is not detected
   -- (missing, offline or stale heartbeat).
   companionWarning = true,
+  -- Browser search: match the item name and full item tooltip text (all
+  -- words must match) instead of only the item name. Toggled by the Fuzzy
+  -- checkbox in the auction browser.
+  browserFuzzy = false,
 }
 
 -- Bumped when a default must be migrated for existing SavedVariables.
