@@ -439,6 +439,19 @@ type ScanRecord struct {
 	ClientVersion string `json:"client_version"`
 }
 
+// AdminUser is one enrolled companion/user for the admin overview.
+type AdminUser struct {
+	ID         string   `json:"id"`
+	Status     string   `json:"status"`
+	Characters []string `json:"characters"`
+	Servers    []string `json:"servers"`
+	Markets    []string `json:"markets"`
+	Scans      int64    `json:"scans"`
+	LastScan   int64    `json:"last_scan"`
+	LastSeen   int64    `json:"last_seen"`
+	CreatedAt  int64    `json:"created_at"`
+}
+
 // AdminJob is one ingest job for the admin job list.
 type AdminJob struct {
 	ID        int64  `json:"id"`
@@ -495,6 +508,7 @@ type Store interface {
 	MetadataCounts(ctx context.Context, market string, limit int) (MetadataCounts, error)
 	RecentScans(ctx context.Context, market string, limit int) ([]ScanRecord, error)
 	RecentJobs(ctx context.Context, limit int) ([]AdminJob, error)
+	AdminUsers(ctx context.Context) ([]AdminUser, error)
 
 	Alerts(ctx context.Context, clientID, character string) ([]Alert, error)
 	SetAlerts(ctx context.Context, clientID, character string, alerts []Alert) ([]Alert, error)

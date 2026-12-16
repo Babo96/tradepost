@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -273,4 +274,38 @@ func (s *Server) handleAdminJobs(w http.ResponseWriter, r *http.Request) {
 		jobs = []store.AdminJob{}
 	}
 	writeJSON(w, http.StatusOK, jobs)
+}
+
+func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
+	users, err := s.store.AdminUsers(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "users failed")
+		return
+	}
+	if users == nil {
+		users = []store.AdminUser{}
+	}
+	for i := range users {
+		if users[i].Characters == nil {
+			users[i].Characters = []string{}
+		}
+		if users[i].Markets == nil {
+			users[i].Markets = []string{}
+		}
+		servers := map[string]bool{}
+		for _, character := range users[i].Characters {
+			if idx := strings.Index(character, "-"); idx > 0 && idx+1 < len(character) {
+				server := strings.TrimSpace(character[idx+1:])
+				if server != "" {
+					servers[server] = true
+				}
+			}
+		}
+		users[i].Servers = make([]string, 0, len(servers))
+		for server := range servers {
+			users[i].Servers = append(users[i].Servers, server)
+		}
+		sort.Strings(users[i].Servers)
+	}
+	writeJSON(w, http.StatusOK, users)
 }

@@ -100,6 +100,9 @@ func (p *Postgres) SetAlerts(ctx context.Context, clientID, character string, al
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if err := p.trackCharacter(ctx, clientID, character); err != nil {
+		return nil, err
+	}
 	return p.Alerts(ctx, clientID, character)
 }
 

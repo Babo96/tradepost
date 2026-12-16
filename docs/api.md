@@ -211,6 +211,7 @@ anything else is `401`.
 | `GET` | `/v1/admin/metadata?market` | metadata counts plus up to 200 `missing_detail_ids` |
 | `GET` | `/v1/admin/scans?market&limit` | newest audit scan rows |
 | `GET` | `/v1/admin/jobs?limit` | newest ingest jobs |
+| `GET` | `/v1/admin/users` | enrolled users with characters, servers, markets, scan counts and last scan |
 
 `GET /v1/admin/metadata?market=eu:pve:horde`:
 
@@ -243,6 +244,27 @@ anything else is `401`.
    "created_at": 1796420001}
 ]
 ```
+
+`GET /v1/admin/users` (newest scanned users first):
+
+```json
+[
+  {
+    "id": "abc", "status": "active",
+    "characters": ["Schmoo-Camwow EU4"],
+    "servers": ["Camwow EU4"],
+    "markets": ["eu:pve:horde"],
+    "scans": 128, "last_scan": 1797460000,
+    "last_seen": 1797460100, "created_at": 1797400000
+  }
+]
+```
+
+`servers` are realm suffixes derived from character names (`Name-Realm`);
+`markets` are the distinct markets the client has scanned. `scans` counts audit
+rows in `scans` and `last_scan` is the newest `scanned_at` (0 if none).
+Character names are persisted as they are seen in login codes, web sessions,
+watch lists and alerts.
 
 `limit` is clamped to 1..500 (default 50). There are no mutating admin routes
 in this release.

@@ -19,50 +19,54 @@ import (
 
 // MemStore is an in-memory Store for handler tests and local smoke tests.
 type MemStore struct {
-	mu        sync.Mutex
-	clients   map[string]store.Client
-	tokens    map[string]string
-	seen      map[string]bool
-	processed map[string]bool
-	jobs      map[int64]store.IngestJob
-	jobSeq    int64
-	markets   map[string]map[string]store.SnapshotItem
-	versions  map[string]int64
-	items     map[int64]store.ItemMeta
-	sources   map[int64][]store.ItemSource
-	history   map[string]map[string]map[int64]store.HistoryPoint
-	quarter   map[string]map[string]map[int64]store.HistoryPoint
-	minute    map[string]map[string]map[int64]store.HistoryPoint
-	codes     map[string]store.LoginGrant
-	codeSeen  map[string]time.Time
-	used      map[string]bool
-	sessions  map[string]store.WebSession
-	watches   map[string]store.WatchList
-	alertRows map[int64]store.Alert
-	alertSeq  int64
-	scanLog   []store.ScanRecord
+	mu               sync.Mutex
+	clients          map[string]store.Client
+	clientCharacters map[string]map[string]bool
+	lastSeen         map[string]int64
+	tokens           map[string]string
+	seen             map[string]bool
+	processed        map[string]bool
+	jobs             map[int64]store.IngestJob
+	jobSeq           int64
+	markets          map[string]map[string]store.SnapshotItem
+	versions         map[string]int64
+	items            map[int64]store.ItemMeta
+	sources          map[int64][]store.ItemSource
+	history          map[string]map[string]map[int64]store.HistoryPoint
+	quarter          map[string]map[string]map[int64]store.HistoryPoint
+	minute           map[string]map[string]map[int64]store.HistoryPoint
+	codes            map[string]store.LoginGrant
+	codeSeen         map[string]time.Time
+	used             map[string]bool
+	sessions         map[string]store.WebSession
+	watches          map[string]store.WatchList
+	alertRows        map[int64]store.Alert
+	alertSeq         int64
+	scanLog          []store.ScanRecord
 }
 
 func NewMemStore() *MemStore {
 	return &MemStore{
-		clients:   map[string]store.Client{},
-		tokens:    map[string]string{},
-		seen:      map[string]bool{},
-		processed: map[string]bool{},
-		jobs:      map[int64]store.IngestJob{},
-		markets:   map[string]map[string]store.SnapshotItem{},
-		versions:  map[string]int64{},
-		items:     map[int64]store.ItemMeta{},
-		sources:   map[int64][]store.ItemSource{},
-		history:   map[string]map[string]map[int64]store.HistoryPoint{},
-		quarter:   map[string]map[string]map[int64]store.HistoryPoint{},
-		minute:    map[string]map[string]map[int64]store.HistoryPoint{},
-		codes:     map[string]store.LoginGrant{},
-		codeSeen:  map[string]time.Time{},
-		used:      map[string]bool{},
-		sessions:  map[string]store.WebSession{},
-		watches:   map[string]store.WatchList{},
-		alertRows: map[int64]store.Alert{},
+		clients:          map[string]store.Client{},
+		clientCharacters: map[string]map[string]bool{},
+		lastSeen:         map[string]int64{},
+		tokens:           map[string]string{},
+		seen:             map[string]bool{},
+		processed:        map[string]bool{},
+		jobs:             map[int64]store.IngestJob{},
+		markets:          map[string]map[string]store.SnapshotItem{},
+		versions:         map[string]int64{},
+		items:            map[int64]store.ItemMeta{},
+		sources:          map[int64][]store.ItemSource{},
+		history:          map[string]map[string]map[int64]store.HistoryPoint{},
+		quarter:          map[string]map[string]map[int64]store.HistoryPoint{},
+		minute:           map[string]map[string]map[int64]store.HistoryPoint{},
+		codes:            map[string]store.LoginGrant{},
+		codeSeen:         map[string]time.Time{},
+		used:             map[string]bool{},
+		sessions:         map[string]store.WebSession{},
+		watches:          map[string]store.WatchList{},
+		alertRows:        map[int64]store.Alert{},
 	}
 }
 
@@ -88,6 +92,19 @@ func (m *MemStore) ClientByTokenHash(_ context.Context, tokenHash []byte) (store
 		return store.Client{}, store.ErrNotFound
 	}
 	return client, nil
+}
+
+func (m *MemStore) trackCharacterLocked(clientID, character string) {
+	character = strings.TrimSpace(character)
+	if clientID == "" || character == "" {
+		return
+	}
+	set := m.clientCharacters[clientID]
+	if set == nil {
+		set = map[string]bool{}
+		m.clientCharacters[clientID] = set
+	}
+	set[character] = true
 }
 
 func (m *MemStore) EnqueueIngest(_ context.Context, clientID string, job store.IngestJob) (bool, error) {
@@ -169,6 +186,7 @@ func (m *MemStore) ProcessIngestJob(_ context.Context, job store.IngestJob) erro
 		Items:         len(payload.Items),
 		ClientVersion: payload.ClientVersion,
 	})
+	m.lastSeen[job.ClientID] = time.Now().Unix()
 	m.evaluateAlertsLocked(job.ClientID)
 	job.Status = "done"
 	job.Error = ""
@@ -1179,6 +1197,7 @@ func (m *MemStore) CreateLoginCode(_ context.Context, codeHash []byte, clientID,
 		ClientID: clientID, Character: character, ExpiresAt: expires,
 	}
 	m.codeSeen[clientID] = time.Now()
+	m.trackCharacterLocked(clientID, character)
 	return nil
 }
 
@@ -1212,6 +1231,7 @@ func (m *MemStore) CreateWebSession(_ context.Context, tokenHash []byte, clientI
 	m.sessions[hex.EncodeToString(tokenHash)] = store.WebSession{
 		ClientID: clientID, Character: character, ExpiresAt: expires,
 	}
+	m.trackCharacterLocked(clientID, character)
 	return nil
 }
 
@@ -1259,6 +1279,7 @@ func (m *MemStore) SetWatchList(_ context.Context, clientID, character string, i
 		UpdatedAt: time.Now().Unix(),
 	}
 	m.watches[watchKey(clientID, character)] = list
+	m.trackCharacterLocked(clientID, character)
 	return list, nil
 }
 
@@ -1271,6 +1292,64 @@ func (m *MemStore) Markets(context.Context) ([]string, error) {
 	}
 	sort.Strings(markets)
 	return markets, nil
+}
+
+func (m *MemStore) AdminUsers(_ context.Context) ([]store.AdminUser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	users := make([]store.AdminUser, 0, len(m.clients))
+	index := map[string]int{}
+	for id, client := range m.clients {
+		user := store.AdminUser{
+			ID:         id,
+			Status:     client.Status,
+			CreatedAt:  client.CreatedAt.Unix(),
+			LastSeen:   m.lastSeen[id],
+			Characters: []string{},
+			Markets:    []string{},
+		}
+		if chars := m.clientCharacters[id]; len(chars) > 0 {
+			for char := range chars {
+				user.Characters = append(user.Characters, char)
+			}
+			sort.Strings(user.Characters)
+		}
+		index[id] = len(users)
+		users = append(users, user)
+	}
+	marketSets := map[string]map[string]bool{}
+	for _, scan := range m.scanLog {
+		i, ok := index[scan.ClientID]
+		if !ok {
+			continue
+		}
+		users[i].Scans++
+		if scan.ScannedAt > users[i].LastScan {
+			users[i].LastScan = scan.ScannedAt
+		}
+		if marketSets[scan.ClientID] == nil {
+			marketSets[scan.ClientID] = map[string]bool{}
+		}
+		marketSets[scan.ClientID][scan.Market] = true
+	}
+	for id, set := range marketSets {
+		i, ok := index[id]
+		if !ok {
+			continue
+		}
+		for market := range set {
+			users[i].Markets = append(users[i].Markets, market)
+		}
+		sort.Strings(users[i].Markets)
+	}
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].LastScan != users[j].LastScan {
+			return users[i].LastScan > users[j].LastScan
+		}
+		return users[i].ID < users[j].ID
+	})
+	return users, nil
 }
 
 func (m *MemStore) Coverage(_ context.Context, market string, freshHours int) (store.Coverage, error) {
@@ -1460,6 +1539,7 @@ func (m *MemStore) latestPriceLocked(key string) (int64, bool) {
 func (m *MemStore) Alerts(_ context.Context, clientID, character string) ([]store.Alert, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.trackCharacterLocked(clientID, character)
 	return m.alertsLocked(clientID, character), nil
 }
 

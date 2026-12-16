@@ -112,6 +112,7 @@ func New(st store.Store) *Server {
 	s.mux.HandleFunc("GET /v1/admin/metadata", s.adminAuth(s.handleAdminMetadata))
 	s.mux.HandleFunc("GET /v1/admin/scans", s.adminAuth(s.handleAdminScans))
 	s.mux.HandleFunc("GET /v1/admin/jobs", s.adminAuth(s.handleAdminJobs))
+	s.mux.HandleFunc("GET /v1/admin/users", s.adminAuth(s.handleAdminUsers))
 
 	s.mux.Handle("GET /", s.webHandler())
 	return s

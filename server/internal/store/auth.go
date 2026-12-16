@@ -27,7 +27,10 @@ func (p *Postgres) CreateLoginCode(ctx context.Context, codeHash []byte, clientI
 		 VALUES ($1, $2, $3, $4)`,
 		codeHash, clientID, character, expires,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return p.trackCharacter(ctx, clientID, character)
 }
 
 func (p *Postgres) RedeemLoginCode(ctx context.Context, codeHash []byte, now time.Time) (LoginGrant, error) {
@@ -54,7 +57,10 @@ func (p *Postgres) CreateWebSession(ctx context.Context, tokenHash []byte, clien
 		 VALUES ($1, $2, $3, $4)`,
 		tokenHash, clientID, character, expires,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return p.trackCharacter(ctx, clientID, character)
 }
 
 func (p *Postgres) WebSession(ctx context.Context, tokenHash []byte, now time.Time) (WebSession, error) {
@@ -117,5 +123,8 @@ func (p *Postgres) SetWatchList(ctx context.Context, clientID, character string,
 		return WatchList{}, err
 	}
 	list.UpdatedAt = updated.Unix()
+	if err := p.trackCharacter(ctx, clientID, character); err != nil {
+		return WatchList{}, err
+	}
 	return list, nil
 }

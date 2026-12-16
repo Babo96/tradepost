@@ -220,3 +220,12 @@ CREATE TABLE IF NOT EXISTS item_sources (
 );
 ALTER TABLE item_sources ADD COLUMN IF NOT EXISTS price bigint NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS item_sources_item_id ON item_sources (item_id);
+
+-- Persistent per-client character names for the admin user overview.
+CREATE TABLE IF NOT EXISTS client_characters (
+  client_id text NOT NULL REFERENCES clients(id),
+  character text NOT NULL,
+  first_seen timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (client_id, character)
+);
