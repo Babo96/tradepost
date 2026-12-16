@@ -164,6 +164,31 @@ supports ascending and descending order through the sort-direction button. The
 virtual row list is unchanged, so filtering stays responsive without a server
 dependency.
 
+**Fuzzy** (checkbox next to the search box, persisted as `browserFuzzy`): when
+checked, the search matches the item name **and the full item text** (tooltip
+and description lines from `TRADEPOST_ITEM_DETAILS`). All whitespace-separated
+terms must occur in the text (any order, case-insensitive). For example,
+filter **Class: Consumable** / **Subclass: Food & Drink**, check **Fuzzy** and
+search `mana` to find all drinks whose tooltip text restores mana. Unchecked
+search keeps the original name/ID/key matching. For speed it applies the
+category/quality/price filters first, caches the lowercased searchable text per
+item ID, rebuilds only when the item details change, and skips indexing for
+empty queries or when Fuzzy is off.
+
+## Auction House tab
+
+A native **TradePost** tab is added to the Auction House screen next to the
+Blizzard tabs (and OneForAll's fallback tab). Selecting it embeds the same
+auction browser in the Auction House frame, fills the window's dark/gold
+content panel, and refreshes market/live data when shown. Clicking a Blizzard
+or other addon tab switches away and hides the TradePost content; closing and
+reopening the AH reuses the same page/tab. When `LibAHTab-1-0` is loaded
+(Auctionator/TSM-style tab management) it registers through that public API;
+otherwise it uses Blizzard's own `AuctionHouseFrameDisplayModeTabTemplate`.
+The Fuzzy search checkbox is available in the standalone browser, OneForAll
+plugin page and the new Auction House tab; Blizzard's own default AH search is
+server-side name search and is not modified.
+
 ## Price alerts
 
 Local alerts live in `TRADEPOST_ALERTS` per market/key and never call the
