@@ -67,6 +67,13 @@ function fmt(value) {
   return count(value).toLocaleString("en-GB");
 }
 
+function stringList(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => (item === null || item === undefined ? "" : String(item).trim()))
+    .filter(Boolean);
+}
+
 function fmtStamp(seconds) {
   const stamp = toNum(seconds);
   if (!stamp || stamp <= 0) return "—";
@@ -154,6 +161,7 @@ function emptyRow(tbody, colSpan, text) {
 }
 
 function renderLoading(message) {
+  emptyRow($("#admin-users-body"), 5, message);
   emptyRow($("#admin-coverage-body"), 6, message);
   emptyRow($("#admin-scans-body"), 5, message);
   emptyRow($("#admin-jobs-body"), 7, message);
@@ -165,11 +173,13 @@ function renderLoading(message) {
   ]) {
     $(id).textContent = "…";
   }
+  $("#admin-users-note").textContent = "Loading…";
   $("#admin-coverage-note").textContent = "Loading…";
   $("#admin-metadata-note").textContent = "Loading…";
 }
 
 function restorePlaceholders() {
+  emptyRow($("#admin-users-body"), 5, "Enter a token to load users.");
   emptyRow($("#admin-coverage-body"), 6, "Enter a token to load coverage.");
   emptyRow($("#admin-scans-body"), 5, "Enter a token to load scans.");
   emptyRow($("#admin-jobs-body"), 7, "Enter a token to load jobs.");
@@ -181,6 +191,7 @@ function restorePlaceholders() {
   ]) {
     $(id).textContent = "—";
   }
+  $("#admin-users-note").textContent = "Waiting for token…";
   $("#admin-coverage-note").textContent = "Waiting for token…";
   $("#admin-metadata-note").textContent = "Waiting for token…";
   setState("", "");
@@ -287,6 +298,88 @@ function renderScans(rows) {
   body.append(fragment);
 }
 
+function usersNote(total) {
+  return `${fmt(total)} user${total === 1 ? "" : "s"} · newest scan first`;
+}
+
+function renderUsers(rows) {
+  const body = $("#admin-users-body");
+  body.textContent = "";
+  const users = Array.isArray(rows) ? rows.filter(Boolean) : [];
+  users.sort((a, b) => {
+    const scanDiff = count(b && b.last_scan) - count(a && a.last_scan);
+    if (scanDiff) return scanDiff;
+    const seenDiff = count(b && b.last_seen) - count(a && a.last_seen);
+    if (seenDiff) return seenDiff;
+    return String((a && a.id) || "").localeCompare(String((b && b.id) || ""));
+  });
+  $("#admin-users-note").textContent = usersNote(users.length);
+  if (!users.length) {
+    emptyRow(body, 5, "No users yet.");
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const user of users) {
+    const row = el("tr");
+
+    const id = user.id === null || user.id === undefined ? "" : String(user.id);
+    const idCell = el("td", "user-id" + (id ? "" : " is-empty"), id || "—");
+    if (id) idCell.title = id;
+    row.append(idCell);
+
+    const characters = stringList(user.characters);
+    const charsCell = el("td");
+    if (characters.length) {
+      const list = el("div", "char-list");
+      for (const name of characters) list.append(el("span", "char-chip", name));
+      charsCell.append(list);
+    } else {
+      charsCell.append(el("span", "is-empty", "—"));
+    }
+    row.append(charsCell);
+
+    const servers = stringList(user.servers);
+    const markets = stringList(user.markets);
+    const serverCell = el("td");
+    if (servers.length || markets.length) {
+      const stack = el("div", "server-stack");
+      if (servers.length) {
+        const serverList = el("div", "server-list");
+        for (const server of servers) serverList.append(el("span", "server-chip", server));
+        stack.append(serverList);
+      }
+      if (markets.length) {
+        const marketList = el("div", "market-list" + (servers.length ? " is-secondary" : ""));
+        marketList.title = "Scan market";
+        for (const market of markets) marketList.append(el("span", "market-chip", market));
+        stack.append(marketList);
+      }
+      serverCell.append(stack);
+    } else {
+      serverCell.append(el("span", "is-empty", "—"));
+    }
+    row.append(serverCell);
+
+    const scans = count(user.scans);
+    const scansCell = el("td", "num user-scans" + (scans === 0 ? " is-empty" : ""), fmt(scans));
+    row.append(scansCell);
+
+    const last = el("td", "user-last-scan", fmtStamp(user.last_scan));
+    const full = fmtFull(user.last_scan);
+    if (full) {
+      last.title = `${full} · ${ageText(user.last_scan)}`;
+    } else {
+      last.classList.add("is-empty");
+      last.title = "Never";
+    }
+    row.append(last);
+
+    fragment.append(row);
+  }
+  body.append(fragment);
+}
+
 function jobStatusClass(status) {
   const value = String(status || "").toLowerCase();
   if (value === "done" || value === "complete" || value === "succeeded" || value === "ok") {
@@ -345,13 +438,17 @@ function renderSectionError(kind, message) {
     $("#admin-metadata-note").textContent = "Failed";
   } else if (kind === "scans") {
     emptyRow($("#admin-scans-body"), 5, message);
-  } else {
+  } else if (kind === "jobs") {
     emptyRow($("#admin-jobs-body"), 7, message);
+  } else {
+    emptyRow($("#admin-users-body"), 5, message);
+    $("#admin-users-note").textContent = "Failed";
   }
 }
 
 function renderUnauthorized() {
   const message = "Token rejected (401). Enter a valid admin token.";
+  emptyRow($("#admin-users-body"), 5, message);
   emptyRow($("#admin-coverage-body"), 6, message);
   emptyRow($("#admin-scans-body"), 5, message);
   emptyRow($("#admin-jobs-body"), 7, message);
@@ -363,6 +460,7 @@ function renderUnauthorized() {
   ]) {
     $(id).textContent = "—";
   }
+  $("#admin-users-note").textContent = "Unauthorized";
   $("#admin-coverage-note").textContent = "Unauthorized";
   $("#admin-metadata-note").textContent = "Unauthorized";
 }
@@ -386,6 +484,7 @@ async function loadAll() {
     adminFetch(`/v1/admin/metadata?${query}`),
     adminFetch(`/v1/admin/scans?${query}&limit=20`),
     adminFetch("/v1/admin/jobs?limit=20"),
+    adminFetch("/v1/admin/users"),
   ]);
   if (request !== state.request) return;
   state.loading = false;
@@ -403,7 +502,7 @@ async function loadAll() {
   renderTokenState("is-ok", "Active");
   setState("Read only", "live");
 
-  const [coverage, metadata, scans, jobs] = results;
+  const [coverage, metadata, scans, jobs, users] = results;
   let failures = 0;
   if (coverage.status === "fulfilled") renderCoverage(coverage.value);
   else { failures++; renderSectionError("coverage", coverage.reason.message || "Couldn't load coverage."); }
@@ -416,6 +515,9 @@ async function loadAll() {
 
   if (jobs.status === "fulfilled") renderJobs(jobs.value);
   else { failures++; renderSectionError("jobs", jobs.reason.message || "Couldn't load jobs."); }
+
+  if (users.status === "fulfilled") renderUsers(users.value);
+  else { failures++; renderSectionError("users", users.reason.message || "Couldn't load users."); }
 
   if (failures) {
     setState("Load failed", "error");

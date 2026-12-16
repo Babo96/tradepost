@@ -34,7 +34,11 @@ CurseForge/WoWUI or manual installs.
 - Search by item name, item ID or exact key (`i:2589`, `g:12345:70`).
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`), and
-  structured stats/resistances.
+  structured stats/resistances. The single Class picker mirrors the in-game
+  browser: hovering a class with subclasses opens a subclass flyout, and the
+  selected class and subclass share one label. Only classes and subclasses
+  with items in the current market are listed (from `/v1/facets`); if that
+  lookup is unavailable the picker falls back to all known classes.
 - Page through 50 results at a time and sort by price, name, item level,
   quality or scan time, in ascending or descending order.
 - Hover or click a row for a text-only item card with the full tooltip lines,
@@ -119,6 +123,7 @@ immediate full refresh after a scan.
 
 ```
 GET /v1/meta
+GET /v1/facets?market=eu:pve:horde
 GET /v1/items?market=eu:pve:horde&q=linen&limit=50&page=1
 GET /v1/items?market=eu:pve:horde&quality=2,3&class_id=4&min_ilvl=30
 GET /v1/items?market=eu:pve:horde&stats=ITEM_MOD_STAMINA_SHORT:10,ITEM_MOD_INTELLECT_SHORT:5
@@ -139,6 +144,11 @@ PUT /v1/watch
 `/v1/items` returns `{items,total,page,limit,market,query}`. Each item includes
 the key, item ID, name, quality, latest price/quantity/listings/scan time, the
 optional metadata fields, and `has_details`.
+
+`/v1/facets?market=<market>` returns the class/subclass IDs that have at least
+one displayable item in that market as
+`{market,classes:[{class_id,subclasses:[...]}]}`. The website uses it to hide
+empty classes/subclasses in the Class picker.
 
 Filters:
 

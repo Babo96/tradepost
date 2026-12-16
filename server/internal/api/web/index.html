@@ -56,18 +56,18 @@
           </div>
 
           <div class="filter-grid">
-            <label class="field">
+            <div class="field class-filter" id="class-filter">
               <span>Class</span>
-              <select id="class-id"></select>
-            </label>
-            <label class="field" id="subclass-select-field" hidden>
-              <span>Subclass</span>
-              <select id="subclass-select"></select>
-            </label>
-            <label class="field" id="subclass-input-field">
-              <span>Subclass ID</span>
-              <input id="subclass-id" type="number" min="0" step="1" inputmode="numeric" placeholder="Any">
-            </label>
+              <div class="class-picker" id="class-picker">
+                <button type="button" class="picker-button" id="class-button"
+                        aria-haspopup="menu" aria-expanded="false"
+                        aria-controls="class-menu">Class: any</button>
+                <div class="picker-menu class-menu" id="class-menu" role="menu"
+                     aria-labelledby="class-button" hidden></div>
+                <div class="picker-menu class-submenu" id="class-submenu" role="menu"
+                     aria-label="Subclasses" hidden></div>
+              </div>
+            </div>
             <label class="field">
               <span>Item level</span>
               <span class="pair-inputs">
