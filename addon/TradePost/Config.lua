@@ -33,6 +33,9 @@ local DEFAULTS = {
   -- Advanced/admin only. Collects full item tooltip metadata. Off by default
   -- because the SavedVariables payload can be large.
   adminFullSync = false,
+  -- Show a warning in the browser/chat when the companion is not detected
+  -- (missing, offline or stale heartbeat).
+  companionWarning = true,
 }
 
 -- Bumped when a default must be migrated for existing SavedVariables.

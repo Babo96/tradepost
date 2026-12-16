@@ -272,6 +272,32 @@ local de = {
   ["Companion: |cff33ff99running|r"] = "Companion: |cff33ff99läuft|r",
   ["Companion: |cffff5555not detected|r (local data only)"] =
     "Companion: |cffff5555nicht erkannt|r (nur lokale Daten)",
+  -- Companion detection: states, diagnostics, warning command -------------
+  ["Companion: |cffff5555stale heartbeat|r (local data only)"] =
+    "Companion: |cffff5555veralteter Heartbeat|r (nur lokale Daten)",
+  ["Companion: |cffff5555not running|r (local data only)"] =
+    "Companion: |cffff5555läuft nicht|r (nur lokale Daten)",
+  ["companion state: %s"] = "Companion-Status: %s",
+  ["companion heartbeat age: %ds"] = "Companion-Heartbeat-Alter: %ds",
+  ["companion heartbeat: none"] = "Companion-Heartbeat: keiner",
+  ["companion updated age: %ds"] = "Companion-Aktualisierung: vor %ds",
+  ["companion updated: none"] = "Companion-Aktualisierung: keine",
+  ["companion: legacy status addon (no heartbeat)"] =
+    "Companion: altes Status-Addon (kein Heartbeat)",
+  ["companion status addon loaded: %s"] = "Companion-Status-Addon geladen: %s",
+  ["companion addon latest: %s"] = "Companion-Addon neueste Version: %s",
+  ["companion addon url: %s"] = "Companion-Addon-URL: %s",
+  ["companion share: %s"] = "Companion-Scan-Anteil: %s",
+  ["companion active 24h: %s"] = "Companion aktive Spieler 24h: %s",
+  ["companion warning on"] = "Companion-Warnung an",
+  ["companion warning off"] = "Companion-Warnung aus",
+  ["companion warning: %s"] = "Companion-Warnung: %s",
+  ["  /tradepost companion        companion detection diagnostics"] =
+    "  /tradepost companion        Companion-Erkennungsdiagnose",
+  ["  /tradepost warning on/off   show or hide the companion warning"] =
+    "  /tradepost warning on/off   Companion-Warnung ein-/ausblenden",
+  ["Disable this warning with /tradepost warning off."] =
+    "Diese Warnung mit /tradepost warning off deaktivieren.",
   ["Market: %s  [%s]"] = "Markt: %s  [%s]",
   ["Local: %d items, last scan %s"] = "Lokal: %d Einträge, letzter Scan %s",
   ["Central: %s"] = "Zentral: %s",

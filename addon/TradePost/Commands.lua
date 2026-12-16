@@ -111,6 +111,8 @@ function TP:PrintHelp()
   self:Print(L["  /tradepost clear            clear local prices for this market"])
   self:Print(L["  /tradepost debug            toggle debug output"])
   self:Print(L["  /tradepost lasterror        show the last caught error"])
+  self:Print(L["  /tradepost companion        companion detection diagnostics"])
+  self:Print(L["  /tradepost warning on/off   show or hide the companion warning"])
 end
 
 SLASH_TRADEPOST1 = "/tradepost"
@@ -123,6 +125,43 @@ SlashCmdList["TRADEPOST"] = function(msg)
     TP:TryScan(rest == "force")
   elseif command == "status" then
     TP:PrintStatus()
+  elseif command == "warning" then
+    if rest == "on" then
+      TP:SetConfig("companionWarning", true)
+      if TP.CheckCompanion then
+        TP:CheckCompanion()
+      end
+      if TP.UpdateCompanionWarning then
+        TP:UpdateCompanionWarning()
+      end
+      if TP.settings and TP.settings.refresh then
+        TP.settings.refresh()
+      end
+      TP:Print(L["companion warning on"])
+    elseif rest == "off" then
+      TP:SetConfig("companionWarning", false)
+      if TP.UpdateCompanionWarning then
+        TP:UpdateCompanionWarning()
+      end
+      if TP.settings and TP.settings.refresh then
+        TP.settings.refresh()
+      end
+      TP:Print(L["companion warning off"])
+    else
+      if TP.CheckCompanion then
+        TP:CheckCompanion()
+      end
+      if TP.UpdateCompanionWarning then
+        TP:UpdateCompanionWarning()
+      end
+      TP:Print(string.format(L["companion warning: %s"],
+        TP.config.companionWarning ~= false and L["on"] or L["off"]))
+    end
+  elseif command == "companion" then
+    if TP.CheckCompanion then
+      TP:CheckCompanion()
+    end
+    TP:CompanionDiagnostic()
   elseif command == "market" then
     TP:PrintMarket()
   elseif command == "house" then

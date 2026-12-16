@@ -1,11 +1,15 @@
 package sync
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/babo96/tradepost/companion/internal/api"
 	"github.com/babo96/tradepost/companion/internal/config"
 	"github.com/babo96/tradepost/companion/internal/export"
+	"github.com/babo96/tradepost/companion/internal/wow"
 )
 
 func TestBuildRingPayloadFullThenDelta(t *testing.T) {
@@ -75,5 +79,47 @@ func TestPickSnapshotUsesActiveMarket(t *testing.T) {
 	}
 	if got := pickSnapshot(snapshots, ""); got != nil {
 		t.Fatalf("empty market should return nil: %+v", got)
+	}
+}
+
+func TestHeartbeatWritesOnlineAndOfflineStaysOffline(t *testing.T) {
+	wowDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(wowDir, "_forever_", "Interface", "AddOns"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{cfg: config.Config{WowDir: wowDir}, online: true}
+	s.Heartbeat()
+	data, err := os.ReadFile(wow.CompanionStatusPath(wowDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "online = true") ||
+		!strings.Contains(content, "heartbeat =") ||
+		!strings.Contains(content, "updated =") {
+		t.Fatalf("heartbeat did not publish online/updated/heartbeat:\n%s", content)
+	}
+
+	s.SetOnline(false)
+	data, err = os.ReadFile(wow.CompanionStatusPath(wowDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content = string(data)
+	if !strings.Contains(content, "online = false") || strings.Contains(content, "heartbeat") {
+		t.Fatalf("offline status should be online=false without heartbeat:\n%s", content)
+	}
+
+	// A later heartbeat or publication must not overwrite the offline flag.
+	s.Heartbeat()
+	s.publishOnline()
+	s.SetAddonLatest("0.4.0", "https://example.invalid")
+	data, err = os.ReadFile(wow.CompanionStatusPath(wowDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content = string(data)
+	if !strings.Contains(content, "online = false") || strings.Contains(content, "heartbeat") {
+		t.Fatalf("offline status was overwritten after SetOnline(false):\n%s", content)
 	}
 }
