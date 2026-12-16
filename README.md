@@ -88,12 +88,15 @@ Older companion builds without a `heartbeat` field are still recognized while
 
 During normal play the addon also passively records **where non-auction items
 come from** (merchant stock, quest rewards/choices, profession recipe outputs
-and looted items) together with basic item names/icons. The companion uploads
-these source hints with item metadata, and the website search includes those
-non-auction items with a **“Where to get it”** hint and **“Not on AH”** instead
-of an auction price. Only item/source names and coarse zone names are sent — no
-character name or precise player location. Full tooltip/stat metadata remains
-opt-in under Advanced / Admin.
+and looted items), their **vendor buy prices**, the **vendor sell price**
+(`vendor_price`) of cached items, and full item metadata for observed
+non-auction items (stats, item level, bind/slot, tooltip lines). The companion
+uploads these with item metadata; the website shows **AH buy**, **Vendor sell**
+and **Vendor buy** prices plus the full item metadata for both auction and
+non-auction items, with a **“Where to get it”** hint and **Not on AH** where
+applicable. Only item/source names, prices and coarse zone names are sent — no
+character name or precise player location. Bulk tooltip/stat backfill for every
+AH item remains opt-in under Advanced / Admin.
 
 ## Windows
 

@@ -29,10 +29,13 @@ addon refreshes on startup and every 30 minutes; the live ring carries the
 ## Non-auction item sources
 
 The addon passively collects source hints for non-auction items (vendors,
-quests, professions, loot) into `TRADEPOST_ITEM_SOURCES`. The companion parses
-them and attaches `sources` to the item metadata uploaded via `/v1/ingest`;
-basic `TRADEPOST_ITEMS` cache entries are uploaded in both table and compact
-string form. Full tooltip details remain the optional admin backfill.
+quests, professions, loot) including optional vendor buy prices into
+`TRADEPOST_ITEM_SOURCES`, and full metadata for observed non-auction items into
+`TRADEPOST_ITEM_DETAILS`. The companion parses them and attaches `sources` and
+metadata to the item uploads via `/v1/ingest`; `TRADEPOST_ITEMS` cache entries
+are uploaded in both table and compact string form (5 or 6 fields, including
+the vendor sell price). Bulk tooltip details for all AH items remain the
+optional admin backfill.
 
 ## Multiple characters and markets
 

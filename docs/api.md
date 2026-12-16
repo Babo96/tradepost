@@ -40,12 +40,15 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
 `sort`, `dir`, `page`, `limit` (max 200).
 
-Results include `on_auction` (boolean) and optional `sources` entries
-(`kind`, `name`, `zone`, `note`). Non-auction items that have source hints are
-returned with `on_auction=false`, `price/quantity/listings/scanned = 0` and a
-synthetic key `i:<id>`; they are omitted by `min_price`/`max_price` and
-`in_stock=1` filters and sort after auction items for price/scanned sorts.
-`/v1/item/detail` returns the same `on_auction` and `sources` fields.
+Results include `on_auction` (boolean), `vendor_price` (int64 copper; vendor
+sell price / what a vendor pays, optional) and optional `sources` entries
+(`kind`, `name`, `zone`, `note`, optional `price` in copper — vendor buy price
+for `kind:"vendor"`). Non-auction items that have source hints are returned
+with `on_auction=false`, `price/quantity/listings/scanned = 0` and a synthetic
+key `i:<id>`; they are omitted by `min_price`/`max_price` and `in_stock=1`
+filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
+returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
+(stats/details/etc.) for source-only items as well.
 
 ### Rate limits
 

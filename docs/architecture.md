@@ -188,7 +188,11 @@ The addon passively observes obtainable items during normal play without extra
 scanning or requests:
 
 - **Merchants:** `MERCHANT_SHOW`/`MERCHANT_UPDATE` records vendor stock with the
-  vendor NPC name and zone (`kind = vendor`).
+  vendor NPC name, zone and gold **vendor buy price** (`kind = vendor`, source
+  `price` in copper; extended-cost/currency purchases omit the money price).
+  Basic item metadata now also includes `vendor_price` (the gold a vendor pays
+  the player when selling the item), encoded as the 6th field of the compact
+  `TRADEPOST_ITEMS` entry (old 5-field entries still decode).
 - **Quests:** quest detail/complete/reward frames and loaded quest-log entries
   record reward and choice items with the quest title (`kind = quest`, note
   `reward`/`choice`).
@@ -197,17 +201,24 @@ scanning or requests:
   outputs with the profession and recipe name (`kind = craft`).
 - **Loot:** loot window items record the target/instrument/zone (`kind = loot`).
 
-Observed items are cached in `TRADEPOST_ITEMS` for basic metadata and their
-source hints in compact `TRADEPOST_ITEM_SOURCES` records (max 8 per item). The
-companion attaches them to metadata uploads; the server stores them in
-`item_sources` and accepts up to 16 validated hints per item. No price key or
-market row is created for a source-only item. Search includes metadata-only
-items that have at least one source hint (with synthetic key `i:<id>`,
-`on_auction = false`, price/stock zero), while price/stock filters still apply
-only to auction items. The website shows `Not on AH` and a "Where to get it"
-block for these items; items that also trade on the AH show both. Admin full
-metadata sync can still enrich these items with tooltip lines/stats because its
-queue walks all known `TRADEPOST_ITEMS` IDs.
+Observed items are cached in `TRADEPOST_ITEMS` for basic metadata (including
+vendor sell price) and their source hints in compact `TRADEPOST_ITEM_SOURCES`
+records (5 fields including price; max 8 per item). Observed non-auction items
+also get full metadata automatically: a small asynchronous queue calls the
+existing `MetaCollect` parser and stores results in `TRADEPOST_ITEM_DETAILS`
+(batched max 4 items per tick, pending retries on item-load events), so their
+tooltip lines, stats, item level, bind/slot/armor/damage etc. upload like AH
+metadata without enabling the bulk admin backfill. The companion attaches
+sources to items/details/batches; the server stores sources additively in
+`item_sources` (up to 16 validated hints per item, non-zero price updates win)
+and metadata in `items`. No price key or market row is created for a
+source-only item. Search includes metadata-only items that have at least one
+source hint (synthetic key `i:<id>`, `on_auction = false`, price/stock zero),
+while price/stock filters still apply only to auction items. The website shows
+**AH buy**, **Vendor sell** and **Vendor buy** prices plus full metadata and a
+"Where to get it" block (vendor lines include prices) for these items; items
+that also trade on the AH show both. Admin full metadata sync can still enrich
+all known items because its queue walks `TRADEPOST_ITEMS` IDs.
 
 ## Website and API
 

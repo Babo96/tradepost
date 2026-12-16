@@ -192,20 +192,25 @@ uses `ReplicateItems` and is silent already.
 ## Metadata and non-auction item sources
 
 Normal users always sync **basic item metadata** (name, quality, class,
-subclass, icon) for items they have seen. In addition, the addon passively
-records **where non-auction items come from** while you play: merchant stock
-(vendor + zone), quest reward/choice items (quest title), profession recipe
-outputs (profession + recipe), and looted items (target/zone), stored compactly
-in `TRADEPOST_ITEM_SOURCES` (max 8 hints per item). These hints are uploaded by
-the companion with item metadata and shown on the website search as `Not on AH`
-with a **Where to get it** hint. No extra configuration is required; source
-collection never writes prices or auction rows.
+subclass, icon, and vendor sell price) for items they have seen. In addition,
+the addon passively records **where non-auction items come from** while you
+play: merchant stock (vendor + zone + gold **vendor buy price**), quest
+reward/choice items (quest title), profession recipe outputs (profession +
+recipe), and looted items (target/zone), stored compactly in
+`TRADEPOST_ITEM_SOURCES` (5 fields incl. price, max 8 hints per item). Observed
+non-auction items also get full metadata (item level, bind/slot, stats, tooltip
+lines, vendor sell price) cached in `TRADEPOST_ITEM_DETAILS` through an
+asynchronous batched queue. These hints and metadata are uploaded by the
+companion with item metadata and shown on the website search with **AH buy**,
+**Vendor sell**, **Vendor buy** prices, metadata, and a **Where to get it**
+hint. No extra configuration is required; source collection never writes prices
+or auction rows.
 
-Full tooltip/stat metadata is still opt-in under **Advanced / Admin**. Normal
-users do not collect it: `TRADEPOST_ITEM_DETAILS`, `TRADEPOST_META_BATCH` and the
-metadata queue stay empty. Acknowledged details are pruned from SavedVariables.
-When admin full sync is enabled, observed non-auction items are included in the
-backfill queue automatically.
+Bulk tooltip/stat metadata for **all** AH items remains opt-in under
+**Advanced / Admin** (`TRADEPOST_META_BATCH`/admin queue); acknowledged batch
+details are pruned from SavedVariables. When admin full sync is enabled,
+observed non-auction items are already collected and skipped by the backfill
+queue.
 
 ## Data addon
 
