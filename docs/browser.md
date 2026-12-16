@@ -40,12 +40,22 @@ the tooltips.
   columns/rows. The OneForAll plugin page keeps the compact original
   typography and 640x640 layout unchanged. Detaching from the Auction House
   tab or OneForAll restores the standalone window metrics.
-- **Category dropdowns:** the browser Class/Subclass cycle buttons are dark/gold
-  dropdowns. Hovering a category in the class menu opens its subclass flyout;
-  clicking selects category/subclass. The subclass dropdown lists the selected
-  class's subclasses (or a disabled prompt when no class is chosen). Menus are
-  child frames of the browser (scaled/moved when embedded), close on outside
-  click/Escape/hide/embed changes, and reset subclass when class changes.
+- **Quality and class dropdowns:** Quality is a dark/gold dropdown menu with
+  **Any quality** plus the client quality names instead of a click-cycle button.
+  The Class control is a single cascading picker: its menu lists **Any class**
+  plus only classes that currently have items in the browser data and a client
+  class name; hovering a class with available item subclasses opens the flyout
+  with **Any subclass** plus only subclasses that have items and a client
+  subclass name. Selecting a subclass sets class + subclass and shows both in
+  the button label (`Class: Weapon — One-Handed Axes`); clicking a class clears
+  the subclass. There is no separate Subclass button/menu. Obsolete classes or
+  subclasses without items are hidden; if no items resolve to a class, only the
+  **Any class** row is shown. Menus are child frames of the browser
+  (scaled/moved when embedded), close on outside click/Escape/hide/embed
+  changes, and the Quality and Class menus are mutually exclusive.
+- **Item level bounds:** min/max item level filtering ignores items whose item
+  level is unknown/zero whenever either bound is active, so generic `:0` keys
+  cannot leak level-60 items into a max-level filter.
 
 ## Original implementation (0.1.0)
 

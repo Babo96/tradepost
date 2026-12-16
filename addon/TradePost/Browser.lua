@@ -28,6 +28,8 @@ local NORMAL_MENU_ROW_HEIGHT = 24
 local MENU_PAD = 1
 local CLASS_MENU_WIDTH = 180
 local NORMAL_CLASS_MENU_WIDTH = 190
+local QUALITY_MENU_WIDTH = 180
+local NORMAL_QUALITY_MENU_WIDTH = 190
 local SUBCLASS_MENU_WIDTH = 190
 local NORMAL_SUBCLASS_MENU_WIDTH = 230
 local MENU_TRANSPARENT = { 0, 0, 0, 0 }
@@ -715,12 +717,86 @@ end
 
 local QUALITY_VALUES = { -1, 0, 1, 2, 3, 4, 5, 6, 7 }
 
+local function qualityName(value)
+  local desc = _G["ITEM_QUALITY" .. tostring(value) .. "_DESC"]
+  if type(desc) == "string" and desc ~= "" then
+    return desc
+  end
+  return tostring(value)
+end
+
 local function qualityLabel(value)
   if not value or value < 0 then
     return L["Quality: any"]
   end
-  local desc = _G["ITEM_QUALITY" .. value .. "_DESC"]
-  return string.format(L["Quality: %s"], desc or tostring(value))
+  return string.format(L["Quality: %s"], qualityName(value))
+end
+
+-- Build the available class/subclass choices from the currently loaded items.
+-- Obsolete class or subclass IDs that have no matching items (or no client
+-- name) are intentionally omitted from the pickers.
+local function availableTaxonomy(items)
+  local classSeen = {}
+  local classList = {}
+  local subclassSets = {}
+  for _, item in ipairs(items or {}) do
+    local classID = tonumber(item.classID)
+    if classID then
+      local className = itemClassInfo(classID)
+      if type(className) == "string" and className ~= "" then
+        if not classSeen[classID] then
+          classSeen[classID] = true
+          classList[#classList + 1] = classID
+          subclassSets[classID] = {}
+        end
+        local subclassID = tonumber(item.subclassID)
+        if subclassID then
+          local subclassName = itemSubclassInfo(classID, subclassID)
+          if type(subclassName) == "string" and subclassName ~= "" then
+            subclassSets[classID][subclassID] = true
+          end
+        end
+      end
+    end
+  end
+  table.sort(classList)
+  local subclassLists = {}
+  for _, classID in ipairs(classList) do
+    local list = {}
+    for subclassID in pairs(subclassSets[classID]) do
+      list[#list + 1] = subclassID
+    end
+    table.sort(list)
+    subclassLists[classID] = list
+  end
+  return classList, subclassLists
+end
+
+local function availableSubclassesFor(items, classID)
+  local seen = {}
+  local list = {}
+  classID = tonumber(classID)
+  if not classID or classID < 0 then
+    return list
+  end
+  local className = itemClassInfo(classID)
+  if type(className) ~= "string" or className == "" then
+    return list
+  end
+  for _, item in ipairs(items or {}) do
+    if tonumber(item.classID) == classID then
+      local subclassID = tonumber(item.subclassID)
+      if subclassID then
+        local name = itemSubclassInfo(classID, subclassID)
+        if type(name) == "string" and name ~= "" and not seen[subclassID] then
+          seen[subclassID] = true
+          list[#list + 1] = subclassID
+        end
+      end
+    end
+  end
+  table.sort(list)
+  return list
 end
 
 -- A row "has stats" when the client reports numeric item stats. Fall back to
@@ -765,18 +841,24 @@ local function matchesFilters(item, browser)
     return false
   end
   if browser.classID and browser.classID >= 0
-    and (item.classID or 0) ~= browser.classID then
+    and tonumber(item.classID) ~= browser.classID then
     return false
   end
   if browser.subclassID and browser.subclassID >= 0
-    and (item.subclassID or 0) ~= browser.subclassID then
+    and tonumber(item.subclassID) ~= browser.subclassID then
     return false
   end
-  if browser.minIlvl and (item.ilvl or 0) < browser.minIlvl then
-    return false
-  end
-  if browser.maxIlvl and (item.ilvl or 0) > browser.maxIlvl then
-    return false
+  if browser.minIlvl or browser.maxIlvl then
+    local ilvl = tonumber(item.ilvl)
+    if not ilvl or ilvl <= 0 then
+      return false
+    end
+    if browser.minIlvl and ilvl < browser.minIlvl then
+      return false
+    end
+    if browser.maxIlvl and ilvl > browser.maxIlvl then
+      return false
+    end
   end
   local price = item.entry and item.entry.p or 0
   if browser.minPrice and price < browser.minPrice then
@@ -833,8 +915,8 @@ function TP:BuildBrowserData()
       record.name = meta and meta.n or string.format(L["Item #%s"], itemID)
       record.icon = meta and meta.i or DEFAULT_ICON
       record.quality = meta and meta.q or 1
-      record.classID = meta and meta.c or nil
-      record.subclassID = meta and meta.s or nil
+      record.classID = meta and tonumber(meta.c) or nil
+      record.subclassID = meta and tonumber(meta.s) or nil
       items[#items + 1] = record
     end
   end
@@ -1362,69 +1444,27 @@ function TP:CreateBrowser()
   frame.dirArrow = dirArrow
 
   -- Filter panel ---------------------------------------------------------
-  local function cycleValue(values, current)
-    local index = 1
-    for i, value in ipairs(values) do
-      if value == current then
-        index = i
-        break
-      end
-    end
-    return values[index % #values + 1]
-  end
-
   local qualityButton = createGoldButton(frame, 140, 22, qualityLabel(self.browser.quality))
   qualityButton:SetPoint("TOPLEFT", 20, -80)
-  qualityButton:SetScript("OnClick", function(button)
-    self.browser.quality = cycleValue(QUALITY_VALUES, self.browser.quality)
-    button:SetText(qualityLabel(self.browser.quality))
-    button:SetActiveStyle((self.browser.quality or -1) >= 0)
-    self:FilterBrowser()
-  end)
+  addDropdownChevron(qualityButton)
 
-  local classValues = { -1 }
-  for classID = 0, 19 do
-    if itemClassInfo(classID) then
-      classValues[#classValues + 1] = classID
-    end
-  end
-
-  local classButton = createGoldButton(frame, 150, 22)
+  local classButton = createGoldButton(frame, 150, 22, L["Class: any"])
   classButton:SetPoint("TOPLEFT", 166, -80)
   addDropdownChevron(classButton)
 
-  local subclassButton = createGoldButton(frame, 162, 22)
-  subclassButton:SetPoint("TOPLEFT", 322, -80)
-  addDropdownChevron(subclassButton)
-
-  local function subclassLabel(value)
-    if not value or value < 0 then
-      return L["Subclass: any"]
-    end
-    local name = itemSubclassInfo(self.browser.classID, value)
-    return string.format(L["Subclass: %s"], name or tostring(value))
-  end
-
-  local function classLabel(value)
-    if not value or value < 0 then
+  local function classLabel(classID, subclassID)
+    if not classID or classID < 0 then
       return L["Class: any"]
     end
-    return string.format(L["Class: %s"], itemClassInfo(value) or tostring(value))
+    local className = itemClassInfo(classID) or tostring(classID)
+    if subclassID and subclassID >= 0 then
+      local subclassName = itemSubclassInfo(classID, subclassID) or tostring(subclassID)
+      return string.format(L["Class: %s — %s"], className, subclassName)
+    end
+    return string.format(L["Class: %s"], className)
   end
 
-  local function hasSubclasses(classID)
-    if not classID or classID < 0 then
-      return false
-    end
-    for subclassID = 0, 20 do
-      if itemSubclassInfo(classID, subclassID) then
-        return true
-      end
-    end
-    return false
-  end
-
-  -- Category / subclass dropdowns --------------------------------------
+  -- Quality / class dropdowns -------------------------------------------
   local baseLevel = (frame.GetFrameLevel and frame:GetFrameLevel()) or 0
 
   local overlay = CreateFrame("Frame", nil, frame)
@@ -1433,24 +1473,24 @@ function TP:CreateBrowser()
   overlay:EnableMouse(true)
   overlay:Hide()
 
+  local qualityMenu = createMenuCard(frame, QUALITY_MENU_WIDTH, baseLevel + 30)
+  qualityMenu:SetPoint("TOPLEFT", qualityButton, "BOTTOMLEFT", 0, -2)
+
   local classMenu = createMenuCard(frame, CLASS_MENU_WIDTH, baseLevel + 30)
   classMenu:SetPoint("TOPLEFT", classButton, "BOTTOMLEFT", 0, -2)
 
   local classSubmenu = createMenuCard(frame, SUBCLASS_MENU_WIDTH, baseLevel + 40)
   classSubmenu:SetPoint("TOPLEFT", classMenu, "TOPRIGHT", 0, 0)
 
-  local subclassMenu = createMenuCard(frame, SUBCLASS_MENU_WIDTH, baseLevel + 30)
-  subclassMenu:SetPoint("TOPLEFT", subclassButton, "BOTTOMLEFT", 0, -2)
-
   local hideTimer
   local pendingHideToken
   local submenuGeneration = 0
   local hoveredClassRow
   local hoveredSubmenuRow
-  local hoveredSubclassRow
+  local hoveredQualityRow
 
   local closeMenus, hideSubmenu, scheduleHideSubmenu, showSubmenuFor
-  local selectClass, selectSubclass, rebuildSubclassMenu, showClassMenu, showSubclassMenu
+  local selectClass, selectSubclass, showClassMenu, showQualityMenu
 
   local function cancelHideTimer()
     pendingHideToken = nil
@@ -1464,7 +1504,7 @@ function TP:CreateBrowser()
 
   local function menusOpen()
     return (classMenu and classMenu:IsShown())
-      or (subclassMenu and subclassMenu:IsShown())
+      or (qualityMenu and qualityMenu:IsShown())
       or (classSubmenu and classSubmenu:IsShown())
   end
 
@@ -1474,9 +1514,9 @@ function TP:CreateBrowser()
   local function updateMenuLevels()
     local level = (frame.GetFrameLevel and frame:GetFrameLevel()) or 0
     overlay:SetFrameLevel(level + 10)
+    qualityMenu:SetFrameLevel(level + 30)
     classMenu:SetFrameLevel(level + 30)
     classSubmenu:SetFrameLevel(level + 40)
-    subclassMenu:SetFrameLevel(level + 30)
   end
 
   hideSubmenu = function()
@@ -1493,15 +1533,15 @@ function TP:CreateBrowser()
     submenuGeneration = submenuGeneration + 1
     hoveredClassRow = nil
     hoveredSubmenuRow = nil
-    hoveredSubclassRow = nil
+    hoveredQualityRow = nil
     if classSubmenu then
       classSubmenu:Hide()
     end
     if classMenu then
       classMenu:Hide()
     end
-    if subclassMenu then
-      subclassMenu:Hide()
+    if qualityMenu then
+      qualityMenu:Hide()
     end
     if overlay then
       overlay:Hide()
@@ -1558,11 +1598,8 @@ function TP:CreateBrowser()
     end
     self.browser.classID = classID
     self.browser.subclassID = subclassID
-    classButton:SetText(classLabel(classID))
+    classButton:SetText(classLabel(classID, subclassID))
     classButton:SetActiveStyle(classID >= 0)
-    subclassButton:SetText(subclassLabel(subclassID))
-    subclassButton:SetActiveStyle((subclassID or -1) >= 0)
-    rebuildSubclassMenu()
     closeMenus()
     self:FilterBrowser()
   end
@@ -1570,12 +1607,9 @@ function TP:CreateBrowser()
   selectClass = function(classID)
     self.browser.classID = classID
     self.browser.subclassID = -1
-    classButton:SetText(classLabel(classID))
+    classButton:SetText(classLabel(classID, -1))
     classButton:SetActiveStyle((classID or -1) >= 0)
-    subclassButton:SetText(subclassLabel(-1))
-    subclassButton:SetActiveStyle(false)
     hoveredSubmenuRow = nil
-    rebuildSubclassMenu()
     closeMenus()
     self:FilterBrowser()
   end
@@ -1585,22 +1619,25 @@ function TP:CreateBrowser()
     cancelHideTimer()
     submenuGeneration = submenuGeneration + 1
     hoveredSubmenuRow = nil
+    local subclassIDs = availableSubclassesFor(self.browser.all, classID)
+    if #subclassIDs == 0 then
+      hideSubmenu()
+      return
+    end
     local items = {}
     items[1] = {
       value = -1,
       label = L["Any subclass"],
       selected = (self.browser.classID == classID) and ((self.browser.subclassID or -1) < 0),
     }
-    for subclassID = 0, 20 do
-      local name = itemSubclassInfo(classID, subclassID)
-      if name then
-        items[#items + 1] = {
-          value = subclassID,
-          label = name,
-          selected = (self.browser.classID == classID)
-            and (self.browser.subclassID == subclassID),
-        }
-      end
+    for _, subclassID in ipairs(subclassIDs) do
+      local name = itemSubclassInfo(classID, subclassID) or tostring(subclassID)
+      items[#items + 1] = {
+        value = subclassID,
+        label = name,
+        selected = (self.browser.classID == classID)
+          and (self.browser.subclassID == subclassID),
+      }
     end
     configureMenuRows(classSubmenu, items, {
       onEnter = function(row)
@@ -1649,77 +1686,24 @@ function TP:CreateBrowser()
     classSubmenu:Show()
   end
 
-  rebuildSubclassMenu = function()
-    local classID = self.browser.classID or -1
-    local items = {}
-    if classID < 0 then
-      items[1] = {
-        value = -1,
-        label = L["Select a category first"],
-        disabled = true,
-      }
-    else
-      items[1] = {
-        value = -1,
-        label = L["Any subclass"],
-        selected = (self.browser.subclassID or -1) < 0,
-      }
-      for subclassID = 0, 20 do
-        local name = itemSubclassInfo(classID, subclassID)
-        if name then
-          items[#items + 1] = {
-            value = subclassID,
-            label = name,
-            selected = self.browser.subclassID == subclassID,
-          }
-        end
-      end
-    end
-    configureMenuRows(subclassMenu, items, {
-      onEnter = function(row, item)
-        if item.disabled then
-          return
-        end
-        if hoveredSubclassRow and hoveredSubclassRow ~= row then
-          hoveredSubclassRow:SetHovered(false)
-        end
-        hoveredSubclassRow = row
-        row:SetHovered(true)
-      end,
-      onLeave = function(row)
-        if hoveredSubclassRow == row then
-          hoveredSubclassRow = nil
-        end
-        row:SetHovered(false)
-      end,
-      onClick = function(_, item)
-        if item.disabled then
-          return
-        end
-        selectSubclass(classID, item.value)
-      end,
-    })
-  end
-
   showClassMenu = function()
     closeMenus()
     updateMenuLevels()
+    local availableClasses, availableSubclasses = availableTaxonomy(self.browser.all)
     local items = {}
     items[1] = {
       value = -1,
-      label = L["Any category"],
+      label = L["Any class"],
       hasSubmenu = false,
       selected = (self.browser.classID or -1) < 0,
     }
-    for _, classID in ipairs(classValues) do
-      if classID >= 0 then
-        items[#items + 1] = {
-          value = classID,
-          label = itemClassInfo(classID) or tostring(classID),
-          hasSubmenu = hasSubclasses(classID),
-          selected = self.browser.classID == classID,
-        }
-      end
+    for _, classID in ipairs(availableClasses) do
+      items[#items + 1] = {
+        value = classID,
+        label = itemClassInfo(classID) or tostring(classID),
+        hasSubmenu = #(availableSubclasses[classID] or {}) > 0,
+        selected = self.browser.classID == classID,
+      }
     end
     configureMenuRows(classMenu, items, {
       onEnter = function(row, item)
@@ -1752,11 +1736,40 @@ function TP:CreateBrowser()
     overlay:Show()
   end
 
-  showSubclassMenu = function()
+  showQualityMenu = function()
     closeMenus()
     updateMenuLevels()
-    rebuildSubclassMenu()
-    subclassMenu:Show()
+    local items = {}
+    for _, value in ipairs(QUALITY_VALUES) do
+      items[#items + 1] = {
+        value = value,
+        label = value < 0 and L["Any quality"] or qualityName(value),
+        selected = (self.browser.quality or -1) == value,
+      }
+    end
+    configureMenuRows(qualityMenu, items, {
+      onEnter = function(row)
+        if hoveredQualityRow and hoveredQualityRow ~= row then
+          hoveredQualityRow:SetHovered(false)
+        end
+        hoveredQualityRow = row
+        row:SetHovered(true)
+      end,
+      onLeave = function(row)
+        if hoveredQualityRow == row then
+          hoveredQualityRow = nil
+        end
+        row:SetHovered(false)
+      end,
+      onClick = function(_, item)
+        self.browser.quality = item.value
+        qualityButton:SetText(qualityLabel(item.value))
+        qualityButton:SetActiveStyle((item.value or -1) >= 0)
+        closeMenus()
+        self:FilterBrowser()
+      end,
+    })
+    qualityMenu:Show()
     overlay:Show()
   end
 
@@ -1765,6 +1778,13 @@ function TP:CreateBrowser()
   end)
   overlay:SetScript("OnMouseWheel", function()
     closeMenus()
+  end)
+
+  qualityMenu:SetScript("OnEnter", function()
+    cancelHideTimer()
+  end)
+  qualityMenu:SetScript("OnLeave", function()
+    cancelHideTimer()
   end)
 
   classMenu:SetScript("OnEnter", function()
@@ -1782,7 +1802,15 @@ function TP:CreateBrowser()
     scheduleHideSubmenu()
   end)
 
-  classButton:SetText(classLabel(self.browser.classID))
+  qualityButton:SetScript("OnClick", function()
+    if qualityMenu:IsShown() then
+      closeMenus()
+    else
+      showQualityMenu()
+    end
+  end)
+
+  classButton:SetText(classLabel(self.browser.classID, self.browser.subclassID))
   classButton:SetScript("OnClick", function()
     if classMenu:IsShown() then
       closeMenus()
@@ -1791,32 +1819,19 @@ function TP:CreateBrowser()
     end
   end)
 
-  subclassButton:SetText(subclassLabel(self.browser.subclassID))
-  subclassButton:SetScript("OnClick", function()
-    if subclassMenu:IsShown() then
-      closeMenus()
-    else
-      showSubclassMenu()
-    end
-  end)
-
-  rebuildSubclassMenu()
   qualityButton:SetActiveStyle((self.browser.quality or -1) >= 0)
   classButton:SetActiveStyle((self.browser.classID or -1) >= 0)
-  subclassButton:SetActiveStyle((self.browser.subclassID or -1) >= 0)
 
   frame.classButton = classButton
-  frame.subclassButton = subclassButton
   frame.classMenu = classMenu
   frame.classSubmenu = classSubmenu
-  frame.subclassMenu = subclassMenu
+  frame.qualityMenu = qualityMenu
   frame.menuOverlay = overlay
   frame.hideMenus = closeMenus
   self.browser.classButton = classButton
-  self.browser.subclassButton = subclassButton
   self.browser.classMenu = classMenu
   self.browser.classSubmenu = classSubmenu
-  self.browser.subclassMenu = subclassMenu
+  self.browser.qualityMenu = qualityMenu
   self.browser.menuOverlay = overlay
   self.browser.hideMenus = closeMenus
 
@@ -2247,10 +2262,9 @@ function TP:CreateBrowser()
     dirText = dirText,
     qualityButton = qualityButton,
     classButton = classButton,
-    subclassButton = subclassButton,
     classMenu = classMenu,
     classSubmenu = classSubmenu,
-    subclassMenu = subclassMenu,
+    qualityMenu = qualityMenu,
     filterEdits = filterEdits,
     inStockCheck = inStockCheck,
     hasStatsCheck = hasStatsCheck,
@@ -2288,10 +2302,9 @@ function TP:CreateBrowser()
     local dirText = ui.dirText
     local qualityButton = ui.qualityButton
     local classButton = ui.classButton
-    local subclassButton = ui.subclassButton
     local classMenu = ui.classMenu
     local classSubmenu = ui.classSubmenu
-    local subclassMenu = ui.subclassMenu
+    local qualityMenu = ui.qualityMenu
     local filterEdits = ui.filterEdits
     local inStockCheck = ui.inStockCheck
     local hasStatsCheck = ui.hasStatsCheck
@@ -2353,7 +2366,6 @@ function TP:CreateBrowser()
     setFontObject(dirButton:GetFontString(), fonts.button)
     setFontObject(qualityButton:GetFontString(), fonts.button)
     setFontObject(classButton:GetFontString(), fonts.button)
-    setFontObject(subclassButton:GetFontString(), fonts.button)
     for _, edit in ipairs(filterEdits) do
       setFontObject(edit, fonts.edit)
     end
@@ -2365,9 +2377,9 @@ function TP:CreateBrowser()
     end
     local menuRowHeight = compact and MENU_ROW_HEIGHT or NORMAL_MENU_ROW_HEIGHT
     local menuSpecs = {
+      { menu = qualityMenu, width = compact and QUALITY_MENU_WIDTH or NORMAL_QUALITY_MENU_WIDTH },
       { menu = classMenu, width = compact and CLASS_MENU_WIDTH or NORMAL_CLASS_MENU_WIDTH },
       { menu = classSubmenu, width = compact and SUBCLASS_MENU_WIDTH or NORMAL_SUBCLASS_MENU_WIDTH },
-      { menu = subclassMenu, width = compact and SUBCLASS_MENU_WIDTH or NORMAL_SUBCLASS_MENU_WIDTH },
     }
     for _, spec in ipairs(menuSpecs) do
       local menu = spec.menu
@@ -2433,7 +2445,6 @@ function TP:CreateBrowser()
 
     local menuTopY = -104
     local classButtonX
-    local subclassButtonX
 
     if not ahtab then
       -- Standalone (normal) and OneForAll (compact) 640x640 geometry.
@@ -2466,17 +2477,12 @@ function TP:CreateBrowser()
 
       qualityButton:ClearAllPoints()
       qualityButton:SetPoint("TOPLEFT", 20, -80)
-      qualityButton:SetSize(compact and 140 or 175, 22)
+      qualityButton:SetSize(compact and 140 or 190, 22)
 
-      classButtonX = compact and 166 or 201
+      classButtonX = compact and 166 or 218
       classButton:ClearAllPoints()
       classButton:SetPoint("TOPLEFT", classButtonX, -80)
-      classButton:SetSize(compact and 150 or 175, 22)
-
-      subclassButtonX = compact and 322 or 382
-      subclassButton:ClearAllPoints()
-      subclassButton:SetPoint("TOPLEFT", subclassButtonX, -80)
-      subclassButton:SetSize(compact and 162 or 238, 22)
+      classButton:SetSize(compact and 318 or 402, 22)
 
       local editLayout = compact and {
         { 52, -110, 48, 20 },
@@ -2592,9 +2598,8 @@ function TP:CreateBrowser()
       end
 
       local buttonRowW = ahWidth - margin * 2
-      local qualityW = math.max(140, math.min(200, math.floor(buttonRowW * 0.24)))
-      local classW = math.max(150, math.min(240, math.floor(buttonRowW * 0.30)))
-      local subclassW = math.max(160, buttonRowW - qualityW - classW - 16)
+      local qualityW = math.max(160, math.min(260, math.floor(buttonRowW * 0.28)))
+      local classW = math.max(180, buttonRowW - qualityW - 8)
       qualityButton:ClearAllPoints()
       qualityButton:SetPoint("TOPLEFT", margin, -38)
       qualityButton:SetSize(qualityW, 22)
@@ -2602,10 +2607,6 @@ function TP:CreateBrowser()
       classButton:ClearAllPoints()
       classButton:SetPoint("TOPLEFT", classButtonX, -38)
       classButton:SetSize(classW, 22)
-      subclassButtonX = classButtonX + classW + 8
-      subclassButton:ClearAllPoints()
-      subclassButton:SetPoint("TOPLEFT", subclassButtonX, -38)
-      subclassButton:SetSize(subclassW, 22)
 
       local editLayout = {
         { margin + 30, -64, 44, 22 },
@@ -2689,7 +2690,6 @@ function TP:CreateBrowser()
     end
 
     browser.classButtonX = classButtonX
-    browser.subclassButtonX = subclassButtonX
     browser.menuTopY = menuTopY
     browser.typographyMode = mode
     frame.typographyMode = mode

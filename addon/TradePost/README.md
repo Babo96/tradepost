@@ -178,21 +178,30 @@ level) supports ascending and descending order through the sort-direction
 button. The virtual row list is unchanged, so filtering stays responsive
 without a server dependency.
 
-**Category and subclass dropdowns:** the Class and Subclass buttons open
-warm dark/gold dropdown menus instead of cycling on click. The category menu
-has **Any category** plus every class; hovering a category opens its subclass
-flyout on the right (with **Any subclass** at the top), and selecting a
-subclass sets both filters at once. Clicking a category selects it with any
-subclass. The Subclass button opens a dropdown of the selected category's
-subclasses (or a muted "Select a category first" row when none is chosen).
-Menus close on selection, clicking outside, Escape, browser hide, and
-embedding changes; selection resets subclass when the category changes.
+**Quality and class dropdowns:** Quality opens a warm dark/gold dropdown menu
+with **Any quality** plus the quality names instead of cycling on click. The
+Class control is a single cascading picker (there is no separate Subclass
+button or menu): the class menu lists **Any class** plus every available class,
+hovering a class with available subclasses opens its flyout on the right (with
+**Any subclass** at the top), and selecting a subclass sets both filters at
+once. The class button label shows the full selection, e.g.
+`Class: Weapon — One-Handed Axes`. Clicking a class selects it with any
+subclass; clicking **Any class** clears both. Classes and subclasses are
+derived from the items currently in the browser: obsolete/unknown IDs and
+classes/subclasses without items are hidden (if no items resolve to a class,
+only **Any class** is shown). Menus close on selection, clicking outside,
+Escape, browser hide, and embedding changes; the Quality and Class menus are
+mutually exclusive.
+
+Item level filters require a known positive item level whenever a min or max
+bound is active, so generic `:0` item keys no longer leak high-level items into
+a max-level filter.
 
 **Fuzzy** (checkbox next to the search box, persisted as `browserFuzzy`): when
 checked, the search matches the item name **and the full item text** (tooltip
 and description lines from `TRADEPOST_ITEM_DETAILS`). All whitespace-separated
 terms must occur in the text (any order, case-insensitive). For example,
-filter **Class: Consumable** / **Subclass: Food & Drink**, check **Fuzzy** and
+filter **Class: Consumable — Food & Drink**, check **Fuzzy** and
 search `mana` to find all drinks whose tooltip text restores mana. Unchecked
 search keeps the original name/ID/key matching. For speed it applies the
 category/quality/price filters first, caches the lowercased searchable text per
