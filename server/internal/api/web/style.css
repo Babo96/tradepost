@@ -775,6 +775,50 @@ main {
 .card-price .card-price-main strong { color: var(--gold); }
 .card-price .card-price-main span { color: var(--gold); opacity: .8; }
 
+.card-sources {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #1e2836;
+}
+.card-sources-head {
+  margin-bottom: 4px;
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  opacity: .85;
+}
+.card-source-line {
+  position: relative;
+  padding-left: 11px;
+  color: #c8d2df;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.card-source-line + .card-source-line { margin-top: 2px; }
+.card-source-line::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: .58em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gold);
+  opacity: .65;
+}
+.card-not-auction {
+  margin-top: 10px;
+  padding: 6px 9px;
+  border: 1px dashed #334155;
+  border-radius: 7px;
+  background: rgba(13, 17, 23, .55);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* ---------- Variant selector ---------- */
 
 .variants {
@@ -979,8 +1023,17 @@ tr.row.active { background: #1e2b3a; box-shadow: inset 3px 0 var(--gold); }
 
 .item-name { font-weight: 600; }
 .item-sub { color: var(--muted); font-size: 12px; }
+.item-sub-hint { color: #c9b06a; }
 .price { color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price.not-auction {
+  color: #c79a4b;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
 .qty, .age { color: var(--muted); white-space: nowrap; }
+tr.row.non-auction .qty,
+tr.row.non-auction .age { color: #566273; }
 .num { text-align: right; }
 
 .star {
@@ -1028,6 +1081,26 @@ tr.row.active { background: #1e2b3a; box-shadow: inset 3px 0 var(--gold); }
   font-size: 13px;
 }
 .detail .variant-qty { font-size: 12px; }
+
+.detail .card-not-auction {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.detail .card-sources {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #10161e;
+}
+.detail .card-sources-head {
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+.detail .card-source-line { font-size: 13px; }
 
 .chart-wrap {
   position: relative;

@@ -174,6 +174,103 @@ function levelFromKey(key) {
   return 0;
 }
 
+// Only an explicit false marks an item as off the auction house. Older servers
+// omit the field entirely and should keep the priced-row behaviour.
+function isNonAuction(item) {
+  return Boolean(item) && item.on_auction === false;
+}
+
+function detailOnAuction(detail, fallbackItem) {
+  if (detail && detail.on_auction !== undefined && detail.on_auction !== null) {
+    return detail.on_auction !== false;
+  }
+  if (fallbackItem && fallbackItem.on_auction !== undefined &&
+      fallbackItem.on_auction !== null) {
+    return fallbackItem.on_auction !== false;
+  }
+  return true;
+}
+
+function cleanSourceText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function rowSourceHint(source) {
+  if (!source || typeof source !== "object") return "";
+  const kind = cleanSourceText(source.kind).toLowerCase();
+  const name = cleanSourceText(source.name);
+  const zone = cleanSourceText(source.zone);
+  const note = cleanSourceText(source.note);
+  if (kind === "vendor") {
+    const detail = [name, zone].filter(Boolean).join(" · ");
+    return detail ? `Vendor: ${detail}` : "Vendor";
+  }
+  if (kind === "quest") {
+    const detail = name || note || zone;
+    return detail ? `Quest: ${detail}` : "Quest";
+  }
+  if (kind === "craft") {
+    const detail = [name, note].filter(Boolean).join(" · ");
+    return detail ? `Crafted: ${detail}` : "Crafted";
+  }
+  if (kind === "loot") {
+    const detail = [name, zone].filter(Boolean).join(" · ");
+    return detail ? `Loot: ${detail}` : "Loot";
+  }
+  return [name, zone, note].filter(Boolean).join(" · ");
+}
+
+function cardSourceLine(source) {
+  if (!source || typeof source !== "object") return "";
+  const kind = cleanSourceText(source.kind).toLowerCase();
+  const name = cleanSourceText(source.name);
+  const zone = cleanSourceText(source.zone);
+  const note = cleanSourceText(source.note);
+  if (kind === "vendor") {
+    let line = name ? `Sold by ${name}` : "Sold by a vendor";
+    if (note) line += ` — ${note}`;
+    if (zone) line += ` — ${zone}`;
+    return line;
+  }
+  if (kind === "quest") {
+    let line = name ? `Quest: ${name}` : "Quest reward";
+    if (note) {
+      const lowered = note.toLowerCase();
+      line += lowered === "reward" || lowered === "choice" ? ` — ${lowered}` : ` — ${note}`;
+    }
+    if (zone) line += ` — ${zone}`;
+    return line;
+  }
+  if (kind === "craft") {
+    let line = name ? `Crafted: ${name}` : "Crafted";
+    if (note) line += ` — ${note}`;
+    return line;
+  }
+  if (kind === "loot") {
+    let line = name ? `Drops from ${name}` : "Dropped loot";
+    if (note) line += ` — ${note}`;
+    if (zone) line += ` — ${zone}`;
+    return line;
+  }
+  const rest = [zone, note].filter(Boolean).join(" — ");
+  if (name && rest) return `${name} — ${rest}`;
+  return name || rest;
+}
+
+function sourcesBlock(sources) {
+  if (!Array.isArray(sources) || !sources.length) return null;
+  const block = el("div", "card-sources");
+  block.append(el("div", "card-sources-head", "Where to get it"));
+  let lines = 0;
+  for (const source of sources) {
+    const line = cardSourceLine(source);
+    if (!line) continue;
+    block.append(el("div", "card-source-line", line));
+    lines++;
+  }
+  return lines ? block : null;
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -543,8 +640,10 @@ function renderResults() {
 
   const body = document.createElement("tbody");
   for (const item of rows) {
+    const nonAuction = isNonAuction(item);
     const row = document.createElement("tr");
-    row.className = "row" + (state.selected && state.selected.key === item.key ? " active" : "");
+    row.className = "row" + (nonAuction ? " non-auction" : "") +
+      (state.selected && state.selected.key === item.key ? " active" : "");
     row.tabIndex = 0;
     row.addEventListener("click", (event) => selectItem(item, event.clientX, event.clientY));
     row.addEventListener("keydown", (event) => {
@@ -577,23 +676,36 @@ function renderResults() {
     name.style.color = qualityColor(item.quality);
     const sub = document.createElement("div");
     sub.className = "item-sub";
-    sub.textContent = [itemLevel(item), `#${item.item_id}`].filter(Boolean).join(" · ");
+    const subBase = [itemLevel(item), `#${item.item_id}`].filter(Boolean).join(" · ");
+    sub.textContent = subBase;
+    if (nonAuction && Array.isArray(item.sources) && item.sources.length) {
+      const hint = rowSourceHint(item.sources[0]);
+      if (hint) {
+        sub.append(el("span", "item-sub-hint", ` · ${hint}`));
+        sub.title = `${subBase} · ${hint}`;
+      }
+    }
     itemCell.append(name, sub);
     row.append(itemCell);
 
     const price = document.createElement("td");
-    price.className = "price num";
-    price.textContent = money(item.price);
+    price.className = "price num" + (nonAuction ? " not-auction" : "");
+    if (nonAuction) {
+      price.textContent = "Not on AH";
+      price.title = "Not sold on the auction house";
+    } else {
+      price.textContent = money(item.price);
+    }
     row.append(price);
 
     const qty = document.createElement("td");
     qty.className = "qty num";
-    qty.textContent = (item.quantity || 0).toLocaleString();
+    qty.textContent = nonAuction ? "—" : (item.quantity || 0).toLocaleString();
     row.append(qty);
 
     const scanned = document.createElement("td");
     scanned.className = "age num";
-    scanned.textContent = ageText(item.scanned);
+    scanned.textContent = nonAuction ? "—" : ageText(item.scanned);
     row.append(scanned);
 
     body.append(row);
@@ -978,6 +1090,12 @@ function paintCard(detail, fallbackItem) {
     card.append(el("div", "card-line muted", `Max stack: ${maxStack.toLocaleString()}`));
   }
 
+  const detailSources = Array.isArray(info.sources) ? info.sources : [];
+  const fallbackSources = Array.isArray(fallbackItem.sources) ? fallbackItem.sources : [];
+  const sources = detailSources.length ? detailSources : fallbackSources;
+  const sourcesEl = sourcesBlock(sources);
+  if (sourcesEl) card.append(sourcesEl);
+
   const price = Number(info.price ?? fallbackItem.price) || 0;
   const quantity = Number(info.quantity ?? fallbackItem.quantity) || 0;
   const listings = Number(info.listings ?? fallbackItem.listings) || 0;
@@ -991,19 +1109,23 @@ function paintCard(detail, fallbackItem) {
       if (cardState.el && !cardState.el.hidden) placeCard(cardState.x, cardState.y);
     },
   }));
-  const grid = el("div", "card-price");
-  const cell = (label, value, main) => {
-    const wrap = el("div", main ? "card-price-main" : "");
-    wrap.append(el("span", "", label), el("strong", "", value));
-    return wrap;
-  };
-  grid.append(
-    cell("Price", money(price), true),
-    cell("Quantity", quantity.toLocaleString()),
-    cell("Listings", listings.toLocaleString()),
-    cell("Scanned", ageText(scanned)),
-  );
-  card.append(grid);
+  if (detailOnAuction(info, fallbackItem)) {
+    const grid = el("div", "card-price");
+    const cell = (label, value, main) => {
+      const wrap = el("div", main ? "card-price-main" : "");
+      wrap.append(el("span", "", label), el("strong", "", value));
+      return wrap;
+    };
+    grid.append(
+      cell("Price", money(price), true),
+      cell("Quantity", quantity.toLocaleString()),
+      cell("Listings", listings.toLocaleString()),
+      cell("Scanned", ageText(scanned)),
+    );
+    card.append(grid);
+  } else {
+    card.append(el("div", "card-not-auction", "Not sold on the auction house"));
+  }
 
   if (cardState.restoreScroll != null) {
     card.scrollTop = cardState.restoreScroll;
@@ -1032,25 +1154,32 @@ function renderDetail(item) {
   key.className = "key";
   key.textContent = item.key;
 
-  const current = document.createElement("div");
-  current.className = "current";
-  current.innerHTML = `
-    <div><strong></strong><span>unit price</span></div>
-    <div><strong></strong><span>quantity</span></div>
-    <div><strong></strong><span>listings</span></div>
-    <div><strong></strong><span>scanned</span></div>`;
-  const strongs = current.querySelectorAll("strong");
-  strongs[0].textContent = money(item.price);
-  strongs[1].textContent = (item.quantity || 0).toLocaleString();
-  strongs[2].textContent = (item.listings || 0).toLocaleString();
-  strongs[3].textContent = ageText(item.scanned);
-
+  const nonAuction = isNonAuction(item);
   const watch = document.createElement("button");
   watch.type = "button";
   watch.textContent = state.watch.has(item.key) ? "★ Watching" : "☆ Watch";
   watch.addEventListener("click", () => toggleWatch(item.key));
 
-  detail.append(heading, key, current);
+  detail.append(heading, key);
+  if (nonAuction) {
+    detail.append(el("div", "card-not-auction", "Not sold on the auction house"));
+    const sourcesEl = sourcesBlock(item.sources);
+    if (sourcesEl) detail.append(sourcesEl);
+  } else {
+    const current = document.createElement("div");
+    current.className = "current";
+    current.innerHTML = `
+      <div><strong></strong><span>unit price</span></div>
+      <div><strong></strong><span>quantity</span></div>
+      <div><strong></strong><span>listings</span></div>
+      <div><strong></strong><span>scanned</span></div>`;
+    const strongs = current.querySelectorAll("strong");
+    strongs[0].textContent = money(item.price);
+    strongs[1].textContent = (item.quantity || 0).toLocaleString();
+    strongs[2].textContent = (item.listings || 0).toLocaleString();
+    strongs[3].textContent = ageText(item.scanned);
+    detail.append(current);
+  }
   detail.append(variantSection({
     item,
     activeLevel: effectiveLevel(item),
@@ -1058,6 +1187,10 @@ function renderDetail(item) {
     surface: "detail",
   }));
   detail.append(watch);
+
+  // Off-auction items have no price history or cross-market listings; skip
+  // those requests entirely and keep the pane focused on where to get them.
+  if (nonAuction) return;
 
   const chartTitle = document.createElement("h3");
   const rangeLabel = state.range === "12h" ? "12h · 1-minute buckets"
