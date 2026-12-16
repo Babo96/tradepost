@@ -431,7 +431,7 @@ local de = {
   [", 1/%d items"] = ", 1/%d Gegenstände",
 
   -- Browse scan -------------------------------------------------------
-  ["TradePost scan — %s"] = "TradePost-Scan — %s",
+  ["TradePost background scan — %s"] = "TradePost-Hintergrundscan — %s",
   ["unit %d/%d · %d keys"] = "Einheit %d/%d · %d Keys",
   ["shard scan stopped (%s); stored the pages already read"] =
     "Shard-Scan gestoppt (%s); bereits gelesene Seiten gespeichert",

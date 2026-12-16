@@ -63,15 +63,18 @@ when another addon's request produced it. `/tradepost status` shows which
 source produced the last scan.
 
 An optional browse-based backup scan can run in parallel. It is **off by
-default** (it replaces the auction house browse list while it crawls); enable
-it with `/tradepost backup on` or run one with `/tradepost backup scan`. It
-pages through the AH with `C_AuctionHouse.SendBrowseQuery` +
-`RequestMoreBrowseResults` (the Auctioneer/Auctionator incremental technique),
-aggregates `minPrice`/`totalQuantity`/`totalNumAuctions` per item key, and
-commits only if the replicate scan did not succeed. A single browse query only
-returns 15 pages (7,500 rows), so the crawler queries every item class
-separately and splits a capped class into subclasses; a partition that is
-still capped aborts the commit instead of storing a partial market.
+default**; enable it with `/tradepost backup on` or run one with
+`/tradepost backup scan`. It pages through the AH with
+`C_AuctionHouse.SendBrowseQuery` + `RequestMoreBrowseResults` (the
+Auctioneer/Auctionator incremental technique), aggregates
+`minPrice`/`totalQuantity`/`totalNumAuctions` per item key, and commits only if
+the replicate scan did not succeed. A single browse query only returns 15 pages
+(7,500 rows), so the crawler queries every item class separately and splits a
+capped class into subclasses; a partition that is still capped aborts the
+commit instead of storing a partial market. While it crawls it unregisters the
+Blizzard browse-result events on `BrowseResultsFrame` so the Buy list does not
+churn; a small non-blocking progress panel sits below the auction house and no
+overlay is shown.
 
 ## Scan share
 
@@ -100,6 +103,15 @@ A browse row is the complete aggregate for one item key, so a sliced scan
 stores correct prices and quantities for the items it covers. Fractional
 shares never request a full replicate, so they do not consume the shared
 15-minute throttle.
+
+Segmented (browse) scans are invisible in the Auction House: while crawling
+they suppress the Blizzard browse-results events, so the Buy/Auctions/Sell
+tabs and the Auctionator tabs stay usable and keep showing their current list.
+Searching or changing category/filters (including an Auctionator browse
+query) pauses the crawl, keeps the pages already read, and leaves the player's
+new results untouched. On normal completion the suppressed events are
+re-registered and the original search is restored only when the Blizzard browse
+results frame is visible; otherwise the current tab stays as-is.
 
 ## Tooltip trend
 

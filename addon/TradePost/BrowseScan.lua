@@ -27,6 +27,16 @@ local BROWSE_CAP = 7000
 local CLASS_IDS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
 local MAX_SUBCLASS = 15
 
+-- Blizzard's browse results frame listens for these on the frame itself
+-- (registered in OnLoad). Unregistering them during the crawl lets the C API
+-- result list churn underneath without touching the visible Buy list or
+-- Auctionator's view.
+local BROWSE_UI_EVENTS = {
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+  "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+  "AUCTION_HOUSE_BROWSE_FAILURE",
+}
+
 TP.browse = TP.browse or {}
 
 function TP:CanBackupScan()
@@ -97,6 +107,52 @@ function TP:RestoreBrowseSearch(saved)
   end)
 end
 
+function TP:SuppressBrowseUI()
+  if self.uiSuppressed then
+    return
+  end
+  local ah = AuctionHouseFrame
+  local frame = ah and ah.BrowseResultsFrame
+  if not frame then
+    return
+  end
+  local ok = pcall(function()
+    for _, event in ipairs(BROWSE_UI_EVENTS) do
+      frame:UnregisterEvent(event)
+    end
+  end)
+  if ok then
+    self.uiSuppressed = true
+  end
+end
+
+function TP:RestoreBrowseUI()
+  if not self.uiSuppressed then
+    return
+  end
+  self.uiSuppressed = false
+  local ah = AuctionHouseFrame
+  local frame = ah and ah.BrowseResultsFrame
+  if not frame then
+    return
+  end
+  pcall(function()
+    for _, event in ipairs(BROWSE_UI_EVENTS) do
+      frame:RegisterEvent(event)
+    end
+  end)
+end
+
+function TP:BrowseResultsVisible()
+  local ah = AuctionHouseFrame
+  local frame = ah and ah.BrowseResultsFrame
+  if not frame or type(frame.IsShown) ~= "function" then
+    return false
+  end
+  local ok, shown = pcall(frame.IsShown, frame)
+  return ok and shown == true
+end
+
 function TP:EnsureScanInfo()
   if self.scanInfo then
     return self.scanInfo
@@ -152,7 +208,7 @@ function TP:UpdateScanInfo(state)
     current = 1
   end
   local title = state.mode == "shard" and self:ScanShareLabel(state.share) or L["Backup scan"]
-  info.title:SetText(string.format(L["TradePost scan — %s"], title))
+  info.title:SetText(string.format(L["TradePost background scan — %s"], title))
   info.label:SetText(string.format(L["unit %d/%d · %d keys"], current, total, state.seenCount or 0))
   info:Show()
 end
@@ -162,6 +218,7 @@ function TP:ShowScanInfo(state)
     return
   end
   state.savedSearch = self:CaptureBrowseSearch()
+  self:SuppressBrowseUI()
   self:UpdateScanInfo(state)
 end
 
@@ -169,12 +226,30 @@ function TP:HideScanInfo(state)
   if self.scanInfo then
     self.scanInfo:Hide()
   end
+  self:RestoreBrowseUI()
   if state and state.savedSearch then
-    if not state.suppressRestore then
-      self:RestoreBrowseSearch(state.savedSearch)
-    end
+    local saved = state.savedSearch
     state.savedSearch = nil
+    -- Restoring uses SendBrowseQueryInternal, which switches the AH back to
+    -- the Buy tab. Only do that when the player is actually looking at the
+    -- Blizzard browse results; on Sell/Auctions/Auctionator leave the tab be.
+    if not state.suppressRestore and self:BrowseResultsVisible() then
+      self:RestoreBrowseSearch(saved)
+    end
   end
+end
+
+-- Our own crawl queries must never trip the external-search pause hook. Keep
+-- the internal flag scoped around the call so an error still clears it.
+function TP:InternalBrowseQuery(state, query)
+  if state then
+    state.internalQuery = true
+  end
+  local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, query)
+  if state then
+    state.internalQuery = false
+  end
+  return ok, err
 end
 
 -- Any external browse query means the player searched, changed category or
@@ -184,7 +259,7 @@ function TP:EnsureBrowseHook()
   if self.browseHookInstalled then
     return
   end
-  if not AuctionHouseFrame or not hooksecurefunc then
+  if not hooksecurefunc then
     return
   end
   self.browseHookInstalled = true
@@ -196,11 +271,17 @@ function TP:EnsureBrowseHook()
     end
   end
 
-  if type(AuctionHouseFrame.SendBrowseQueryInternal) == "function" then
-    pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQueryInternal", onChange)
+  -- Any external browse query, including Auctionator's, pauses the crawl.
+  if C_AuctionHouse and type(C_AuctionHouse.SendBrowseQuery) == "function" then
+    pcall(hooksecurefunc, C_AuctionHouse, "SendBrowseQuery", onChange)
   end
-  if type(AuctionHouseFrame.SendBrowseQuery) == "function" then
-    pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQuery", onChange)
+  if AuctionHouseFrame then
+    if type(AuctionHouseFrame.SendBrowseQueryInternal) == "function" then
+      pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQueryInternal", onChange)
+    end
+    if type(AuctionHouseFrame.SendBrowseQuery) == "function" then
+      pcall(hooksecurefunc, AuctionHouseFrame, "SendBrowseQuery", onChange)
+    end
   end
 end
 
@@ -329,7 +410,7 @@ function TP:StartNextPartition()
     filters = {},
     itemClassFilters = state.current.filters,
   }
-  local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, query)
+  local ok, err = self:InternalBrowseQuery(state, query)
   if not ok then
     self:Debug("backup partition failed: " .. tostring(err))
     state.incomplete = true
@@ -493,7 +574,7 @@ function TP:OnBrowseResultsUpdated()
         local current = self.browse.state
         if current and current == state and current.running and current.current then
           current.requests = current.requests + 1
-          pcall(C_AuctionHouse.SendBrowseQuery, {
+          self:InternalBrowseQuery(current, {
             searchString = "",
             sorts = {},
             filters = {},
