@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -59,6 +60,7 @@ type Meta struct {
 	UniqueItem    *bool
 	SetID         *int
 	Stats         map[string]float64
+	Traits        map[string]float64
 	Details       *Details
 	Sources       []Source `json:"sources,omitempty"`
 }
@@ -439,6 +441,7 @@ func readDetailMeta(fields *lua.LTable) (Meta, bool) {
 		VendorPrice:   optionalInt64(fields.RawGetString("vendor_price")),
 		UniqueItem:    optionalBool(fields.RawGetString("unique_item")),
 		Stats:         readStats(fields.RawGetString("stats")),
+		Traits:        readTraits(fields.RawGetString("traits")),
 		Details:       readDetails(fields.RawGetString("details")),
 	}
 	if value := fields.RawGetString("equip_loc"); value.Type() == lua.LTString && value.String() != "" {
@@ -490,6 +493,28 @@ func readStats(value lua.LValue) map[string]float64 {
 		return nil
 	}
 	return stats
+}
+
+func readTraits(value lua.LValue) map[string]float64 {
+	table, ok := value.(*lua.LTable)
+	if !ok {
+		return nil
+	}
+	traits := map[string]float64{}
+	table.ForEach(func(key, value lua.LValue) {
+		if key.Type() != lua.LTString || value.Type() != lua.LTNumber {
+			return
+		}
+		number := float64(value.(lua.LNumber))
+		if math.IsNaN(number) || math.IsInf(number, 0) || number < 0 {
+			return
+		}
+		traits[key.String()] = number
+	})
+	if len(traits) == 0 {
+		return nil
+	}
+	return traits
 }
 
 func readDetails(value lua.LValue) *Details {

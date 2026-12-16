@@ -846,6 +846,11 @@ func ingestMetaFrom(item export.Meta) api.IngestMeta {
 			meta.Stats = data
 		}
 	}
+	if len(item.Traits) > 0 {
+		if data, err := json.Marshal(item.Traits); err == nil {
+			meta.Traits = data
+		}
+	}
 	if item.Details != nil {
 		if data, err := json.Marshal(item.Details); err == nil {
 			meta.Details = data
