@@ -25,14 +25,17 @@ The companion installs a tiny **`TradePost_Companion`** status addon containing
 heartbeat = <unix>, ... }`. The companion refreshes `heartbeat` every 60
 seconds while running and writes `online = false` without a heartbeat when it
 stops; it also responds to `TRADEPOST_EXPORT.companionRequest` after a reload.
-The addon checks the flag and heartbeat when it loads the status addon at
-login/reload; a heartbeat older than 5 minutes is treated as stale. The loaded
-status table does not change while playing (the companion rewrites the file on
-disk; `/reload` picks it up), so the same snapshot is not re-aged in-session.
-Older companions without a heartbeat field are still recognized while
-`online = true`. A missing status
-addon is treated as "companion not running". `/tradepost companion` prints
-detection diagnostics.
+The same heartbeat/online marker is written into the current and next live ring
+slots (`TradePost_Data_XX`), independent of server sync, with an offline marker
+on a clean stop. The addon checks the status addon at login/reload and consumes
+the ring marker as each new 5-minute ring window loads; a heartbeat older than
+5 minutes is stale. This gives in-session detection despite the loaded status
+table never changing (the client only re-reads its file on `/reload`). If rings
+are disabled or the ring payload has no heartbeat fields, the status snapshot
+is trusted for the session; after the ring wraps, `/reload` is needed and the
+last state is kept. Older companions without a heartbeat field are still
+recognized while `online = true`. A missing status addon is treated as
+"companion not running". `/tradepost companion` prints detection diagnostics.
 
 The price data addon (`TradePost_Data`) is a login-time baseline refreshed on
 companion startup and every 30 minutes; the 5-minute live data rides the ring.

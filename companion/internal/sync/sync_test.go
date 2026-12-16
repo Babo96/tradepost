@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/babo96/tradepost/companion/internal/addon"
 	"github.com/babo96/tradepost/companion/internal/api"
 	"github.com/babo96/tradepost/companion/internal/config"
 	"github.com/babo96/tradepost/companion/internal/export"
@@ -141,5 +142,66 @@ func TestIngestMetaFromCopiesSources(t *testing.T) {
 		meta.Sources[1].Kind != "quest" || meta.Sources[1].Note != "reward" ||
 		meta.Sources[1].Price != 0 {
 		t.Fatalf("unexpected sources: %+v", meta.Sources)
+	}
+}
+
+func TestHeartbeatAndShutdownWriteRingMarkers(t *testing.T) {
+	wowDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(wowDir, "_forever_", "Interface", "AddOns"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{
+		cfg:    config.Config{WowDir: wowDir, RingSlots: 64},
+		online: true,
+		ringPayload: &addon.RingPayload{
+			Market:    "eu:pve:horde",
+			Generated: 1794947776,
+			Base:      9,
+			Seq:       9,
+			Full:      true,
+			Items:     []api.SnapshotItem{{Key: "i:1", Price: 10, Quantity: 1, Listings: 1, Scanned: 1794947776}},
+		},
+	}
+	ringFiles := func() []string {
+		files, err := filepath.Glob(filepath.Join(wow.AddonsDir(wowDir), "TradePost_Data_*", "Data.lua"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	readRing := func() string {
+		var b strings.Builder
+		for _, path := range ringFiles() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Write(data)
+		}
+		return b.String()
+	}
+
+	s.Heartbeat()
+	content := readRing()
+	if !strings.Contains(content, `online = true`) ||
+		!strings.Contains(content, `heartbeat =`) ||
+		!strings.Contains(content, `market = "eu:pve:horde"`) ||
+		!strings.Contains(content, `seq = 9`) {
+		t.Fatalf("heartbeat did not publish online ring marker:\n%s", content)
+	}
+
+	s.SetOnline(false)
+	content = readRing()
+	if strings.Contains(content, `online = true`) ||
+		!strings.Contains(content, `online = false`) ||
+		!strings.Contains(content, `heartbeat =`) {
+		t.Fatalf("shutdown did not publish offline ring marker:\n%s", content)
+	}
+
+	// Later heartbeats must not overwrite the offline ring marker.
+	s.Heartbeat()
+	content = readRing()
+	if strings.Contains(content, `online = true`) || !strings.Contains(content, `online = false`) {
+		t.Fatalf("offline ring marker was overwritten:\n%s", content)
 	}
 }

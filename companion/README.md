@@ -19,13 +19,19 @@ The companion installs a tiny `TradePost_Companion` status addon. It writes
 `online = true` and a `heartbeat` timestamp when the companion starts, refreshes
 the heartbeat every 60 seconds while running, writes `online = false` (without a
 heartbeat) when it stops, and writes it once more when the addon asks for a
-refresh via `TRADEPOST_EXPORT.companionRequest` on login/reload. The addon
-checks the loaded flag and heartbeat at login/reload; a heartbeat older than 5
-minutes is treated as stale. The loaded status table is not re-aged during the
-session (the client only re-reads Data.lua on `/reload`). Older companions
-without a heartbeat field are still recognized while `online = true`. The price data
-addon refreshes on startup and every 30 minutes; the live ring carries the
-5-minute updates.
+refresh via `TRADEPOST_EXPORT.companionRequest` on login/reload. Because WoW
+only reloads that status table at login/reload, the same 60-second heartbeat
+also stamps `online`/`heartbeat` into the current and next live ring slots
+(`TradePost_Data_XX`), independent of server sync; a clean stop writes an
+offline marker to those slots. The addon reads the marker as each new 5-minute
+ring window loads, so it can detect a stale snapshot, a companion started after
+login, or a stopped companion in-session. A heartbeat older than 5 minutes is
+stale. If rings are disabled, the ring payload has no heartbeat fields, or the
+ring has wrapped (reload), the loaded status snapshot is trusted for the
+session. Older companions without a heartbeat field are still recognized while
+`online = true`. The price data addon refreshes on startup and every 30
+minutes; the live ring carries the 5-minute updates and the in-session
+heartbeat.
 
 ## Non-auction item sources
 

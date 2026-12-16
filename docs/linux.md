@@ -49,10 +49,13 @@ The setup wizard opens at `http://127.0.0.1:8787/setup` (using `xdg-open`). Add
 - The data addon is refreshed on startup and every 30 minutes; the live ring
   carries the 5-minute updates.
 - The tiny `TradePost_Companion` status addon carries the `online` flag and a
-  `heartbeat` that the companion refreshes every 60 seconds. At login/reload a
-  loaded heartbeat older than 5 minutes is treated as stale; the loaded snapshot
-  is not re-aged until `/reload`. If the companion is not running or is
-  stale, the addon shows a browser warning banner and a chat warning (disable
+  `heartbeat` that the companion refreshes every 60 seconds. The companion also
+  stamps the heartbeat/online marker into the live ring slots (`TradePost_Data_XX`)
+  every 60 seconds, so the addon sees in-session updates as each 5-minute ring
+  window loads. A heartbeat older than 5 minutes is stale; if rings are
+  disabled, old companion payloads or a wrapped ring fall back to the loaded
+  status snapshot (`/reload` refreshes it). If the companion is not running or
+  is stale, the addon shows a browser warning banner and a chat warning (disable
   both with Settings → **Companion warning** or `/tradepost warning off`) and
   disables live-only options. `/tradepost companion` shows detection
   diagnostics.

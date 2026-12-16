@@ -14,6 +14,10 @@ local ADDON, TP = ...
 -- online/updated on events have no heartbeat field; they are still trusted as
 -- running (legacy) so existing installs keep working.
 local HEARTBEAT_STALE_SECONDS = 300
+-- A ring slot loaded shortly after the companion wrote it proves the companion
+-- was alive at load time. The companion rewrites the ring heartbeat every 60 s,
+-- so a fresh payload is normally at most ~65 s old.
+local RING_HEARTBEAT_LOAD_GRACE_SECONDS = 90
 
 local function versionParts(value)
   local text = tostring(value or ""):gsub("^v", ""):gsub("[^%d.].*$", "")
@@ -69,15 +73,23 @@ local function statusSignature(status)
 end
 
 function TP:LoadCompanion()
+  local ring = self.companionRing
+  if ring and ring.supported then
+    return self:LoadCompanionWithRing()
+  end
+  return self:LoadCompanionSnapshot()
+end
+
+-- Status-addon-only path. WoW loads the status addon once per login/reload and
+-- keeps that Lua table in memory; rewriting Data.lua on disk does not update
+-- this table. Evaluate freshness on the loaded snapshot and do not age the same
+-- snapshot out while the client stays logged in.
+function TP:LoadCompanionSnapshot()
   local status = TRADEPOST_COMPANION
   local present = type(status) == "table"
   local signature = statusSignature(status)
   if present and self.companion and self.companionSource == status
     and self.companionSignature == signature then
-    -- WoW loads the status addon once per login/reload and keeps that Lua
-    -- table in memory; rewriting Data.lua on disk (the companion heartbeat)
-    -- does not update this table. Evaluate freshness on the loaded snapshot
-    -- and do not age the same snapshot out while the client stays logged in.
     return self.companion
   end
 
@@ -133,6 +145,165 @@ function TP:LoadCompanion()
     addonLoaded = isAddonLoaded("TradePost_Companion"),
   }
   return self.companion
+end
+
+-- Ring-assisted path: the companion stamps online/heartbeat into the live ring
+-- slots it rewrites every 60 s. Each new 5-minute window loads a new
+-- LoadOnDemand slot, giving the addon a fresh in-session liveness sample even
+-- though the loaded status addon table never changes. Once the ring wraps all
+-- slots are already loaded, so fall back to the last evaluated state until
+-- /reload.
+function TP:LoadCompanionWithRing()
+  local ring = self.companionRing
+  if ((self.config and self.config.ring == false) or (self.ring and self.ring.wrapped))
+    and self.companion then
+    return self.companion
+  end
+
+  local status = TRADEPOST_COMPANION
+  local present = type(status) == "table"
+  local now = time()
+  local statusOnline = present and status.online == true
+  local statusHeartbeat = present and tonumber(status.heartbeat) or nil
+  local statusUpdated = present and tonumber(status.updated) or nil
+  if statusHeartbeat and statusHeartbeat <= 0 then
+    statusHeartbeat = nil
+  end
+  local statusEventAt
+  if statusOnline then
+    statusEventAt = statusHeartbeat or statusUpdated or 0
+  else
+    statusEventAt = statusUpdated or statusHeartbeat or 0
+  end
+
+  local ringEventAt = ring.eventAt or 0
+  local useRing = ringEventAt >= statusEventAt
+  local offline = false
+  if useRing then
+    offline = ring.online == false
+  elseif present and not statusOnline then
+    offline = true
+  end
+
+  local online = false
+  local state = "missing"
+  local running = false
+  local stale = false
+  local legacy = false
+  local heartbeat = nil
+  local aliveAt = nil
+
+  if offline then
+    state = "offline"
+    if ring.heartbeat or statusHeartbeat then
+      heartbeat = ring.heartbeat or statusHeartbeat
+    end
+  else
+    online = true
+    if ring.online and ring.heartbeat and ring.heartbeat > 0 then
+      heartbeat = ring.heartbeat
+      aliveAt = ring.aliveAt or ring.heartbeat
+    end
+    if statusOnline and statusHeartbeat then
+      if not heartbeat or statusHeartbeat > heartbeat then
+        heartbeat = statusHeartbeat
+      end
+      if not aliveAt or statusHeartbeat > aliveAt then
+        aliveAt = statusHeartbeat
+      end
+    end
+    if not aliveAt then
+      -- Ring/status says online without a heartbeat timestamp (legacy shape).
+      state = "running"
+      running = true
+      legacy = true
+    elseif now - aliveAt <= HEARTBEAT_STALE_SECONDS then
+      state = "running"
+      running = true
+    else
+      state = "stale"
+      stale = true
+    end
+  end
+
+  local heartbeatAge
+  if aliveAt then
+    heartbeatAge = now - aliveAt
+  elseif heartbeat then
+    heartbeatAge = now - heartbeat
+  end
+  local updatedAge = statusUpdated and (now - statusUpdated) or nil
+  self.companionSource = present and status or nil
+  self.companionSignature = present and statusSignature(status) or nil
+  self.companion = {
+    present = present or ring.supported == true,
+    online = online,
+    running = running,
+    state = state,
+    legacy = legacy,
+    stale = stale,
+    updated = statusUpdated,
+    heartbeat = heartbeat,
+    heartbeatAge = heartbeatAge,
+    updatedAge = updatedAge,
+    version = present and status.version or nil,
+    addon_latest = present and status.addon_latest or nil,
+    addon_url = present and status.addon_url or nil,
+    share = present and tonumber(status.share) or nil,
+    active24 = present and tonumber(status.active_24h) or nil,
+    addonLoaded = isAddonLoaded("TradePost_Companion"),
+  }
+  return self.companion
+end
+
+-- Consume the companion heartbeat/online marker from a validated live ring
+-- slot. Returns true when the payload carried a marker.
+function TP:ApplyRingCompanion(data, window)
+  if type(data) ~= "table" then
+    return false
+  end
+  local heartbeat = tonumber(data.heartbeat)
+  if heartbeat and heartbeat <= 0 then
+    heartbeat = nil
+  end
+  local hasOnline = data.online ~= nil
+  if not hasOnline and not heartbeat then
+    return false
+  end
+  local online = data.online ~= false
+  local now = time()
+  local ring = self.companionRing or {}
+  ring.supported = true
+  ring.online = online
+  ring.heartbeat = heartbeat
+  ring.window = window
+  ring.loadedAt = now
+  if online then
+    if heartbeat then
+      ring.eventAt = heartbeat
+      if (now - heartbeat) <= RING_HEARTBEAT_LOAD_GRACE_SECONDS then
+        ring.aliveAt = now
+      else
+        ring.aliveAt = heartbeat
+      end
+    else
+      ring.eventAt = now
+      ring.aliveAt = nil
+    end
+  else
+    ring.eventAt = heartbeat or now
+    ring.aliveAt = nil
+  end
+  self.companionRing = ring
+  local wasReady = self.companion ~= nil and self.companion.running == true
+  self:LoadCompanion()
+  if self.UpdateCompanionWarning then
+    self:UpdateCompanionWarning()
+  end
+  if wasReady ~= self:CompanionReady() and self.settings and self.settings.refresh then
+    pcall(self.settings.refresh)
+  end
+  return true
 end
 
 function TP:CheckCompanion()

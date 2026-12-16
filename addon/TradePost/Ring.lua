@@ -148,7 +148,9 @@ function TP:RequestRingResync()
 end
 
 function TP:LoadRingWindow(window, force)
-  if not self.config.ring or not self:CompanionReady() then
+  -- The ring is also the in-session companion heartbeat transport, so a slot
+  -- may be loaded before CompanionReady() becomes true.
+  if not self.config.ring then
     return false
   end
 
@@ -156,7 +158,9 @@ function TP:LoadRingWindow(window, force)
     lastWindow = nil,
     lastSeq = 0,
     wrapWarned = false,
+    loadedWindows = {},
   }
+  self.ring.loadedWindows = self.ring.loadedWindows or {}
 
   local count = tonumber(self.config.ringSlots) or DEFAULT_SLOTS
   if count < 1 then
@@ -171,7 +175,12 @@ function TP:LoadRingWindow(window, force)
   local name = slotName(index)
 
   if isAddOnLoaded(name) then
-    if force and self.ring and self.ring.lastWindow and window > self.ring.lastWindow + 1 then
+    if not self.ring.loadedWindows[window] and self.ring.lastWindow ~= window then
+      if self.ring.hasData then
+        self.ring.wrapped = true
+        self:RingWarnWrap()
+      end
+    elseif force and self.ring.lastWindow and window > self.ring.lastWindow + 1 then
       self:RingWarnWrap()
     end
     return false
@@ -199,6 +208,7 @@ function TP:LoadRingWindow(window, force)
   end
 
   self.ring.lastWindow = window
+  self.ring.loadedWindows[window] = true
 
   if type(data) ~= "table" then
     self:Debug("ring slot " .. name .. " has no payload")
@@ -212,6 +222,20 @@ function TP:LoadRingWindow(window, force)
         name, tostring(data.window), tostring(window)
       ))
     end
+    return false
+  end
+  self.ring.hasData = true
+
+  -- Heartbeat/online marker is independent of price data and of the market:
+  -- it only proves whether the companion is running. Accept it from any valid
+  -- payload written for this window.
+  if data.schema == 1 and self.ApplyRingCompanion then
+    self:ApplyRingCompanion(data, window)
+  end
+  if data.online == false then
+    return false
+  end
+  if not self:CompanionReady() then
     return false
   end
 
@@ -252,20 +276,60 @@ function TP:RingWarnWrap()
   self:Print(L["live data ring wrapped; /reload to continue live updates"])
 end
 
+function TP:CancelRingTimer()
+  if self.ring and self.ring.timer then
+    if self.ring.timer.Cancel then
+      pcall(self.ring.timer.Cancel, self.ring.timer)
+    end
+    self.ring.timer = nil
+  end
+end
+
 function TP:RingTick()
-  if not self.config.ring or not self:CompanionReady() then
+  if not self.config.ring then
     return
   end
 
-  local window = tonumber(self.config.ringWindow) or WINDOW
+  local period = tonumber(self.config.ringWindow) or WINDOW
   local now = time()
-  local target = math.floor((now - 1) / window)
+  local target = math.floor(now / period)
   self:LoadRingWindow(target, false)
 
-  local delay = window - (now % window) + 1
+  local delay = period - (now % period) + 1
   self.ring.timer = C_Timer.NewTimer(delay, function()
     self:RingTick()
   end)
+end
+
+function TP:StartRingTimer()
+  self.ring = self.ring or {
+    lastWindow = nil,
+    lastSeq = 0,
+    wrapWarned = false,
+    loadedWindows = {},
+  }
+  self.ring.loadedWindows = self.ring.loadedWindows or {}
+  self:CancelRingTimer()
+
+  local period = tonumber(self.config.ringWindow) or WINDOW
+  local now = time()
+  local target = math.floor(now / period)
+  self:LoadRingWindow(target, false)
+
+  local delay = period - (now % period) + 1
+  self.ring.timer = C_Timer.NewTimer(delay, function()
+    self:RingTick()
+  end)
+end
+
+-- Lightweight watcher started at login even when the companion is not detected
+-- yet: loading each new 5-minute ring slot can discover a companion started
+-- after login (and also feeds the live price ring once ready).
+function TP:StartRingHeartbeatWatch()
+  if not self.config.ring then
+    return
+  end
+  self:StartRingTimer()
 end
 
 function TP:InitRing()
@@ -273,7 +337,9 @@ function TP:InitRing()
     lastWindow = nil,
     lastSeq = 0,
     wrapWarned = false,
+    loadedWindows = {},
   }
+  self.ring.loadedWindows = self.ring.loadedWindows or {}
   if not self.config.ring then
     return
   end
@@ -282,22 +348,10 @@ function TP:InitRing()
       self.ringCompanionWarned = true
       self:Print(L["live data ring needs the TradePost companion (not detected)."])
     end
+    self:StartRingHeartbeatWatch()
     return
   end
-  if self.ring.timer then
-    self.ring.timer:Cancel()
-    self.ring.timer = nil
-  end
-
-  local window = tonumber(self.config.ringWindow) or WINDOW
-  local now = time()
-  local target = math.floor((now - 1) / window)
-  self:LoadRingWindow(target, false)
-
-  local delay = window - (now % window) + 1
-  self.ring.timer = C_Timer.NewTimer(delay, function()
-    self:RingTick()
-  end)
+  self:StartRingTimer()
 end
 
 function TP:RingNow(window)

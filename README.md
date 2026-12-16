@@ -81,11 +81,19 @@ from CurseForge/WoWUI, but it will:
 The addon checks a tiny `TradePost_Companion` status addon that the companion
 installs. The companion writes `online = true` while running and refreshes a
 `heartbeat` timestamp every 60 seconds; it writes `online = false` on a clean
-shutdown. At login/reload the addon evaluates the loaded heartbeat snapshot and
-treats one older than 5 minutes as stale (for example after a companion crash).
-WoW keeps the loaded status addon table in memory and does not reload it when
-the companion rewrites the file on disk, so the same loaded snapshot is not
-aged out while you stay logged in; `/reload` picks up a newer heartbeat. Older
+shutdown. WoW only loads the status addon at login/reload, so the companion
+also stamps `online` and `heartbeat` into the current and next live ring slots
+(`TradePost_Data_XX`) every 60 seconds, independently of whether a server sync
+succeeds, and writes an offline marker on a clean stop. The addon consumes that
+marker when each new 5-minute ring window loads, which gives in-session
+detection: a fresh ring heartbeat keeps the companion running, a missing one
+goes stale after 5 minutes, and a previous offline/login snapshot is replaced
+when a ring slot shows the companion alive. At login/reload the loaded status
+heartbeat is evaluated the same way. If rings are disabled or the ring payload
+has no heartbeat fields (older companion), the loaded status snapshot is simply
+trusted for the session. After the ring wraps (default 56 windows, about 4 h
+40 min), `/reload` is needed to continue both live prices and ring heartbeat
+updates; the last detected state is kept to avoid a false stale warning. Older
 companion builds without a `heartbeat` field are still recognized while
 `online = true`. `/tradepost companion` prints detection diagnostics.
 
@@ -224,8 +232,9 @@ Start the companion and check `http://127.0.0.1:8787` first. Then `/reload`. Mak
 sure the `TradePost_Companion` addon is present and enabled. The status addon is
 created by the companion, so the first install needs a client restart. Run
 `/tradepost companion` to see whether the companion is missing, offline, or has
-a stale heartbeat at login/reload (more than 5 minutes old after a crash/freeze;
-`/reload` re-reads the current status file).
+a stale heartbeat (no fresh status or ring heartbeat for more than 5 minutes
+after a crash/freeze). `/reload` re-reads the status addon and resets the ring
+slots.
 
 **The addon or ring slots are missing.**
 Restart the game client, not just `/reload`, after the first companion install.

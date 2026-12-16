@@ -12,7 +12,7 @@ companion is the bridge.
 | --- | --- |
 | **Addon** (`addon/TradePost`) | Scans the auction house, keeps a local per-market database, renders tooltips, the in-game browser, watchlist, Auctionator bridge and settings. Applies the live ring deltas and the central data addon. |
 | **Data addon** (`TradePost_Data`) | Full price baseline for every known market. Written by the companion on startup and every 30 minutes; loaded by the game at login/reload. |
-| **Ring slots** (`TradePost_Data_XX`) | Load-on-demand addons that carry the 5-minute live price deltas for the active character's market. |
+| **Ring slots** (`TradePost_Data_XX`) | Load-on-demand addons that carry the 5-minute live price deltas for the active character's market plus the companion heartbeat/online marker. |
 | **Status addon** (`TradePost_Companion`) | A tiny addon with `TRADEPOST_COMPANION.online`, `updated`, `heartbeat`, `addon_latest` and `addon_url`. While running the companion refreshes `heartbeat` every 60 s; it writes online=false on stop, on a reload request, and when the update check finds a new addon release. Older companions without a heartbeat are accepted while online. |
 | **Companion** (`companion/`) | Go service on the player's machine. Setup wizard, local dashboard, SavedVariables parsing, uploads, snapshot/data-addon/ring writing, login codes, watchlist, metadata backfill and self-update. |
 | **Server** (`server/`) | Go + Postgres API. Async ingest queue, price aggregation, item metadata, search/filters, history, auth, watchlist, snapshots and the embedded website. |
@@ -148,16 +148,22 @@ companion writes `online = true` with a fresh `heartbeat` when it starts and
 refreshes the heartbeat every 60 seconds while the service is alive, writes
 `online = false` (without a heartbeat) when it stops, responds once when the
 addon writes `TRADEPOST_EXPORT.companionRequest` after a reload, and writes when
-its update check finds a new addon release (`addon_latest` + `addon_url`). The
-addon evaluates freshness when it loads the status addon at login/reload (or
-when the status addon loads later); a heartbeat older than 5 minutes is stale
-and the companion is treated as not detected. WoW keeps the loaded status Lua
-table in memory and does not reload it when the companion rewrites Data.lua, so
-the same snapshot is not re-aged during the session; `/reload` reads a newer
-heartbeat. Older companions that never wrote a heartbeat are still accepted
-while `online = true`. It compares `TP.version` to `addon_latest` and
-its TOC `## Interface` to `GetBuildInfo()`, and shows a chat/Settings update
-notice. Without the companion it shows a browser warning banner and a chat
+its update check finds a new addon release (`addon_latest` + `addon_url`). WoW
+keeps the loaded status Lua table in memory and does not reload it when the
+companion rewrites Data.lua, so in-session detection also rides the **ring**:
+the same 60-second heartbeat stamps `online`/`heartbeat` into the current and
+next `TradePost_Data_XX` slots (independent of server sync), and a clean stop
+writes an offline marker there. The addon evaluates the status snapshot at
+login/reload (or when it loads later) and consumes the marker as each new
+5-minute ring slot loads; a heartbeat older than 5 minutes is stale and the
+companion is treated as not detected. A fresh ring marker can replace an older
+offline/stale status snapshot and even detect a companion started after login.
+If rings are disabled or the ring payload lacks heartbeat fields, the loaded
+status snapshot is trusted for the session; after the ring wraps the last state
+is kept until `/reload` (which resets the ring). Older companions that never
+wrote a heartbeat are still accepted while `online = true`. It compares
+`TP.version` to `addon_latest` and its TOC `## Interface` to `GetBuildInfo()`,
+and shows a chat/Settings update notice. Without the companion it shows a browser warning banner and a chat
 warning (both can be disabled with the **Companion warning** setting or
 `/tradepost warning off`) and disables live-only options; local scans, central
 data, the browser, watchlist and Auctionator bridge still work. `/tradepost

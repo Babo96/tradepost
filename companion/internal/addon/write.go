@@ -44,6 +44,7 @@ func WriteAuthRingSlots(wowDir, market string, seq int64, code, character string
 		return nil
 	}
 	baseWindow := time.Now().Unix() / 300
+	now := time.Now().Unix()
 	for offset := 0; offset < wow.SyncSlots; offset++ {
 		window := baseWindow + int64(offset) + 1
 		slot := wow.SyncSlotIndex(ringSlots, offset)
@@ -53,7 +54,9 @@ func WriteAuthRingSlots(wowDir, market string, seq int64, code, character string
 		b.WriteString("  schema = 1,\n")
 		fmt.Fprintf(&b, "  market = %q,\n", market)
 		fmt.Fprintf(&b, "  window = %d,\n", window)
-		fmt.Fprintf(&b, "  generated = %d,\n", time.Now().Unix())
+		fmt.Fprintf(&b, "  generated = %d,\n", now)
+		fmt.Fprintf(&b, "  online = true,\n")
+		fmt.Fprintf(&b, "  heartbeat = %d,\n", now)
 		b.WriteString("  base = 0,\n")
 		b.WriteString("  seq = 1,\n")
 		b.WriteString("  items = {},\n")
@@ -78,6 +81,8 @@ type RingPayload struct {
 	Market      string
 	Window      int64
 	Generated   int64
+	Heartbeat   int64
+	Offline     bool
 	Base        int64
 	Seq         int64
 	Full        bool
@@ -111,8 +116,12 @@ func WriteRingPayload(wowDir string, ringSlots int, payload RingPayload) (string
 	if ringSlots < 1 {
 		ringSlots = 64
 	}
+	now := payload.Heartbeat
+	if now == 0 {
+		now = time.Now().Unix()
+	}
 	if payload.Window == 0 {
-		payload.Window = time.Now().Unix() / 300
+		payload.Window = now / 300
 	}
 	priceSlots := wow.PriceSlots(ringSlots)
 	if priceSlots < 1 {
@@ -127,6 +136,8 @@ func WriteRingPayload(wowDir string, ringSlots int, payload RingPayload) (string
 	fmt.Fprintf(&b, "  market = %q,\n", payload.Market)
 	fmt.Fprintf(&b, "  window = %d,\n", payload.Window)
 	fmt.Fprintf(&b, "  generated = %d,\n", payload.Generated)
+	fmt.Fprintf(&b, "  online = %t,\n", !payload.Offline)
+	fmt.Fprintf(&b, "  heartbeat = %d,\n", now)
 	fmt.Fprintf(&b, "  full = %t,\n", payload.Full)
 	fmt.Fprintf(&b, "  base = %d,\n", payload.Base)
 	fmt.Fprintf(&b, "  seq = %d,\n", payload.Seq)

@@ -65,6 +65,11 @@ function TP:OnLogin()
   self:PruneLocal()
   if self:CompanionReady() then
     self:InitRing()
+  elseif self.config and self.config.ring and self.StartRingHeartbeatWatch then
+    -- Keep loading ring windows even before the companion is detected so a
+    -- later companion start (or a status addon snapshot left offline at login)
+    -- can be observed through the ring heartbeat marker.
+    self:StartRingHeartbeatWatch()
   end
   self:InitBridge()
   self:InitBlizzardFavorites()

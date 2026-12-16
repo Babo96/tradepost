@@ -17,12 +17,18 @@ The companion installs the generated `TradePost_Data` addon, the ring/auth
 slots, and a tiny `TradePost_Companion` status addon with `online`, `updated`
 and `heartbeat` fields plus the latest addon release
 (`addon_latest`/`addon_url`). The companion refreshes the heartbeat every 60
-seconds while running; when the client loads the status addon at login/reload
-the addon treats a heartbeat older than 5 minutes as stale (for example after a
-crash). WoW keeps the loaded status table in memory and does not reload it when
-the companion rewrites the file, so the same snapshot is not re-aged during the
-session; `/reload` picks up a newer heartbeat. Older companion builds without a
-heartbeat are still accepted while `online = true`.
+seconds while running and also writes `online`/`heartbeat` into the current and
+next live ring slots (plus an offline marker on a clean stop), independent of
+server sync. WoW keeps the loaded status table in memory, so the addon uses
+newly loaded `TradePost_Data_XX` ring slots for in-session detection: a fresh
+ring heartbeat keeps the companion running, an absent heartbeat becomes stale
+after 5 minutes, and a stale/offline login snapshot can be replaced by a fresh
+ring marker. If rings are disabled or the ring payload has no heartbeat fields
+(older companion), the loaded status snapshot is trusted for the session.
+After the ring wraps (`/reload`), live prices and ring heartbeat updates stop
+until reload; the last detected state is kept without a false stale warning.
+Older companion builds without a heartbeat are still accepted while
+`online = true`.
 The addon warns in chat and Settings when a newer release is reported, or when
 its TOC `## Interface` is older than the client.
 
@@ -35,8 +41,8 @@ If the companion is missing, offline or stale, the addon:
 - keeps local scans, the browser, the watchlist, the Auctionator bridge and
   tooltips from any installed central data pack working.
 
-`/tradepost companion` prints companion detection diagnostics (state, heartbeat
-age, whether the status addon is loaded).
+`/tradepost companion` prints companion detection diagnostics (state, effective
+heartbeat age, whether the status addon is loaded).
 
 The configured market is only a fallback: the active character's region,
 ruleset (PvE/PvP/RP/etc.) and faction choose the live market automatically.

@@ -111,6 +111,7 @@ func TestWriteRingPayloadDelta(t *testing.T) {
 		Market:      "eu:pve:horde",
 		Window:      11,
 		Generated:   1794947776,
+		Heartbeat:   1794947801,
 		Base:        100,
 		Seq:         101,
 		Full:        false,
@@ -129,10 +130,53 @@ func TestWriteRingPayloadDelta(t *testing.T) {
 	}
 	for _, want := range []string{
 		`full = false`, `base = 100`, `seq = 101`,
+		`online = true`, `heartbeat = 1794947801`,
 		`removed = {"i:2589"}`, `k = "i:2318"`, `pins_updated = 1794947800`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("ring delta missing %q:\n%s", want, data)
 		}
+	}
+}
+
+func TestWriteRingPayloadOfflineMarker(t *testing.T) {
+	wowDir := setupWow(t)
+	payload := RingPayload{
+		Market:    "eu:pve:horde",
+		Window:    11,
+		Generated: 1794947776,
+		Heartbeat: 1794947802,
+		Offline:   true,
+		Full:      true,
+		Base:      1,
+		Seq:       1,
+	}
+	path, err := WriteRingPayload(wowDir, 8, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `online = false`) ||
+		!strings.Contains(string(data), `heartbeat = 1794947802`) {
+		t.Fatalf("offline ring marker missing fields:\n%s", data)
+	}
+}
+
+func TestWriteAuthRingSlotsHeartbeat(t *testing.T) {
+	wowDir := setupWow(t)
+	if err := WriteAuthRingSlots(wowDir, "eu:pve:horde", 5, "ABCD2345", "Schmoo-Boo", 1794949000, 64); err != nil {
+		t.Fatal(err)
+	}
+	index := wow.SyncSlotIndex(64, 0)
+	data, err := os.ReadFile(wow.SlotPath(wowDir, index))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `online = true`) ||
+		!strings.Contains(string(data), `heartbeat =`) {
+		t.Fatalf("auth ring slot missing heartbeat marker:\n%s", data)
 	}
 }

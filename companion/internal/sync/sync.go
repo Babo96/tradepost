@@ -65,6 +65,8 @@ type Status struct {
 type Service struct {
 	mu                sync.Mutex
 	syncMu            sync.Mutex
+	ringMu            sync.Mutex
+	ringPayload       *addon.RingPayload
 	cfg               config.Config
 	client            *api.Client
 	account           string
@@ -419,24 +421,71 @@ func (s *Service) sync(ctx context.Context) error {
 		// window immediately at the boundary, before the next sync has run.
 		window := time.Now().Unix() / 300
 		payload := s.buildRingPayload(selected, window)
-		var currentPath string
-		for offset := int64(0); offset < 2; offset++ {
-			payload.Window = window + offset
-			payload.Pins = s.watch
-			payload.PinsUpdated = s.watchAt
-			path, err := addon.WriteRingPayload(s.cfg.WowDir, s.cfg.RingSlots, payload)
-			if err != nil {
-				return fmt.Errorf("write ring slot: %w", err)
-			}
-			if offset == 0 {
-				currentPath = path
-			}
+		payload.Pins = s.watch
+		payload.PinsUpdated = s.watchAt
+		s.ringMu.Lock()
+		currentPath, err := s.writeRingSlotsLocked(payload, window, false)
+		if err == nil {
+			cached := payload
+			s.ringPayload = &cached
+		}
+		s.ringMu.Unlock()
+		if err != nil {
+			return fmt.Errorf("write ring slot: %w", err)
 		}
 		s.mu.Lock()
 		s.status.RingSlot = currentPath
 		s.mu.Unlock()
 	}
 	return nil
+}
+
+// writeRingSlotsLocked publishes the current and next 5-minute window slots.
+// It also stamps the companion heartbeat/online marker so a running client can
+// observe liveness through newly loaded ring slots. Callers must hold ringMu.
+func (s *Service) writeRingSlotsLocked(payload addon.RingPayload, window int64, offline bool) (string, error) {
+	now := time.Now().Unix()
+	if !offline {
+		s.mu.Lock()
+		online := s.online
+		s.mu.Unlock()
+		if !online {
+			offline = true
+		}
+	}
+	var currentPath string
+	for offset := int64(0); offset < 2; offset++ {
+		p := payload
+		p.Window = window + offset
+		p.Heartbeat = now
+		p.Offline = offline
+		path, err := addon.WriteRingPayload(s.cfg.WowDir, s.cfg.RingSlots, p)
+		if err != nil {
+			return "", err
+		}
+		if offset == 0 {
+			currentPath = path
+		}
+	}
+	return currentPath, nil
+}
+
+// publishRingHeartbeat refreshes the ring slots with the cached price payload
+// and a fresh heartbeat. It is separate from Sync so a server outage does not
+// stop in-game companion detection.
+func (s *Service) publishRingHeartbeat(offline bool) {
+	if s.cfg.WowDir == "" {
+		return
+	}
+	window := time.Now().Unix() / 300
+	s.ringMu.Lock()
+	defer s.ringMu.Unlock()
+	if s.ringPayload == nil {
+		return
+	}
+	if _, err := s.writeRingSlotsLocked(*s.ringPayload, window, offline); err != nil {
+		log.Printf("ring heartbeat: %v", err)
+	}
 }
 
 // buildRingPayload returns a full snapshot when there is no base, the market
@@ -502,6 +551,7 @@ func (s *Service) SetOnline(online bool) {
 	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL, share, active); err != nil {
 		log.Printf("companion status: %v", err)
 	}
+	s.publishRingHeartbeat(!online)
 }
 
 // publishOnline writes the current companion metadata with online=true and a
@@ -529,7 +579,14 @@ func (s *Service) Heartbeat() {
 	if s.cfg.WowDir == "" {
 		return
 	}
+	s.mu.Lock()
+	online := s.online
+	s.mu.Unlock()
+	if !online {
+		return
+	}
 	s.publishOnline()
+	s.publishRingHeartbeat(false)
 }
 
 // SetAddonLatest publishes the newest known addon release to the status

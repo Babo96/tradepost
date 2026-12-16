@@ -81,13 +81,19 @@ TRADEPOST_COMPANION = {
   notice.
 
 The addon evaluates the flag and heartbeat when the status addon is loaded at
-login/reload (or loads later) and checks it again periodically, but WoW keeps
-that Lua table in memory and does not reload `Data.lua` when the companion
-rewrites it. The same loaded snapshot is therefore not aged out while the
-client stays logged in; `/reload` reads the newest heartbeat. A status with no
-heartbeat field (older companion builds that only wrote on events) is still
-treated as running while `online = true`. A loaded heartbeat older than 5
-minutes is treated as stale and the companion is not detected:
+login/reload (or loads later), but WoW keeps that Lua table in memory and does
+not reload `Data.lua` when the companion rewrites it. In-session detection
+therefore has a second path through the live ring: every 60-second heartbeat
+also rewrites `online`/`heartbeat` in the current and next price ring slots
+(independently of server sync), and a clean stop writes `online = false`. The
+addon reads that marker whenever it loads a valid slot for the current window.
+A fresh marker keeps the companion running, ages out to stale after 5 minutes
+without one, and supersedes an older offline/stale status snapshot (for example
+a companion started after login). If rings are disabled or a ring payload has no
+heartbeat/online fields (older companion builds), the loaded status snapshot is
+not aged out during the session; `/reload` reads a newer status file. A status
+or ring heartbeat older than 5 minutes is treated as stale and the companion is
+not detected:
 
 ```lua
 if not self:CompanionReady() then
@@ -152,6 +158,8 @@ TRADEPOST_RING = {
   market = "eu:pve:horde",
   window = 5983775,
   generated = 1795162407,
+  online = true,             -- companion marker; false on clean stop
+  heartbeat = 1795162407,    -- companion write time (unix seconds)
   full = false,              -- full snapshot when true
   base = 1795132453284,      -- seq of the full snapshot this delta builds on
   seq  = 1795132539956,      -- monotonically increasing write id (ms)
@@ -175,11 +183,20 @@ Rules:
 - If `base` does not match, the addon keeps its old data and writes
   `TRADEPOST_EXPORT.ringRequest`; the companion forces a full on the next sync.
 - The companion writes the current and next window slots on each sync. The
-  addon loads the target window's slot at the 5-minute boundary.
+  addon loads the target window's slot at the 5-minute boundary. The service
+  heartbeat also rewrites those two slots every 60 seconds with the cached
+  payload plus a fresh `online`/`heartbeat` marker, so a server outage does not
+  cut off companion detection; `SetOnline(false)` writes `online = false`
+  there. Once a sync has succeeded, ring heartbeat writes continue even if
+  later syncs fail.
+- The addon consumes the heartbeat/online marker from any schema-valid payload
+  for the target window, even if prices are missing, the market differs or the
+  companion is not detected yet. A clean-stop marker skips price application.
 - The companion selects the market from `TRADEPOST_ACTIVE.market`; its
   configured `market` is only the fallback until a character is detected.
 - After the ring wraps, the addon asks for `/reload`; all LoadOnDemand addons
-  unload and can be reused.
+  unload and can be reused. Until then the last companion state is kept (no
+  false stale warning) because no new ring heartbeat can be delivered.
 
 ### Login codes
 
