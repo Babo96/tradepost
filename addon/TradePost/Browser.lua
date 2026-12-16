@@ -14,9 +14,12 @@ local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
 -- Category / subclass dropdown menu metrics.
 local MENU_ROW_HEIGHT = 20
+local NORMAL_MENU_ROW_HEIGHT = 24
 local MENU_PAD = 1
 local CLASS_MENU_WIDTH = 180
+local NORMAL_CLASS_MENU_WIDTH = 190
 local SUBCLASS_MENU_WIDTH = 190
+local NORMAL_SUBCLASS_MENU_WIDTH = 230
 local MENU_TRANSPARENT = { 0, 0, 0, 0 }
 local SUBMENU_HIDE_DELAY = 0.15
 
@@ -29,18 +32,18 @@ local TYPOGRAPHY = {
     close = "GameFontNormalLarge",
     button = "GameFontNormalLarge",
     edit = "GameFontNormalLarge",
-    placeholder = "GameFontDisable",
-    checkbox = "GameFontNormal",
-    menu = "GameFontNormal",
-    filterLabel = "GameFontNormal",
-    header = "GameFontNormal",
+    placeholder = "GameFontHighlightLarge",
+    checkbox = "GameFontHighlightLarge",
+    menu = "GameFontHighlightLarge",
+    filterLabel = "GameFontHighlightLarge",
+    header = "GameFontHighlightLarge",
     rowName = "GameFontHighlightLarge",
     rowPrice = "GameFontHighlightLarge",
-    rowMeta = "GameFontHighlight",
+    rowMeta = "GameFontHighlightLarge",
     rowStar = "GameFontHighlightLarge",
-    status = "GameFontDisable",
-    warning = "GameFontNormal",
-    warningClose = "GameFontNormal",
+    status = "GameFontHighlightLarge",
+    warning = "GameFontHighlightLarge",
+    warningClose = "GameFontHighlightLarge",
   },
   compact = {
     title = "GameFontNormalLarge",
@@ -238,14 +241,17 @@ local function createMenuCard(parent, width, level)
   menu.fill = fill
   menu.rows = {}
   menu.width = width
+  menu.rowHeight = MENU_ROW_HEIGHT
   menu:Hide()
   return menu
 end
 
 local function createMenuRow(menu, index)
   local row = CreateFrame("Button", nil, menu)
-  row:SetSize(menu.width - 2, MENU_ROW_HEIGHT)
-  row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -(MENU_PAD + (index - 1) * MENU_ROW_HEIGHT))
+  local rowHeight = menu.rowHeight or MENU_ROW_HEIGHT
+  row:SetSize(menu.width - 2, rowHeight)
+  row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -(MENU_PAD + (index - 1) * rowHeight))
+  row.index = index
 
   local fill = row:CreateTexture(nil, "BACKGROUND")
   fill:SetAllPoints()
@@ -315,11 +321,15 @@ end
 --   hasSubmenu = bool }.
 local function configureMenuRows(menu, items, handlers)
   local count = #items
+  local rowHeight = menu.rowHeight or MENU_ROW_HEIGHT
   for index = #menu.rows + 1, count do
     menu.rows[index] = createMenuRow(menu, index)
   end
   for index = 1, #menu.rows do
     local row = menu.rows[index]
+    row:SetSize(menu.width - 2, rowHeight)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, -(MENU_PAD + (index - 1) * rowHeight))
     if index <= count then
       row:Show()
     else
@@ -362,7 +372,7 @@ local function configureMenuRows(menu, items, handlers)
     end)
     row:Paint()
   end
-  menu:SetHeight(MENU_PAD * 2 + count * MENU_ROW_HEIGHT)
+  menu:SetHeight(MENU_PAD * 2 + count * rowHeight)
   menu.items = items
   return menu.rows
 end
@@ -1575,7 +1585,8 @@ function TP:CreateBrowser()
     classSubmenu.classID = classID
     -- Keep the flyout clipped to the browser footprint: align its top with
     -- the category menu, shifting it up only if a tall list would overflow.
-    local height = MENU_PAD * 2 + #items * MENU_ROW_HEIGHT
+    local rowHeight = classSubmenu.rowHeight or MENU_ROW_HEIGHT
+    local height = MENU_PAD * 2 + #items * rowHeight
     local menuTopY = -104 -- classButton y -80, height 22, 2 px gap
     local minBottom = -(BROWSER_HEIGHT - 8)
     local offsetY = 0
@@ -2178,12 +2189,28 @@ function TP:CreateBrowser()
     for _, label in ipairs({ headerName, headerPrice, headerMeta }) do
       setFontObject(label, fonts.header)
     end
-    for _, menu in ipairs({ classMenu, classSubmenu, subclassMenu }) do
+    local menuRowHeight = compact and MENU_ROW_HEIGHT or NORMAL_MENU_ROW_HEIGHT
+    local menuSpecs = {
+      { menu = classMenu, width = compact and CLASS_MENU_WIDTH or NORMAL_CLASS_MENU_WIDTH },
+      { menu = classSubmenu, width = compact and SUBCLASS_MENU_WIDTH or NORMAL_SUBCLASS_MENU_WIDTH },
+      { menu = subclassMenu, width = compact and SUBCLASS_MENU_WIDTH or NORMAL_SUBCLASS_MENU_WIDTH },
+    }
+    for _, spec in ipairs(menuSpecs) do
+      local menu = spec.menu
       menu.fontObject = fonts.menu
-      for _, row in ipairs(menu.rows or {}) do
+      menu.width = spec.width
+      menu.rowHeight = menuRowHeight
+      menu:SetWidth(spec.width)
+      for index, row in ipairs(menu.rows or {}) do
+        row:SetSize(spec.width - 2, menuRowHeight)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1,
+          -(MENU_PAD + (index - 1) * menuRowHeight))
         setFontObject(row.text, fonts.menu)
         setFontObject(row.arrow, fonts.menu)
       end
+      local count = menu.items and #menu.items or 0
+      menu:SetHeight(MENU_PAD * 2 + count * menuRowHeight)
     end
     for _, row in ipairs(rows) do
       setFontObject(row.name, fonts.rowName)
@@ -2191,19 +2218,84 @@ function TP:CreateBrowser()
       setFontObject(row.meta, fonts.rowMeta)
       if row.star then
         setFontObject(row.star.text, fonts.rowStar)
+        if row.star.SetSize then
+          local starSize = compact and 18 or 20
+          row.star:SetSize(starSize, starSize)
+        end
       end
       if row.name and row.name.SetWidth then
         row.name:SetWidth(compact and 250 or 210)
       end
       if row.alert then
         row.alert:ClearAllPoints()
-        row.alert:SetPoint("RIGHT", row, "RIGHT", compact and -112 or -126, 0)
+        row.alert:SetPoint("RIGHT", row, "RIGHT", compact and -112 or -140, 0)
       end
     end
     setFontObject(status, fonts.status)
     setFontObject(warningIcon, fonts.warning)
     setFontObject(warningText, fonts.warning)
     setFontObject(warningCloseLabel, fonts.warningClose)
+
+    -- Filter row 2 geometry differs so the larger labels, edits and checkboxes
+    -- fit cleanly; compact restores the original positions and sizes.
+    local editLayout = compact and {
+      { 52, -110, 48, 20 },
+      { 118, -110, 48, 20 },
+      { 236, -110, 66, 20 },
+      { 320, -110, 66, 20 },
+    } or {
+      { 50, -106, 44, 22 },
+      { 112, -106, 44, 22 },
+      { 236, -106, 60, 22 },
+      { 314, -106, 60, 22 },
+    }
+    for index, edit in ipairs(filterEdits) do
+      local layout = editLayout[index]
+      if layout then
+        edit:ClearAllPoints()
+        edit:SetPoint("TOPLEFT", layout[1], layout[2])
+        edit:SetSize(layout[3], layout[4])
+      end
+    end
+
+    local labelLayout = compact and {
+      { 20, -113 },
+      { 105, -113 },
+      { 176, -113 },
+      { 306, -113 },
+    } or {
+      { 20, -108 },
+      { 98, -108 },
+      { 164, -108 },
+      { 300, -108 },
+    }
+    for index, label in ipairs(frame.filterLabels) do
+      local layout = labelLayout[index]
+      if layout then
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT", layout[1], layout[2])
+      end
+    end
+
+    local headerY = compact and -136 or -130
+    headerName:ClearAllPoints()
+    headerName:SetPoint("TOPLEFT", 52, headerY)
+    headerPrice:ClearAllPoints()
+    headerPrice:SetPoint("TOPRIGHT", -256, headerY)
+    headerMeta:ClearAllPoints()
+    headerMeta:SetPoint("TOPRIGHT", -114, headerY)
+
+    inStockCheck:ClearAllPoints()
+    inStockCheck:SetPoint("TOPLEFT", compact and 398 or 392, -108)
+    hasStatsCheck:ClearAllPoints()
+    hasStatsCheck:SetPoint("TOPLEFT", compact and 492 or 505, compact and -78 or -108)
+
+    -- Footer warning banner gets a little more room for the larger text.
+    warning:SetHeight(compact and 22 or 24)
+    if warningAccent and warningAccent.SetHeight then
+      warningAccent:SetHeight(compact and 12 or 14)
+    end
+    warningClose:SetSize(compact and 18 or 20, compact and 18 or 20)
 
     -- Control geometry differences for normal-sized text.
     sortButton:ClearAllPoints()
@@ -2234,9 +2326,6 @@ function TP:CreateBrowser()
     subclassButton:ClearAllPoints()
     subclassButton:SetPoint("TOPLEFT", compact and 322 or 382, -80)
     subclassButton:SetSize(compact and 162 or 238, 22)
-
-    hasStatsCheck:ClearAllPoints()
-    hasStatsCheck:SetPoint("TOPLEFT", 492, compact and -78 or -108)
 
     browser.typographyMode = mode
     frame.typographyMode = mode
