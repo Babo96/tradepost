@@ -385,6 +385,26 @@ local function itemLink(itemID)
   return link or ("item:" .. itemID)
 end
 
+local SORT_ARROW_ATLAS = "auctionhouse-ui-sortarrow"
+
+-- Use the client's own sort-arrow atlas; fall back to a flat colored texture
+-- when the atlas is unavailable.
+local function styleSortArrow(texture, ascending)
+  local textured = false
+  if type(texture.SetAtlas) == "function" then
+    local ok, result = pcall(texture.SetAtlas, texture, SORT_ARROW_ATLAS)
+    textured = ok and result ~= false
+  end
+  if not textured then
+    texture:SetColorTexture(1, 1, 1, 1)
+  end
+  if ascending then
+    texture:SetTexCoord(0, 1, 1, 0)
+  else
+    texture:SetTexCoord(0, 1, 0, 1)
+  end
+end
+
 local function sortLabel(mode)
   if mode == "price" then
     return L["Sort: price"]
@@ -445,11 +465,11 @@ function TP:RefreshBrowser()
       row.itemKey = item.key
       local alert = self.GetAlert and self:GetAlert(item.key) or nil
       if alert then
-        row.alert:SetText(alert.dir == "above" and "▲" or "▼")
+        styleSortArrow(row.alert, alert.dir == "above")
         if alert.triggered then
-          row.alert:SetTextColor(1, 0.3, 0.3)
+          row.alert:SetVertexColor(1, 0.3, 0.3)
         else
-          row.alert:SetTextColor(1, 0.82, 0.25)
+          row.alert:SetVertexColor(1, 0.82, 0.25)
         end
         row.alert:Show()
       else
@@ -577,9 +597,21 @@ function TP:CreateBrowser()
   dirButton:SetSize(52, 24)
   dirButton:SetPoint("TOPRIGHT", -20, -49)
 
+  local dirArrow = dirButton:CreateTexture(nil, "OVERLAY")
+  dirArrow:SetSize(9, 9)
+  dirArrow:SetPoint("LEFT", dirButton, "LEFT", 9, 0)
+
+  local dirText = dirButton:GetFontString()
+  if dirText then
+    dirText:ClearAllPoints()
+    dirText:SetPoint("CENTER", dirButton, "CENTER", 5, 0)
+  end
+
   local function refreshSortLabels()
     sortButton:SetText(sortLabel(self.browser.sort))
-    dirButton:SetText(self.browser.sortDir == "desc" and L["↓ desc"] or L["↑ asc"])
+    local desc = self.browser.sortDir == "desc"
+    dirButton:SetText(desc and L["desc"] or L["asc"])
+    styleSortArrow(dirArrow, not desc)
   end
   refreshSortLabels()
 
@@ -624,6 +656,7 @@ function TP:CreateBrowser()
   end)
   frame.sortButton = sortButton
   frame.dirButton = dirButton
+  frame.dirArrow = dirArrow
 
   -- Filter panel ---------------------------------------------------------
   local function cycleValue(values, current)
@@ -858,10 +891,9 @@ function TP:CreateBrowser()
     row.meta:SetPoint("RIGHT", row, "RIGHT", -26, 0)
     row.meta:SetJustifyH("RIGHT")
 
-    row.alert = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.alert = row:CreateTexture(nil, "OVERLAY")
+    row.alert:SetSize(10, 10)
     row.alert:SetPoint("RIGHT", row, "RIGHT", -112, 0)
-    row.alert:SetWidth(14)
-    row.alert:SetJustifyH("RIGHT")
     row.alert:Hide()
 
     row.star = CreateFrame("Button", nil, row)

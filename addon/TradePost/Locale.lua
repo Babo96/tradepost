@@ -299,8 +299,8 @@ local de = {
   ["Sort: quality"] = "Sortierung: Qualität",
   ["Sort: ilvl"] = "Sortierung: ilvl",
   ["Sort: name"] = "Sortierung: Name",
-  ["↓ desc"] = "↓ ab",
-  ["↑ asc"] = "↑ auf",
+  ["asc"] = "auf",
+  ["desc"] = "ab",
   ["Sort key"] = "Sortierschlüssel",
   ["Click to cycle name, price, age, quality and item level."] =
     "Klicken, um Name, Preis, Alter, Qualität und Gegenstandsstufe zu durchlaufen.",
