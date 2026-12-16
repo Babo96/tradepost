@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"regexp"
@@ -29,6 +30,7 @@ var (
 	marketRE = regexp.MustCompile(`^[a-z]{2}:[a-z0-9-]+:(alliance|horde|neutral)$`)
 	itemRE   = regexp.MustCompile(`^(i|g|p):[0-9]+(:[0-9]+)*$`)
 	statRE   = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	traitRE  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 )
 
 const (
@@ -186,6 +188,7 @@ type ingestMeta struct {
 	UniqueItem    *bool              `json:"unique_item"`
 	SetID         *int               `json:"set_id"`
 	Stats         json.RawMessage    `json:"stats"`
+	Traits        json.RawMessage    `json:"traits"`
 	Details       json.RawMessage    `json:"details"`
 	Sources       []store.ItemSource `json:"sources,omitempty"`
 }
@@ -330,6 +333,11 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid item metadata json")
 			return
 		}
+		traits, ok := normalizeTraits(item.Traits)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid item metadata traits")
+			return
+		}
 		sources, ok := normalizeSources(item.Sources)
 		if !ok {
 			writeError(w, http.StatusBadRequest, "invalid item metadata sources")
@@ -356,6 +364,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			UniqueItem:    item.UniqueItem,
 			SetID:         item.SetID,
 			Stats:         normalizeJSON(item.Stats),
+			Traits:        traits,
 			Details:       normalizeJSON(item.Details),
 			Sources:       sources,
 		})
@@ -483,6 +492,45 @@ func validOptionalInts(values ...*int) bool {
 
 func validJSON(raw json.RawMessage) bool {
 	return len(raw) == 0 || json.Valid(raw)
+}
+
+// normalizeTraits validates the optional non-equipment traits object. Null and
+// empty objects are stored as absent; values must be non-negative finite
+// numbers and keys must match traitRE.
+func normalizeTraits(raw json.RawMessage) (json.RawMessage, bool) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil, true
+	}
+	if trimmed[0] != '{' || !json.Valid(trimmed) {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var object map[string]any
+	if err := dec.Decode(&object); err != nil {
+		return nil, false
+	}
+	if len(object) > 32 {
+		return nil, false
+	}
+	if len(object) == 0 {
+		return nil, true
+	}
+	for key, value := range object {
+		if !traitRE.MatchString(key) {
+			return nil, false
+		}
+		number, ok := value.(json.Number)
+		if !ok {
+			return nil, false
+		}
+		parsed, err := strconv.ParseFloat(number.String(), 64)
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 {
+			return nil, false
+		}
+	}
+	return trimmed, true
 }
 
 func normalizeJSON(raw json.RawMessage) json.RawMessage {
@@ -643,6 +691,72 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		stats = append(stats, store.StatFilter{Key: statKey, Min: minStat, Max: maxStat})
 	}
 
+	traits, ok := parseTraitFilters(query.Get("trait"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trait filter")
+		return
+	}
+	minBag, ok := parseFloatPtr(query.Get("min_bag_slots"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid bag slot range")
+		return
+	}
+	maxBag, ok := parseFloatPtr(query.Get("max_bag_slots"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid bag slot range")
+		return
+	}
+	if minBag != nil || maxBag != nil {
+		traits = append(traits, store.StatFilter{Key: "bag_slots", Min: minBag, Max: maxBag})
+	}
+	minMana, ok := parseFloatPtr(query.Get("min_mana"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trait range")
+		return
+	}
+	maxMana, ok := parseFloatPtr(query.Get("max_mana"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trait range")
+		return
+	}
+	if minMana != nil || maxMana != nil {
+		traits = append(traits, store.StatFilter{Key: "mana_restore", Min: minMana, Max: maxMana})
+	}
+	minHealth, ok := parseFloatPtr(query.Get("min_health"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trait range")
+		return
+	}
+	maxHealth, ok := parseFloatPtr(query.Get("max_health"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid trait range")
+		return
+	}
+	if minHealth != nil || maxHealth != nil {
+		traits = append(traits, store.StatFilter{Key: "health_restore", Min: minHealth, Max: maxHealth})
+	}
+	if raw := strings.TrimSpace(query.Get("restores")); raw != "" {
+		one := 1.0
+		for _, part := range strings.Split(raw, ",") {
+			switch strings.ToLower(strings.TrimSpace(part)) {
+			case "mana":
+				min := one
+				traits = append(traits, store.StatFilter{Key: "mana_restore", Min: &min})
+			case "health":
+				min := one
+				traits = append(traits, store.StatFilter{Key: "health_restore", Min: &min})
+			default:
+				writeError(w, http.StatusBadRequest, "invalid restores")
+				return
+			}
+		}
+	}
+	text := strings.TrimSpace(query.Get("text"))
+	if len(text) > maxQueryLength {
+		writeError(w, http.StatusBadRequest, "text too long")
+		return
+	}
+
 	var onAuction *bool
 	if raw := strings.ToLower(strings.TrimSpace(query.Get("on_auction"))); raw != "" {
 		switch raw {
@@ -673,7 +787,9 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		InStock:       query.Get("in_stock") == "1",
 		OnAuction:     onAuction,
 		Stats:         stats,
+		Traits:        traits,
 		HasStats:      query.Get("has_stats") == "1",
+		Text:          text,
 		Sort:          query.Get("sort"),
 		Dir:           direction,
 		Page:          parsePositive(query.Get("page"), 1),
@@ -936,6 +1052,16 @@ func parseFloatPtr(raw string) (*float64, bool) {
 // parseStatFilters parses a comma-separated list of stat filter segments of
 // the form KEY, KEY:MIN, KEY::MAX, or KEY:MIN:MAX.
 func parseStatFilters(raw string) ([]store.StatFilter, bool) {
+	return parseFilterList(raw, statRE)
+}
+
+// parseTraitFilters parses the same segment syntax as parseStatFilters, but
+// validates trait keys.
+func parseTraitFilters(raw string) ([]store.StatFilter, bool) {
+	return parseFilterList(raw, traitRE)
+}
+
+func parseFilterList(raw string, keyRE *regexp.Regexp) ([]store.StatFilter, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, true
@@ -948,7 +1074,7 @@ func parseStatFilters(raw string) ([]store.StatFilter, bool) {
 			return nil, false
 		}
 		key := strings.TrimSpace(parts[0])
-		if !statRE.MatchString(key) {
+		if !keyRE.MatchString(key) {
 			return nil, false
 		}
 		filter := store.StatFilter{Key: key}

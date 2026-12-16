@@ -351,6 +351,9 @@ func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error 
 			m.mergeSourcesLocked(item.ID, item.Sources)
 		}
 		item.Sources = nil
+		if noTraits(item.Traits) && len(item.Details) > 0 {
+			item.Traits = store.DeriveTraits(item.Details)
+		}
 		existing, ok := m.items[item.ID]
 		if ok {
 			item = mergeItemMeta(existing, item)
@@ -403,6 +406,11 @@ func (m *MemStore) sourcesForLocked(id int64) []store.ItemSource {
 	return append([]store.ItemSource{}, list...)
 }
 
+func noTraits(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed == "" || trimmed == "null" || trimmed == "{}"
+}
+
 func mergeItemMeta(existing, incoming store.ItemMeta) store.ItemMeta {
 	if incoming.ItemLevel == nil {
 		incoming.ItemLevel = existing.ItemLevel
@@ -445,6 +453,9 @@ func mergeItemMeta(existing, incoming store.ItemMeta) store.ItemMeta {
 	}
 	if len(incoming.Stats) == 0 {
 		incoming.Stats = existing.Stats
+	}
+	if noTraits(incoming.Traits) {
+		incoming.Traits = existing.Traits
 	}
 	if len(incoming.Details) == 0 {
 		incoming.Details = existing.Details
@@ -510,6 +521,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			MaxStack:      meta.MaxStack,
 			UniqueItem:    meta.UniqueItem,
 			SetID:         meta.SetID,
+			Traits:        meta.Traits,
 			HasDetails:    len(meta.Details) > 0,
 			OnAuction:     true,
 			Sources:       m.sourcesForLocked(id),
@@ -560,6 +572,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			MaxStack:      meta.MaxStack,
 			UniqueItem:    meta.UniqueItem,
 			SetID:         meta.SetID,
+			Traits:        meta.Traits,
 			HasDetails:    len(meta.Details) > 0,
 			OnAuction:     false,
 			Sources:       m.sourcesForLocked(id),
@@ -624,6 +637,41 @@ func matchesFilters(meta store.ItemMeta, item store.SnapshotItem, query store.Se
 	}
 	if !matchesStats(meta, query) {
 		return false
+	}
+	if !matchesTraits(meta, query) {
+		return false
+	}
+	if text := strings.TrimSpace(query.Text); text != "" {
+		if !strings.Contains(strings.ToLower(store.DeriveDetailsText(meta.Details)), strings.ToLower(text)) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesTraits(meta store.ItemMeta, query store.SearchQuery) bool {
+	if len(query.Traits) == 0 {
+		return true
+	}
+	var traits map[string]any
+	if len(meta.Traits) > 0 {
+		_ = json.Unmarshal(meta.Traits, &traits)
+	}
+	for _, filter := range query.Traits {
+		value, ok := traits[filter.Key]
+		if !ok {
+			return false
+		}
+		number, ok := value.(float64)
+		if !ok {
+			return false
+		}
+		if filter.Min != nil && number < *filter.Min {
+			return false
+		}
+		if filter.Max != nil && number > *filter.Max {
+			return false
+		}
 	}
 	return true
 }

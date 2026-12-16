@@ -31,7 +31,12 @@ func NewPostgres(ctx context.Context, databaseURL string) (*Postgres, error) {
 		pool.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Postgres{pool: pool}, nil
+	p := &Postgres{pool: pool}
+	if err := p.backfillTraits(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("backfill traits: %w", err)
+	}
+	return p, nil
 }
 
 func (p *Postgres) Close() {
