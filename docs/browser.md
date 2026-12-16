@@ -28,6 +28,12 @@ the tooltips.
   auto-requests remaining browse pages (client cap ~7000 rows). Raw Blizzard
   results remain intact; disabling the box or searching empty passes through
   untouched and unchecking re-runs the normal search.
+- **Category dropdowns:** the browser Class/Subclass cycle buttons are dark/gold
+  dropdowns. Hovering a category in the class menu opens its subclass flyout;
+  clicking selects category/subclass. The subclass dropdown lists the selected
+  class's subclasses (or a disabled prompt when no class is chosen). Menus are
+  child frames of the browser (scaled/moved when embedded), close on outside
+  click/Escape/hide/embed changes, and reset subclass when class changes.
 
 ## Original implementation (0.1.0)
 
