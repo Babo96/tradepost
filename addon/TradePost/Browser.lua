@@ -47,8 +47,12 @@ local STYLE = {
   thumb = { 0.78, 0.58, 0.22, 1 },
 }
 
-local function setColor(texture, color)
-  texture:SetColorTexture(color[1], color[2], color[3], color[4])
+local function setColor(region, color)
+  if region.SetColorTexture then
+    region:SetColorTexture(color[1], color[2], color[3], color[4])
+  else
+    region:SetTextColor(color[1], color[2], color[3], color[4])
+  end
 end
 
 local function applyStandaloneBackdrop(frame)
@@ -189,6 +193,7 @@ local function createGoldCheck(parent)
   check:SetPoint("TOPLEFT", 3, -3)
   check:SetPoint("BOTTOMRIGHT", -3, 3)
   check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  check:SetVertexColor(STYLE.goldAccent[1], STYLE.goldAccent[2], STYLE.goldAccent[3])
   check:Hide()
 
   local label = checkbox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
