@@ -186,8 +186,23 @@ reopening the AH reuses the same page/tab. When `LibAHTab-1-0` is loaded
 (Auctionator/TSM-style tab management) it registers through that public API;
 otherwise it uses Blizzard's own `AuctionHouseFrameDisplayModeTabTemplate`.
 The Fuzzy search checkbox is available in the standalone browser, OneForAll
-plugin page and the new Auction House tab; Blizzard's own default AH search is
-server-side name search and is not modified.
+plugin page and the new Auction House tab.
+
+### Fuzzy in the normal Auction House search
+
+A compact **Fuzzy** checkbox also sits next to Blizzard's normal Auction House
+search box (Buy tab, persisted as `ahFuzzy`). When checked, a non-empty search
+rewrites the Blizzard browse query to an empty search string (keeping the
+selected category, level and filter selection) so the client returns the whole
+category, then filters the rows locally by item name + tooltip/description text
+with the same cached text index. Matching terms are all required, in any order,
+case-insensitive; numeric item IDs still match. The filtered rows feed
+Blizzard's own result list, so hover/click listings and buying work normally.
+More browse pages are requested automatically until the category result set is
+complete (client cap ~7000 rows / 15 pages; narrow the category if All Items is
+truncated). Unchecking re-runs the normal server-side name search. Without the
+checkbox or with an empty query, all Blizzard search calls pass through
+untouched.
 
 ## Price alerts
 

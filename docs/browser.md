@@ -20,8 +20,14 @@ the tooltips.
   `TRADEPOST_ITEM_DETAILS` (all whitespace terms in any order). Category and
   other filters are applied first, and lowercased searchable text is cached per
   item ID and only rebuilt when item details change, keeping typing responsive.
-  Unchecked search remains the original name/item-ID/key search. Blizzard's
-  default AH search is unchanged.
+  Unchecked search remains the original name/item-ID/key search.
+- **Normal AH search fuzzy:** `AHFuzzy.lua` adds a **Fuzzy** checkbox next to
+  Blizzard's Buy-tab search box (`ahFuzzy`). A checked non-empty search sends an
+  empty browse query for the current category/filters, filters
+  `BrowseResultsFrame` rows locally with the same cached item-text index, and
+  auto-requests remaining browse pages (client cap ~7000 rows). Raw Blizzard
+  results remain intact; disabling the box or searching empty passes through
+  untouched and unchecking re-runs the normal search.
 
 ## Original implementation (0.1.0)
 
