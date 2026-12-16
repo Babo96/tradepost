@@ -308,6 +308,13 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	if q.InStock {
 		clauses = append(clauses, "p.on_auction AND p.quantity > 0")
 	}
+	if q.OnAuction != nil {
+		if *q.OnAuction {
+			clauses = append(clauses, "p.on_auction")
+		} else {
+			clauses = append(clauses, "NOT p.on_auction")
+		}
+	}
 	for _, filter := range q.Stats {
 		key := next(filter.Key)
 		clauses = append(clauses, "i.stats ? "+key)
