@@ -38,6 +38,13 @@ type IngestItem struct {
 	Listings int32  `json:"n"`
 }
 
+type ItemSource struct {
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	Zone string `json:"zone,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
 type IngestMeta struct {
 	ID            int64           `json:"id"`
 	Name          string          `json:"name"`
@@ -60,6 +67,7 @@ type IngestMeta struct {
 	SetID         *int            `json:"set_id,omitempty"`
 	Stats         json.RawMessage `json:"stats,omitempty"`
 	Details       json.RawMessage `json:"details,omitempty"`
+	Sources       []ItemSource    `json:"sources,omitempty"`
 }
 
 type IngestResponse struct {

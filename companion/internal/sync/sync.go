@@ -794,6 +794,17 @@ func ingestMetaFrom(item export.Meta) api.IngestMeta {
 			meta.Details = data
 		}
 	}
+	if len(item.Sources) > 0 {
+		meta.Sources = make([]api.ItemSource, 0, len(item.Sources))
+		for _, source := range item.Sources {
+			meta.Sources = append(meta.Sources, api.ItemSource{
+				Kind: source.Kind,
+				Name: source.Name,
+				Zone: source.Zone,
+				Note: source.Note,
+			})
+		}
+	}
 	return meta
 }
 

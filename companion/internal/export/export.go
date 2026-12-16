@@ -27,6 +27,14 @@ type Scan struct {
 	Hash      string
 }
 
+// Source is one compact "where to get it" hint discovered during normal play.
+type Source struct {
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	Zone string `json:"zone,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
 // Meta is the client-side item cache uploaded separately from price scans.
 // Optional fields are populated by the advanced/admin full metadata backfill.
 type Meta struct {
@@ -51,6 +59,7 @@ type Meta struct {
 	SetID         *int
 	Stats         map[string]float64
 	Details       *Details
+	Sources       []Source `json:"sources,omitempty"`
 }
 
 // Details is the compact rendered-tooltip representation stored by Meta.lua.
@@ -136,6 +145,7 @@ func LoadData(path string) (Data, error) {
 		return Data{}, fmt.Errorf("parse SavedVariables: %w", err)
 	}
 
+	sources := loadSources(L)
 	data := Data{
 		Scans:            loadScans(L),
 		Items:            loadItems(L),
@@ -148,9 +158,109 @@ func LoadData(path string) (Data, error) {
 		ActiveMarket:     loadActiveMarket(L),
 		CompanionRequest: loadCompanionRequest(L),
 	}
+	attachSources(data.Items, sources)
+	attachSources(data.Details, sources)
+	if data.MetaBatch != nil {
+		attachSources(data.MetaBatch.Items, sources)
+	}
 	sort.Slice(data.Items, func(i, j int) bool { return data.Items[i].ID < data.Items[j].ID })
 	sort.Slice(data.Details, func(i, j int) bool { return data.Details[i].ID < data.Details[j].ID })
 	return data, nil
+}
+
+func attachSources(items []Meta, sources map[int64][]Source) {
+	if len(sources) == 0 {
+		return
+	}
+	for i := range items {
+		list := sources[items[i].ID]
+		if len(list) == 0 {
+			continue
+		}
+		items[i].Sources = append([]Source(nil), list...)
+	}
+}
+
+func loadSources(L *lua.LState) map[int64][]Source {
+	table, ok := L.GetGlobal("TRADEPOST_ITEM_SOURCES").(*lua.LTable)
+	if !ok {
+		return nil
+	}
+	result := map[int64][]Source{}
+	table.ForEach(func(key, value lua.LValue) {
+		id := int64(lua.LVAsNumber(key))
+		if id <= 0 {
+			return
+		}
+		var records []string
+		switch v := value.(type) {
+		case lua.LString:
+			records = append(records, string(v))
+		case *lua.LTable:
+			v.ForEach(func(_, entry lua.LValue) {
+				if text, ok := entry.(lua.LString); ok {
+					records = append(records, string(text))
+				}
+			})
+		}
+		var sources []Source
+		for _, record := range records {
+			source, ok := parseSource(record)
+			if !ok {
+				continue
+			}
+			sources = append(sources, source)
+		}
+		if len(sources) == 0 {
+			return
+		}
+		sort.Slice(sources, func(i, j int) bool {
+			a, b := sources[i], sources[j]
+			if a.Kind != b.Kind {
+				return a.Kind < b.Kind
+			}
+			if a.Name != b.Name {
+				return a.Name < b.Name
+			}
+			if a.Zone != b.Zone {
+				return a.Zone < b.Zone
+			}
+			return a.Note < b.Note
+		})
+		deduped := sources[:0]
+		for _, source := range sources {
+			if len(deduped) > 0 && deduped[len(deduped)-1] == source {
+				continue
+			}
+			deduped = append(deduped, source)
+		}
+		result[id] = deduped
+	})
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func parseSource(record string) (Source, bool) {
+	parts := strings.SplitN(record, "\t", 4)
+	kind := strings.ToLower(strings.TrimSpace(parts[0]))
+	switch kind {
+	case "vendor", "quest", "craft", "loot", "other":
+	default:
+		return Source{}, false
+	}
+	source := Source{Kind: kind}
+	if len(parts) > 1 {
+		source.Name = strings.TrimSpace(parts[1])
+	}
+	if len(parts) > 2 {
+		source.Zone = strings.TrimSpace(parts[2])
+	}
+	if len(parts) > 3 {
+		source.Note = strings.TrimSpace(parts[3])
+	}
+	return source, true
 }
 
 func loadScans(L *lua.LState) []Scan {
@@ -189,22 +299,46 @@ func loadItems(L *lua.LState) []Meta {
 	var result []Meta
 	table.ForEach(func(key, value lua.LValue) {
 		id := int64(lua.LVAsNumber(key))
-		fields, ok := value.(*lua.LTable)
-		if id <= 0 || !ok {
+		if id <= 0 {
 			return
 		}
-		name := lua.LVAsString(fields.RawGetString("n"))
-		if name == "" {
-			return
+		switch fields := value.(type) {
+		case *lua.LTable:
+			name := lua.LVAsString(fields.RawGetString("n"))
+			if name == "" {
+				return
+			}
+			result = append(result, Meta{
+				ID:         id,
+				Name:       name,
+				Quality:    int(lua.LVAsNumber(fields.RawGetString("q"))),
+				ClassID:    int(lua.LVAsNumber(fields.RawGetString("c"))),
+				SubclassID: int(lua.LVAsNumber(fields.RawGetString("s"))),
+				Icon:       int64(lua.LVAsNumber(fields.RawGetString("i"))),
+			})
+		case lua.LString:
+			// Compact cache written by Compact.lua:
+			// "name	icon	class	subclass	quality"
+			parts := strings.Split(string(fields), "\t")
+			if len(parts) != 5 || parts[0] == "" {
+				return
+			}
+			icon, err1 := strconv.ParseInt(parts[1], 10, 64)
+			classID, err2 := strconv.Atoi(parts[2])
+			subclassID, err3 := strconv.Atoi(parts[3])
+			quality, err4 := strconv.Atoi(parts[4])
+			if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+				return
+			}
+			result = append(result, Meta{
+				ID:         id,
+				Name:       parts[0],
+				Quality:    quality,
+				ClassID:    classID,
+				SubclassID: subclassID,
+				Icon:       icon,
+			})
 		}
-		result = append(result, Meta{
-			ID:         id,
-			Name:       name,
-			Quality:    int(lua.LVAsNumber(fields.RawGetString("q"))),
-			ClassID:    int(lua.LVAsNumber(fields.RawGetString("c"))),
-			SubclassID: int(lua.LVAsNumber(fields.RawGetString("s"))),
-			Icon:       int64(lua.LVAsNumber(fields.RawGetString("i"))),
-		})
 	})
 	return result
 }
