@@ -379,6 +379,12 @@ local de = {
   ["Shift + right click: hide the button"] =
     "Shift + Rechtsklick: Button ausblenden",
 
+  -- Browser fuzzy search ----------------------------------------------
+  ["Fuzzy"] = "Fuzzy",
+  ["Fuzzy search"] = "Fuzzy-Suche",
+  ["Search item names and full item tooltip text (all words must match)."] =
+    "Durchsucht Gegenstandsnamen und den vollständigen Tooltip-Text (alle Wörter müssen passen).",
+
   -- Watch / alerts ----------------------------------------------------
   ["Auction House favorites synced: %d item(s)"] =
     "Auktionshaus-Favoriten synchronisiert: %d Eintrag/Einträge",

@@ -221,6 +221,7 @@ local function createGoldCheck(parent)
     end
   end
   checkbox:SetScript("PostClick", paint)
+  checkbox.Refresh = paint
   if checkbox.SetChecked then
     checkbox:SetChecked(false)
   end
@@ -596,6 +597,75 @@ local function browserSort(a, b, mode, direction)
   return left < right
 end
 
+-- Plain text of one tooltip line. Meta.lua stores { left = ..., right = ... };
+-- tolerate bare strings from other metadata shapes.
+local function appendLineText(parts, count, line)
+  if type(line) == "string" then
+    if line ~= "" then
+      count = count + 1
+      parts[count] = line
+    end
+  elseif type(line) == "table" then
+    local left = line.left
+    if type(left) == "string" and left ~= "" then
+      count = count + 1
+      parts[count] = left
+    end
+    local right = line.right
+    if type(right) == "string" and right ~= "" then
+      count = count + 1
+      parts[count] = right
+    end
+  end
+  return count
+end
+
+-- Lowercased searchable text: item name plus full tooltip text from
+-- TRADEPOST_ITEM_DETAILS. Supports detail.details.lines and detail.lines,
+-- with an optional description.
+local function buildSearchText(item, detail)
+  local parts = {}
+  local count = 0
+  if type(item.name) == "string" and item.name ~= "" then
+    count = count + 1
+    parts[count] = item.name
+  end
+  if type(detail) == "table" then
+    local nested = type(detail.details) == "table" and detail.details or nil
+    local lines = (nested and type(nested.lines) == "table" and nested.lines)
+      or (type(detail.lines) == "table" and detail.lines)
+    if lines then
+      for index = 1, #lines do
+        count = appendLineText(parts, count, lines[index])
+      end
+    end
+    local description = nested and nested.description or detail.description
+    if type(description) == "string" and description ~= "" then
+      count = count + 1
+      parts[count] = description
+    end
+  end
+  return table.concat(parts, "\n"):lower()
+end
+
+-- Cached per item in browser.textCache[itemID]. The detail reference check
+-- picks up details that arrive later (admin backfill, source metadata) without
+-- explicit invalidation.
+local function itemSearchText(item, textCache)
+  local details = TRADEPOST_ITEM_DETAILS
+  local itemID = item.itemID
+  local detail = details and itemID and details[itemID] or nil
+  local cached = itemID and textCache[itemID] or nil
+  if cached and cached.detail == detail and cached.name == item.name then
+    return cached.text
+  end
+  local text = buildSearchText(item, detail)
+  if itemID then
+    textCache[itemID] = { detail = detail, name = item.name, text = text }
+  end
+  return text
+end
+
 function TP:FilterBrowser()
   local browser = self.browser
   if not browser or not browser.all then
@@ -603,19 +673,64 @@ function TP:FilterBrowser()
   end
   local query = (browser.query or ""):lower()
   local numeric = tonumber(query)
+  local fuzzy = browser.fuzzy and true or false
+  local fuzzyQuery
+  local fuzzyNumeric
+  local fuzzyTerms
+  local fuzzyTermCount = 0
+  local textCache
+  if fuzzy then
+    fuzzyQuery = query:match("^%s*(.-)%s*$")
+    if fuzzyQuery ~= "" then
+      fuzzyTerms = {}
+      for term in fuzzyQuery:gmatch("%S+") do
+        fuzzyTerms[#fuzzyTerms + 1] = term
+      end
+      fuzzyTermCount = #fuzzyTerms
+      fuzzyNumeric = tonumber(fuzzyQuery)
+      if fuzzyTermCount > 0 then
+        textCache = browser.textCache
+        if not textCache then
+          textCache = {}
+          browser.textCache = textCache
+        end
+      end
+    end
+  end
   local filtered = {}
 
   for _, item in ipairs(browser.all) do
-    local matches = false
-    if query == "" then
-      matches = true
-    elseif numeric then
-      matches = item.itemID == numeric or item.key:find(query, 1, true) ~= nil
-    else
-      matches = item.name and item.name:lower():find(query, 1, true) ~= nil
-    end
-    if matches and matchesFilters(item, browser) then
-      filtered[#filtered + 1] = item
+    -- Apply the cheap category/price filters first so the text search only
+    -- runs on candidates.
+    if matchesFilters(item, browser) then
+      local matches = false
+      if fuzzy then
+        if fuzzyQuery == "" then
+          matches = true
+        elseif fuzzyNumeric
+          and (item.itemID == fuzzyNumeric
+            or (item.key and item.key:find(fuzzyQuery, 1, true) ~= nil)) then
+          matches = true
+        else
+          local text = itemSearchText(item, textCache)
+          matches = true
+          for index = 1, fuzzyTermCount do
+            if not text:find(fuzzyTerms[index], 1, true) then
+              matches = false
+              break
+            end
+          end
+        end
+      elseif query == "" then
+        matches = true
+      elseif numeric then
+        matches = item.itemID == numeric or item.key:find(query, 1, true) ~= nil
+      else
+        matches = item.name and item.name:lower():find(query, 1, true) ~= nil
+      end
+      if matches then
+        filtered[#filtered + 1] = item
+      end
     end
   end
 
@@ -784,6 +899,8 @@ function TP:CreateBrowser()
     all = {},
     filtered = {},
     query = "",
+    fuzzy = (self.config and self.config.browserFuzzy) or false,
+    textCache = {},
     offset = 0,
     quality = -1,
     classID = -1,
@@ -830,7 +947,7 @@ function TP:CreateBrowser()
   end)
   frame.close = close
 
-  local search = createGoldEdit(frame, 390, 26, 8)
+  local search = createGoldEdit(frame, 300, 26, 8)
   search:SetPoint("TOPLEFT", 20, -48)
   local placeholder = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   placeholder:SetPoint("LEFT", search, "LEFT", 9, 0)
@@ -873,6 +990,35 @@ function TP:CreateBrowser()
   end)
   search.placeholder = placeholder
   frame.search = search
+
+  local fuzzyCheck = createGoldCheck(frame)
+  fuzzyCheck:SetPoint("TOPLEFT", 330, -52)
+  fuzzyCheck.Text:SetText(L["Fuzzy"])
+  fuzzyCheck:SetScript("OnClick", function(button)
+    local checked = button:GetChecked() and true or false
+    self.browser.fuzzy = checked
+    self:SetConfig("browserFuzzy", checked)
+    self:FilterBrowser()
+  end)
+  fuzzyCheck:SetScript("OnEnter", function(button)
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(L["Fuzzy search"])
+    GameTooltip:AddLine(
+      L["Search item names and full item tooltip text (all words must match)."],
+      0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  fuzzyCheck:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  if fuzzyCheck.SetChecked then
+    fuzzyCheck:SetChecked(self.browser.fuzzy)
+  end
+  if fuzzyCheck.Refresh then
+    fuzzyCheck:Refresh()
+  end
+  frame.fuzzyCheck = fuzzyCheck
+  self.browser.fuzzyCheck = fuzzyCheck
 
   local sortButton = createGoldButton(frame, 104, 24, sortLabel(self.browser.sort))
   sortButton:SetPoint("TOPRIGHT", -78, -49)
