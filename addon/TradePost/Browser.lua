@@ -150,6 +150,47 @@ local function setColor(region, color)
   end
 end
 
+-- Watchlist toggle glyph. Use the Auction House favorite atlas when the client
+-- provides it; otherwise fall back to an ASCII "*" (the Unicode star glyph is
+-- missing from some WoW Forever fonts and renders as a replacement box).
+local function applyWatchIcon(star, watched)
+  if not star then
+    return
+  end
+  local icon = star.icon
+  local atlas = watched and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off"
+  local atlasOK = false
+  if icon then
+    if type(icon.SetAtlas) == "function" then
+      local ok, result = pcall(icon.SetAtlas, icon, atlas)
+      atlasOK = ok and result ~= false
+    end
+    if atlasOK then
+      icon:Show()
+      if watched then
+        icon:SetVertexColor(STYLE.goldAccent[1], STYLE.goldAccent[2], STYLE.goldAccent[3])
+      else
+        icon:SetVertexColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
+      end
+    else
+      icon:Hide()
+    end
+  end
+  if star.text then
+    if atlasOK then
+      star.text:Hide()
+    else
+      star.text:SetText("*")
+      if watched then
+        star.text:SetTextColor(STYLE.goldAccent[1], STYLE.goldAccent[2], STYLE.goldAccent[3])
+      else
+        star.text:SetTextColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
+      end
+      star.text:Show()
+    end
+  end
+end
+
 local function applyStandaloneBackdrop(frame)
   frame:SetBackdrop(BROWSER_BACKDROP)
   if frame.SetBackdropColor then
@@ -1200,12 +1241,7 @@ function TP:RefreshBrowser()
         row.alert:Hide()
       end
       local watched = self:IsWatched(item.key)
-      row.star.text:SetText(watched and "★" or "☆")
-      if watched then
-        row.star.text:SetTextColor(STYLE.goldAccent[1], STYLE.goldAccent[2], STYLE.goldAccent[3])
-      else
-        row.star.text:SetTextColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
-      end
+      applyWatchIcon(row.star, watched)
       row:Show()
     else
       row.itemID = nil
@@ -2064,14 +2100,21 @@ function TP:CreateBrowser()
     row.star = CreateFrame("Button", nil, row)
     row.star:SetSize(18, 18)
     row.star:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+    row.star.icon = row.star:CreateTexture(nil, "ARTWORK")
+    row.star.icon:SetSize(16, 16)
+    row.star.icon:SetPoint("CENTER")
     row.star.text = row.star:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.star.text:SetPoint("CENTER")
-    row.star.text:SetText("☆")
+    row.star.text:SetText("*")
     row.star.text:SetTextColor(STYLE.starOff[1], STYLE.starOff[2], STYLE.starOff[3])
+    applyWatchIcon(row.star, false)
     row.star:SetScript("OnClick", function(button)
       local parent = button:GetParent()
       if parent.itemKey then
-        TP:ToggleWatch(parent.itemKey)
+        local watched = TP:ToggleWatch(parent.itemKey)
+        if watched ~= nil then
+          applyWatchIcon(button, watched)
+        end
       end
     end)
     row.star:SetScript("OnEnter", function(button)
