@@ -267,7 +267,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.0"}
+   "items": 12000, "client_version": "0.5.1"}
 ]
 ```
 

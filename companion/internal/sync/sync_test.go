@@ -115,7 +115,7 @@ func TestHeartbeatWritesOnlineAndOfflineStaysOffline(t *testing.T) {
 	// A later heartbeat or publication must not overwrite the offline flag.
 	s.Heartbeat()
 	s.publishOnline()
-	s.SetAddonLatest("0.5.0", "https://example.invalid")
+	s.SetAddonLatest("0.5.1", "https://example.invalid")
 	data, err = os.ReadFile(wow.CompanionStatusPath(wowDir))
 	if err != nil {
 		t.Fatal(err)
