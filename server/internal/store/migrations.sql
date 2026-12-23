@@ -83,6 +83,18 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS traits jsonb;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_text text;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_version integer NOT NULL DEFAULT 0;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_updated timestamptz;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS names jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- Before names existed, items.name was overwritten by every metadata upload,
+-- so Chinese client uploads replaced English names globally. Keep those names
+-- as the zhCN localization and clear the English slot so EU/US regions show
+-- English again (re-uploaded by updated English-market clients). Idempotent:
+-- rows that already carry a names map are untouched.
+UPDATE items
+SET names = COALESCE(names, '{}'::jsonb) || jsonb_build_object('zhCN', name),
+    name = ''
+WHERE COALESCE(names, '{}'::jsonb) = '{}'::jsonb
+  AND name ~ '[一-鿿]';
 
 CREATE INDEX IF NOT EXISTS items_traits_gin
   ON items USING gin (traits);

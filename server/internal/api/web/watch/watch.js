@@ -380,9 +380,15 @@ function watchCard(key) {
 
   const titleWrap = el("div", "watch-title-wrap");
   const title = el("div", "watch-title");
-  const link = el("a", "watch-name", item
-    ? (item.name || `Item #${itemID}`)
-    : (itemID ? `Item #${itemID}` : key));
+  let itemLabel = item ? String(item.name || "") : "";
+  if (item && item.localized_name) {
+    const localized = String(item.localized_name);
+    itemLabel = itemLabel && itemLabel !== localized
+      ? `${itemLabel} (${localized})`
+      : localized;
+  }
+  if (!itemLabel) itemLabel = itemID ? `Item #${itemID}` : key;
+  const link = el("a", "watch-name", itemLabel);
   if (itemID) {
     link.href = `/?q=${itemID}&market=${encodeURIComponent(state.market)}`;
   }

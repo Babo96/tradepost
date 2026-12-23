@@ -354,9 +354,32 @@ func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error 
 		if noTraits(item.Traits) && len(item.Details) > 0 {
 			item.Traits = store.DeriveTraits(item.Details)
 		}
+		locale := store.NormalizeItemLocale(item.Locale)
+		if locale == "" {
+			locale = store.LocaleEnglish
+		}
+		incomingNames := map[string]string{locale: item.Name}
 		existing, ok := m.items[item.ID]
 		if ok {
+			names := make(map[string]string, len(existing.Names)+1)
+			for key, value := range existing.Names {
+				names[key] = value
+			}
+			if len(names) == 0 && existing.Name != "" {
+				// Seed the legacy name as English before adding the first
+				// localized name, matching the Postgres upsert.
+				names[store.LocaleEnglish] = existing.Name
+			}
+			for key, value := range incomingNames {
+				names[key] = value
+			}
 			item = mergeItemMeta(existing, item)
+			item.Names = names
+			if !store.IsEnglishLocale(locale) && existing.Name != "" {
+				item.Name = existing.Name
+			}
+		} else {
+			item.Names = incomingNames
 		}
 		if len(item.Details) > 0 {
 			item.DetailsVersion = existing.DetailsVersion + 1
@@ -479,6 +502,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		query.Limit = 200
 	}
 	search := strings.ToLower(strings.TrimSpace(query.Query))
+	usesLocalized := store.MarketUsesLocalizedName(market)
 
 	result := []store.SearchResult{}
 	pricedIDs := map[int64]bool{}
@@ -489,8 +513,11 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			continue
 		}
 		meta := m.items[id]
+		displayName := store.EnglishItemName(meta.Name, meta.Names)
+		localizedName := store.LocalizedItemName(meta.Names, market)
 		if search != "" {
-			if !strings.Contains(strings.ToLower(meta.Name), search) &&
+			if !strings.Contains(strings.ToLower(displayName), search) &&
+				(!usesLocalized || !strings.Contains(strings.ToLower(localizedName), search)) &&
 				!strings.Contains(strings.ToLower(key), search) &&
 				key != search && formatItemID(id) != search {
 				continue
@@ -502,7 +529,8 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
-			Name:          meta.Name,
+			Name:          displayName,
+			LocalizedName: localizedName,
 			Quality:       meta.Quality,
 			Price:         item.Price,
 			Quantity:      item.Quantity,
@@ -540,8 +568,11 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			continue
 		}
 		key := "i:" + strconv.FormatInt(id, 10)
+		displayName := store.EnglishItemName(meta.Name, meta.Names)
+		localizedName := store.LocalizedItemName(meta.Names, market)
 		if search != "" {
-			if !strings.Contains(strings.ToLower(meta.Name), search) &&
+			if !strings.Contains(strings.ToLower(displayName), search) &&
+				(!usesLocalized || !strings.Contains(strings.ToLower(localizedName), search)) &&
 				!strings.Contains(strings.ToLower(key), search) &&
 				key != search && formatItemID(id) != search {
 				continue
@@ -553,7 +584,8 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
-			Name:          meta.Name,
+			Name:          displayName,
+			LocalizedName: localizedName,
 			Quality:       meta.Quality,
 			Price:         0,
 			Quantity:      0,
@@ -958,7 +990,12 @@ func (m *MemStore) Stats(_ context.Context, market string, hours int) (store.Sta
 
 	meta := make(map[int64]store.StatsItemMetaInfo, len(m.items))
 	for id, item := range m.items {
-		meta[id] = store.StatsItemMetaInfo{Name: item.Name, Quality: item.Quality, ClassID: item.ClassID}
+		meta[id] = store.StatsItemMetaInfo{
+			Name:          store.EnglishItemName(item.Name, item.Names),
+			LocalizedName: store.LocalizedItemName(item.Names, market),
+			Quality:       item.Quality,
+			ClassID:       item.ClassID,
+		}
 	}
 
 	points := []store.StatsPoint{}
@@ -1011,11 +1048,13 @@ func (m *MemStore) Stats(_ context.Context, market string, hours int) (store.Sta
 		}
 		newCount++
 		id := store.ItemID(key)
+		itemMeta := m.items[id]
 		item := store.StatsItem{
-			ItemID:  id,
-			Key:     key,
-			Name:    m.items[id].Name,
-			Quality: m.items[id].Quality,
+			ItemID:        id,
+			Key:           key,
+			Name:          store.EnglishItemName(itemMeta.Name, itemMeta.Names),
+			LocalizedName: store.LocalizedItemName(itemMeta.Names, market),
+			Quality:       itemMeta.Quality,
 		}
 		if latest, ok := m.markets[market][key]; ok {
 			item.Price = latest.Price
@@ -1135,6 +1174,8 @@ func (m *MemStore) ItemDetail(_ context.Context, market, key string) (store.Item
 		return store.ItemDetail{}, store.ErrNotFound
 	}
 	detail := store.ItemDetail{ItemMeta: meta}
+	detail.Name = store.EnglishItemName(meta.Name, meta.Names)
+	detail.LocalizedName = store.LocalizedItemName(meta.Names, market)
 	detail.Sources = m.sourcesForLocked(meta.ID)
 	if item, ok := m.markets[market][key]; ok {
 		detail.Price = item.Price
@@ -1154,7 +1195,9 @@ func (m *MemStore) HistoryPoints(_ context.Context, market, key, resolution stri
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	history := store.History{Market: market, Key: key, Resolution: resolution, Points: []store.HistoryPoint{}}
-	history.Name = m.items[store.ItemID(key)].Name
+	meta := m.items[store.ItemID(key)]
+	history.Name = store.EnglishItemName(meta.Name, meta.Names)
+	history.LocalizedName = store.LocalizedItemName(meta.Names, market)
 	if since.IsZero() {
 		since = time.Unix(0, 0)
 	}

@@ -162,9 +162,10 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 type ingestRequest struct {
-	V     int          `json:"v"`
-	Scans []ingestScan `json:"scans"`
-	Items []ingestMeta `json:"items"`
+	V      int          `json:"v"`
+	Market string       `json:"market"`
+	Scans  []ingestScan `json:"scans"`
+	Items  []ingestMeta `json:"items"`
 }
 
 type ingestMeta struct {
@@ -313,6 +314,18 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	metaMarket := strings.TrimSpace(req.Market)
+	if metaMarket != "" && !marketRE.MatchString(metaMarket) {
+		writeError(w, http.StatusBadRequest, "invalid market")
+		return
+	}
+	if metaMarket == "" && len(req.Scans) > 0 {
+		metaMarket = req.Scans[0].Market
+	}
+	// The data locale follows the user-supplied auction house region, not the
+	// client's UI locale: CN uploads are Chinese, all other regions English.
+	locale := store.LocaleForMarket(metaMarket)
+
 	meta := make([]store.ItemMeta, 0, len(req.Items))
 	for _, item := range req.Items {
 		if item.ID <= 0 || item.Name == "" || len(item.Name) > 200 {
@@ -346,6 +359,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		meta = append(meta, store.ItemMeta{
 			ID:            item.ID,
 			Name:          item.Name,
+			Locale:        locale,
 			Quality:       item.Quality,
 			ClassID:       item.ClassID,
 			SubclassID:    item.SubclassID,

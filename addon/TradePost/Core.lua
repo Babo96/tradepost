@@ -4,7 +4,7 @@ local function tr(key)
   return (TP.L and TP.L[key]) or key
 end
 TP.name = ADDON
-TP.version = "0.5.1"
+TP.version = "0.5.2"
 TP.atAuctionHouse = false
 
 function TP:Print(...)

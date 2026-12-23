@@ -177,7 +177,11 @@ function ageFromMinutes(minutes) {
 
 function itemLabel(item) {
   if (!item || typeof item !== "object") return "Unknown item";
-  if (item.name) return String(item.name);
+  const base = item.name ? String(item.name) : "";
+  const localized = item.localized_name ? String(item.localized_name) : "";
+  if (base && localized && base !== localized) return `${base} (${localized})`;
+  if (localized) return localized;
+  if (base) return base;
   if (item.item_id !== undefined && item.item_id !== null) return `Item #${item.item_id}`;
   return "Unknown item";
 }

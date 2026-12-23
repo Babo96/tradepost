@@ -14,8 +14,8 @@ func TestSearchOrderUsesRequestedDirection(t *testing.T) {
 	}{
 		{"price asc", "price", "asc", "p.price ASC"},
 		{"price desc", "price", "desc", "p.price DESC"},
-		{"name asc", "name", "asc", "i.name ASC"},
-		{"name desc", "name", "desc", "i.name DESC"},
+		{"name asc", "name", "asc", "i.names->>'enUS'"},
+		{"name desc", "name", "desc", "i.names->>'enUS'"},
 		{"ilvl asc", "ilvl", "asc", "i.item_level ASC"},
 		{"ilvl desc", "ilvl", "desc", "i.item_level DESC"},
 		{"quality asc", "quality", "asc", "i.quality ASC"},
@@ -27,7 +27,7 @@ func TestSearchOrderUsesRequestedDirection(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := searchOrder(tc.sort, tc.dir)
+			got := searchOrder(tc.sort, tc.dir, "eu:pve:horde")
 			if !strings.Contains(got, tc.want) {
 				t.Fatalf("searchOrder(%q, %q) = %q, want %q", tc.sort, tc.dir, got, tc.want)
 			}

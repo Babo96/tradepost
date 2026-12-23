@@ -56,7 +56,9 @@ pooled together.
   plugin tab.
 - **Multi-character support** — Horde/Alliance, PvE/PvP/RP and alts are
   detected automatically.
-- **English and German** interface with English fallback.
+- **English, German and Simplified Chinese** interface with English fallback.
+- **Localized item names** — English in US/EU markets, English plus
+  Simplified Chinese in CN markets.
 
 **On the website** ([tradepost.b4b0.de](https://tradepost.b4b0.de/))
 

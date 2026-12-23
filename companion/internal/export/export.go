@@ -86,10 +86,15 @@ type MetaBatch struct {
 
 func (m Meta) Hash() string {
 	// json.Marshal sorts map keys, so the hash is stable across runs and
-	// includes every optional metadata field plus stats/details.
-	payload, err := json.Marshal(m)
+	// includes every optional metadata field plus stats/details. Version 2
+	// invalidates state files written before locale-aware metadata storage so
+	// every companion re-uploads its local names once.
+	payload, err := json.Marshal(struct {
+		Version int  `json:"v"`
+		Meta    Meta `json:"meta"`
+	}{2, m})
 	if err != nil {
-		payload = []byte(fmt.Sprintf("%d|%s", m.ID, m.Name))
+		payload = []byte(fmt.Sprintf("v2|%d|%s", m.ID, m.Name))
 	}
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:8])

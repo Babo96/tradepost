@@ -143,12 +143,13 @@ func (c *Client) Enroll(ctx context.Context) (EnrollResponse, error) {
 	return result, nil
 }
 
-func (c *Client) Ingest(ctx context.Context, scans []IngestScan, meta []IngestMeta) (IngestResponse, error) {
+func (c *Client) Ingest(ctx context.Context, scans []IngestScan, meta []IngestMeta, market string) (IngestResponse, error) {
 	payload := struct {
-		V     int          `json:"v"`
-		Scans []IngestScan `json:"scans"`
-		Items []IngestMeta `json:"items,omitempty"`
-	}{V: 1, Scans: scans, Items: meta}
+		V      int          `json:"v"`
+		Market string       `json:"market,omitempty"`
+		Scans  []IngestScan `json:"scans"`
+		Items  []IngestMeta `json:"items,omitempty"`
+	}{V: 1, Market: market, Scans: scans, Items: meta}
 
 	var raw bytes.Buffer
 	gz := gzip.NewWriter(&raw)

@@ -185,8 +185,19 @@ function ageText(seconds) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+// Localized names (currently Simplified Chinese) are returned by the API only
+// for markets whose region displays them (CN). Show them next to the English
+// base name; us/eu/kr/tw rows have no localized_name field.
+function displayItemName(name, localized) {
+  const base = String(name || "").trim();
+  const local = String(localized || "").trim();
+  if (base && local && local !== base) return `${base} (${local})`;
+  return local || base;
+}
+
 function itemName(item) {
-  return item.name || `Item #${item.item_id}`;
+  return displayItemName(item.name, item.localized_name) ||
+    `Item #${item.item_id}`;
 }
 
 function itemLevel(item) {
@@ -1326,7 +1337,11 @@ function paintCard(detail, fallbackItem) {
   const card = cardElement();
   if (!card) return;
   const info = detail || {};
-  const name = info.name || itemName(fallbackItem);
+  const name = displayItemName(
+    info.name || (fallbackItem && fallbackItem.name),
+    info.localized_name !== undefined ? info.localized_name
+      : (fallbackItem && fallbackItem.localized_name),
+  ) || itemName(fallbackItem);
   const quality = typeof info.quality === "number" ? info.quality : Number(fallbackItem.quality) || 0;
   const itemLevelValue = Number(info.item_level) || Number(fallbackItem.item_level) ||
     levelFromKey(fallbackItem.key);
@@ -1521,7 +1536,9 @@ function renderDetail(item) {
       if (token !== detailRenderToken || !state.selected ||
           state.selected.key !== item.key) return;
       const data = info || {};
-      if (data.name) heading.textContent = data.name;
+      const detailName = displayItemName(data.name, data.localized_name) ||
+        displayItemName(item.name, item.localized_name);
+      if (detailName) heading.textContent = detailName;
       if (typeof data.quality === "number" && QUALITY[data.quality]) {
         heading.style.color = qualityColor(data.quality);
       }

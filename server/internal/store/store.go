@@ -91,31 +91,33 @@ type Snapshot struct {
 // ItemMeta is client-known item information. It is keyed by item ID, not by
 // price key, so equipment variants share one name/icon.
 type ItemMeta struct {
-	ID             int64           `json:"id"`
-	Name           string          `json:"name"`
-	Quality        int             `json:"quality"`
-	ClassID        int             `json:"class_id"`
-	SubclassID     int             `json:"subclass_id"`
-	Icon           int64           `json:"icon"`
-	ItemLevel      *int            `json:"item_level,omitempty"`
-	RequiredLevel  *int            `json:"required_level,omitempty"`
-	BindType       *int            `json:"bind_type,omitempty"`
-	InventoryType  *int            `json:"inventory_type,omitempty"`
-	EquipLoc       *string         `json:"equip_loc,omitempty"`
-	Armor          *int            `json:"armor,omitempty"`
-	DamageMin      *int            `json:"damage_min,omitempty"`
-	DamageMax      *int            `json:"damage_max,omitempty"`
-	Delay          *int            `json:"delay,omitempty"`
-	VendorPrice    *int64          `json:"vendor_price,omitempty"`
-	MaxStack       *int            `json:"max_stack,omitempty"`
-	UniqueItem     *bool           `json:"unique_item,omitempty"`
-	SetID          *int            `json:"set_id,omitempty"`
-	Stats          json.RawMessage `json:"stats,omitempty"`
-	Traits         json.RawMessage `json:"traits,omitempty"`
-	Details        json.RawMessage `json:"details,omitempty"`
-	DetailsVersion int             `json:"details_version,omitempty"`
-	DetailsUpdated int64           `json:"details_updated,omitempty"`
-	Sources        []ItemSource    `json:"sources,omitempty"`
+	ID             int64             `json:"id"`
+	Name           string            `json:"name"`
+	Names          map[string]string `json:"-"`
+	Locale         string            `json:"-"`
+	Quality        int               `json:"quality"`
+	ClassID        int               `json:"class_id"`
+	SubclassID     int               `json:"subclass_id"`
+	Icon           int64             `json:"icon"`
+	ItemLevel      *int              `json:"item_level,omitempty"`
+	RequiredLevel  *int              `json:"required_level,omitempty"`
+	BindType       *int              `json:"bind_type,omitempty"`
+	InventoryType  *int              `json:"inventory_type,omitempty"`
+	EquipLoc       *string           `json:"equip_loc,omitempty"`
+	Armor          *int              `json:"armor,omitempty"`
+	DamageMin      *int              `json:"damage_min,omitempty"`
+	DamageMax      *int              `json:"damage_max,omitempty"`
+	Delay          *int              `json:"delay,omitempty"`
+	VendorPrice    *int64            `json:"vendor_price,omitempty"`
+	MaxStack       *int              `json:"max_stack,omitempty"`
+	UniqueItem     *bool             `json:"unique_item,omitempty"`
+	SetID          *int              `json:"set_id,omitempty"`
+	Stats          json.RawMessage   `json:"stats,omitempty"`
+	Traits         json.RawMessage   `json:"traits,omitempty"`
+	Details        json.RawMessage   `json:"details,omitempty"`
+	DetailsVersion int               `json:"details_version,omitempty"`
+	DetailsUpdated int64             `json:"details_updated,omitempty"`
+	Sources        []ItemSource      `json:"sources,omitempty"`
 }
 
 // ItemSource is one place an item can be obtained outside the auction house.
@@ -169,6 +171,7 @@ type SearchResult struct {
 	Key           string          `json:"key"`
 	ItemID        int64           `json:"item_id"`
 	Name          string          `json:"name"`
+	LocalizedName string          `json:"localized_name,omitempty"`
 	Quality       int             `json:"quality"`
 	Price         int64           `json:"price"`
 	Quantity      int64           `json:"quantity"`
@@ -196,11 +199,12 @@ type SearchResult struct {
 // ItemDetail is item metadata plus its latest price on one market.
 type ItemDetail struct {
 	ItemMeta
-	Price     int64 `json:"price"`
-	Quantity  int64 `json:"quantity"`
-	Listings  int32 `json:"listings"`
-	Scanned   int64 `json:"scanned"`
-	OnAuction bool  `json:"on_auction"`
+	LocalizedName string `json:"localized_name,omitempty"`
+	Price         int64  `json:"price"`
+	Quantity      int64  `json:"quantity"`
+	Listings      int32  `json:"listings"`
+	Scanned       int64  `json:"scanned"`
+	OnAuction     bool   `json:"on_auction"`
 }
 
 // HistoryPoint is one hourly min/max bucket.
@@ -214,12 +218,13 @@ type HistoryPoint struct {
 }
 
 type History struct {
-	Market     string         `json:"market"`
-	Key        string         `json:"key"`
-	Name       string         `json:"name"`
-	Resolution string         `json:"resolution"`
-	Range      string         `json:"range"`
-	Points     []HistoryPoint `json:"points"`
+	Market        string         `json:"market"`
+	Key           string         `json:"key"`
+	Name          string         `json:"name"`
+	LocalizedName string         `json:"localized_name,omitempty"`
+	Resolution    string         `json:"resolution"`
+	Range         string         `json:"range"`
+	Points        []HistoryPoint `json:"points"`
 }
 
 type Stats struct {
@@ -280,12 +285,13 @@ type StatsNewItems struct {
 }
 
 type StatsItem struct {
-	ItemID   int64  `json:"item_id"`
-	Key      string `json:"key,omitempty"`
-	Name     string `json:"name"`
-	Quality  int    `json:"quality"`
-	Price    int64  `json:"price"`
-	Quantity int64  `json:"quantity"`
+	ItemID        int64  `json:"item_id"`
+	Key           string `json:"key,omitempty"`
+	Name          string `json:"name"`
+	LocalizedName string `json:"localized_name,omitempty"`
+	Quality       int    `json:"quality"`
+	Price         int64  `json:"price"`
+	Quantity      int64  `json:"quantity"`
 }
 
 type StatsMovers struct {
@@ -294,14 +300,15 @@ type StatsMovers struct {
 }
 
 type StatsMove struct {
-	ItemID       int64   `json:"item_id"`
-	Name         string  `json:"name"`
-	Quality      int     `json:"quality"`
-	Price        int64   `json:"price"`
-	PricePrev    int64   `json:"price_prev"`
-	ChangePct    float64 `json:"change_pct"`
-	Quantity     int64   `json:"quantity"`
-	QuantityPrev int64   `json:"quantity_prev"`
+	ItemID        int64   `json:"item_id"`
+	Name          string  `json:"name"`
+	LocalizedName string  `json:"localized_name,omitempty"`
+	Quality       int     `json:"quality"`
+	Price         int64   `json:"price"`
+	PricePrev     int64   `json:"price_prev"`
+	ChangePct     float64 `json:"change_pct"`
+	Quantity      int64   `json:"quantity"`
+	QuantityPrev  int64   `json:"quantity_prev"`
 }
 
 type StatsStock struct {
@@ -310,13 +317,14 @@ type StatsStock struct {
 }
 
 type StatsStockMove struct {
-	ItemID       int64  `json:"item_id"`
-	Name         string `json:"name"`
-	Quality      int    `json:"quality"`
-	Price        int64  `json:"price"`
-	Quantity     int64  `json:"quantity"`
-	QuantityPrev int64  `json:"quantity_prev"`
-	Delta        int64  `json:"delta"`
+	ItemID        int64  `json:"item_id"`
+	Name          string `json:"name"`
+	LocalizedName string `json:"localized_name,omitempty"`
+	Quality       int    `json:"quality"`
+	Price         int64  `json:"price"`
+	Quantity      int64  `json:"quantity"`
+	QuantityPrev  int64  `json:"quantity_prev"`
+	Delta         int64  `json:"delta"`
 }
 
 type StatsClass struct {
@@ -342,10 +350,11 @@ type StatsBand struct {
 }
 
 type StatsItemValue struct {
-	ItemID   int64   `json:"item_id"`
-	Name     string  `json:"name"`
-	Value    int64   `json:"value"`
-	SharePct float64 `json:"share_pct"`
+	ItemID        int64   `json:"item_id"`
+	Name          string  `json:"name"`
+	LocalizedName string  `json:"localized_name,omitempty"`
+	Value         int64   `json:"value"`
+	SharePct      float64 `json:"share_pct"`
 }
 
 type StatsFreshness struct {

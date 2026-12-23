@@ -627,6 +627,622 @@ local de = {
     "letzter vollständiger Durchgang abgeschlossen; nutze /tradepost meta force, um jeden Gegenstand erneut einzureihen",
 }
 
+-- Simplified Chinese (zhCN). Same key set as the German table above.
+local zh = {
+  -- Core ---------------------------------------------------------------
+  ["%s error:"] = "%s 错误:",
+  ["v%s ready. Market: %s. /tradepost help"] =
+    "v%s 已就绪。市场: %s。/tradepost help",
+  ["out of date for this client"] = "对当前客户端已过期",
+  ["addon interface %s, client %s"] = "插件接口 %s，客户端 %s",
+  ["Update: %s"] = "更新: %s",
+  ["v%s is available"] = "v%s 可用",
+  ["installed %s"] = "已安装 %s",
+  ["Update via the companion or %s"] = "通过伴侣程序更新，或 %s",
+  ["companion not detected."] = "未检测到伴侣程序。",
+  [" Live prices, web login, watch sync and full metadata are disabled; local data still works."] =
+    " 实时价格、网页登录、关注同步和完整元数据已禁用；本地数据仍可使用。",
+  ["Install/run the companion for full functionality: %s"] =
+    "安装/运行伴侣程序以启用完整功能: %s",
+  ["Auction House returned an internal error; TradePost will retry its scan in 60 s."] =
+    "拍卖行返回内部错误；TradePost 将在 60 秒后重试扫描。",
+  ["auction house error"] = "拍卖行错误",
+  ["auction house closed"] = "拍卖行已关闭",
+
+  -- Commands ----------------------------------------------------------
+  ["never"] = "从未",
+  ["%ds ago"] = "%d 秒前",
+  ["%dm ago"] = "%d 分钟前",
+  ["%dh ago"] = "%d 小时前",
+  ["%dd ago"] = "%d 天前",
+  ["market: %s  [%s]"] = "市场: %s  [%s]",
+  ["local prices: %d items, last scan %s"] =
+    "本地价格: %d 件物品，上次扫描 %s",
+  ["last scan: %d auctions, %d items, %d missing info, %d ms (%s)"] =
+    "上次扫描: %d 个拍卖，%d 件物品，%d 条缺失信息，%d 毫秒 (%s)",
+  ["central data: %s"] = "中央数据: %s",
+  ["next client replicate: %d min"] = "下次客户端复制: %d 分钟",
+  ["backup scan: %s"] = "备份扫描: %s",
+  [" (manual)"] = " (手动)",
+  [" (server)"] = " (服务器)",
+  [" (default)"] = " (默认)",
+  ["scan share: %s"] = "扫描份额: %s",
+  ["scan shard: %d of %d, %d unit(s), ~%d keys this hour"] =
+    "扫描分片: %d/%d，%d 个单元，本小时约 %d 个键",
+  ["realm: '%s'"] = "服务器: '%s'",
+  ["region: %s (%s)"] = "地区: %s (%s)",
+  ["ruleset: %s"] = "规则集: %s",
+  [" (%s)"] = " (%s)",
+  ["realm sources: %s"] = "服务器来源: %s",
+  ["none"] = "无",
+  ["set it manually: /tradepost ruleset pve"] =
+    "手动设置: /tradepost ruleset pve",
+  ["faction: %s"] = "阵营: %s",
+  ["house: %s"] = "拍卖行: %s",
+  ["key: %s"] = "键: %s",
+  ["zone: %s / %s (map %s)"] = "区域: %s / %s（地图 %s）",
+  ["override"] = "覆盖",
+  ["auto"] = "自动",
+  ["known market"] = "已知市场",
+  ["commands:"] = "命令:",
+  ["  /tradepost                  open the settings panel"] =
+    "  /tradepost                  打开设置面板",
+  ["  /tradepost scan [force]     scan the auction house"] =
+    "  /tradepost scan [force]     扫描拍卖行",
+  ["  /tradepost status           local data and throttle state"] =
+    "  /tradepost status           本地数据与限流状态",
+  ["  /tradepost market           market detection details"] =
+    "  /tradepost market           市场检测详情",
+  ["  /tradepost house auto/alliance/horde/neutral"] =
+    "  /tradepost house auto/alliance/horde/neutral",
+  ["  /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc"] =
+    "  /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc",
+  ["  /tradepost tooltips on/off  price tooltips"] =
+    "  /tradepost tooltips on/off  价格提示信息",
+  ["  /tradepost trend on/off     show the 24h price change in tooltips"] =
+    "  /tradepost trend on/off     在提示信息中显示 24 小时价格变动",
+  ["  /tradepost age on/off       show price age"] =
+    "  /tradepost age on/off       显示价格时效",
+  ["  /tradepost supply on/off    show total supply"] =
+    "  /tradepost supply on/off    显示总供应量",
+  ["  /tradepost ring [now/on/off/count N]  live data ring"] =
+    "  /tradepost ring [now/on/off/count N]  实时数据环",
+  ["  /tradepost backup [on/off/scan]  browse-based backup full scan"] =
+    "  /tradepost backup [on/off/scan]  基于浏览的备份完整扫描",
+  ["  /tradepost share [N|auto]   fractured scan share (auto = server suggestion)"] =
+    "  /tradepost share [N|auto]   分散扫描份额 (auto = 服务器建议)",
+  ["  /tradepost browse           open the auction data browser"] =
+    "  /tradepost browse           打开拍卖数据浏览器",
+  ["  /tradepost oneforall        open the browser in OneForAll"] =
+    "  /tradepost oneforall        在 OneForAll 中打开浏览器",
+  ["  /tradepost minimap [on/off] show or hide the minimap button"] =
+    "  /tradepost minimap [on/off] 显示或隐藏小地图按钮",
+  ["  /tradepost watch [id/key]   toggle a watched item / list the watchlist"] =
+    "  /tradepost watch [id/key]   切换关注物品 / 列出关注列表",
+  ["  /tradepost watch sync       rebuild the Auctionator watchlist"] =
+    "  /tradepost watch sync       重建 Auctionator 关注列表",
+  ["  /tradepost alert <id|key> above|below <gold>  set a local price alert"] =
+    "  /tradepost alert <id|key> above|below <gold>  设置本地价格提醒",
+  ["  /tradepost alert clear <id|key>  remove a local price alert"] =
+    "  /tradepost alert clear <id|key>  移除本地价格提醒",
+  ["  /tradepost alerts           list local price alerts"] =
+    "  /tradepost alerts           列出本地价格提醒",
+  ["  /tradepost favourites on/off mirror Auctionator favourites into the watchlist"] =
+    "  /tradepost favourites on/off 将 Auctionator 收藏夹同步到关注列表",
+  ["  /tradepost favorites sync   push the watchlist into the default AH stars"] =
+    "  /tradepost favorites sync   将关注列表推送到拍卖行默认星标",
+  ["  /tradepost login            get a short web login code"] =
+    "  /tradepost login            获取简短的网页登录代码",
+  ["  /tradepost bridge [on/off]  Auctionator display bridge"] =
+    "  /tradepost bridge [on/off]  Auctionator 显示桥接",
+  ["  /tradepost bridgetest [id]  original vs current Auctionator price"] =
+    "  /tradepost bridgetest [id]  原始价格与当前 Auctionator 价格对比",
+  ["  /tradepost export [clear/save/local] buffer status / flush / local test"] =
+    "  /tradepost export [clear/save/local] 缓冲区状态 / 刷新 / 本地测试",
+  ["  /tradepost meta status|start|stop|force|enable|disable  full item metadata backfill (admin)"] =
+    "  /tradepost meta status|start|stop|force|enable|disable  完整物品元数据回填（管理员）",
+  ["  /tradepost clear            clear local prices for this market"] =
+    "  /tradepost clear            清除当前市场的本地价格",
+  ["  /tradepost debug            toggle debug output"] =
+    "  /tradepost debug            切换调试输出",
+  ["  /tradepost lasterror        show the last caught error"] =
+    "  /tradepost lasterror        显示上次捕获的错误",
+  ["usage: /tradepost house auto/alliance/horde/neutral"] =
+    "用法: /tradepost house auto/alliance/horde/neutral",
+  ["house override: %s -> %s"] = "拍卖行覆盖: %s -> %s",
+  ["server suggests: %s"] = "服务器建议: %s",
+  [" based on %s active in 24 h"] = " 基于 24 小时内 %s 个活跃玩家",
+  ["usage: /tradepost share N|auto"] = "用法: /tradepost share N|auto",
+  [" (server suggestion)"] = " (服务器建议)",
+  ["usage: /tradepost share 1|2|5|10|20|50|100|1000|auto"] =
+    "用法: /tradepost share 1|2|5|10|20|50|100|1000|auto",
+  ["backup scan on"] = "备份扫描开启",
+  ["backup scan off"] = "备份扫描关闭",
+  ["backup scan did not start"] = "备份扫描未启动",
+  ["usage: /tradepost backup on|off|scan"] =
+    "用法: /tradepost backup on|off|scan",
+  ["usage: /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc"] =
+    "用法: /tradepost ruleset auto/pve/pvp/rp/rp-pvp/hc",
+  ["ruleset: %s (%s)"] = "规则集: %s (%s)",
+  ["tooltips: %s"] = "提示信息: %s",
+  ["tooltip trend: %s"] = "提示信息趋势: %s",
+  ["show age: %s"] = "显示时效: %s",
+  ["show supply: %s"] = "显示供应量: %s",
+  ["ring off"] = "数据环关闭",
+  ["minimap button shown"] = "小地图按钮已显示",
+  ["minimap button hidden"] = "小地图按钮已隐藏",
+  ["watchlist is empty. Use /tradepost watch <itemID> or right-click a browser row."] =
+    "关注列表为空。使用 /tradepost watch <itemID> 或右键点击浏览器中的行。",
+  ["watchlist (%d):"] = "关注列表 (%d):",
+  ["usage: /tradepost watch <itemID / i:id / g:id:ilvl>"] =
+    "用法: /tradepost watch <itemID / i:id / g:id:ilvl>",
+  ["watching %s"] = "已关注 %s",
+  ["unwatched %s"] = "已取消关注 %s",
+  ["usage: /tradepost alert clear <id|key>"] =
+    "用法: /tradepost alert clear <id|key>",
+  ["alert cleared for %s"] = "已清除 %s 的提醒",
+  ["no alert for %s"] = "没有 %s 的提醒",
+  ["usage: /tradepost alert <id|key> above|below <gold>"] =
+    "用法: /tradepost alert <id|key> above|below <gold>",
+  ["alert set: %s %s %s"] = "已设置提醒: %s %s %s",
+  ["Auctionator favourites sync off"] = "Auctionator 收藏夹同步关闭",
+  ["Auctionator favourites sync: %s"] = "Auctionator 收藏夹同步: %s",
+  ["export saved to disk"] = "导出已保存到磁盘",
+  ["debug: %s"] = "调试: %s",
+  ["%s: %s (%s)"] = "%s: %s (%s)",
+  ["no error recorded"] = "未记录错误",
+  ["above"] = "高于",
+  ["below"] = "低于",
+
+  -- Settings ----------------------------------------------------------
+  ["Command:"] = "命令:",
+  ["Auto"] = "自动",
+  ["Alliance"] = "联盟",
+  ["Horde"] = "部落",
+  ["Neutral"] = "中立",
+  ["Price tooltips"] = "价格提示信息",
+  ["Show TradePost prices in item tooltips."] =
+    "在物品提示信息中显示 TradePost 价格。",
+  ["Show price age"] = "显示价格时效",
+  ["Append how old the price data is."] =
+    "附加价格数据的时效信息。",
+  ["Show supply"] = "显示供应量",
+  ["Append the total quantity listed on the auction house."] =
+    "附加拍卖行中上架的总数量。",
+  ["Debug output"] = "调试输出",
+  ["Print extra diagnostics to the chat frame."] =
+    "在聊天框中打印额外诊断信息。",
+  ["Tooltip trend"] = "提示信息趋势",
+  ["Append the 24h price change to item tooltips when a previous day's price is known."] =
+    "已知前一日价格时，在物品提示信息中附加 24 小时价格变动。",
+  ["Live data ring"] = "实时数据环",
+  ["Load crowd-sourced live price snapshots from the TradePost_Data slots. Requires the companion."] =
+    "从 TradePost_Data 槽位加载众包实时价格快照。需要伴侣程序。",
+  ["Auctionator bridge"] = "Auctionator 桥接",
+  ["Replace Auctionator's displayed prices with TradePost prices."] =
+    "用 TradePost 价格替换 Auctionator 显示的价格。",
+  ["Auctionator favourites sync"] = "Auctionator 收藏夹同步",
+  ["Mirror Auctionator favourites into the TradePost watchlist."] =
+    "将 Auctionator 收藏夹同步到 TradePost 关注列表。",
+  ["Minimap button"] = "小地图按钮",
+  ["Show the TradePost button on the minimap. Shift-drag moves it; shift-right-click hides it."] =
+    "在小地图上显示 TradePost 按钮。Shift 拖动可移动；Shift 右键点击可隐藏。",
+  ["Backup scan"] = "备份扫描",
+  ["Opt-in: crawl browse pages in parallel with a full scan. Only stored when the full scan fails."] =
+    "可选：与完整扫描并行抓取浏览页面。仅在完整扫描失败时保存。",
+  ["Ring slots"] = "环槽位",
+  ["Ring slots: %s"] = "环槽位: %s",
+  ["Scan share: %s"] = "扫描份额: %s",
+  ["Number of TradePost_Data ring slots. Changing it requires a /reload to reset loaded slots."] =
+    "TradePost_Data 环槽位数量。更改后需要 /reload 重置已加载的槽位。",
+  ["Scan share"] = "扫描份额",
+  ["Right end: full scan through C_AuctionHouse.ReplicateItems. Moving left reads a weighted browse slice: units come from the local/central item counts, large classes are split into subclasses, and every shard covers roughly the same number of keys. The server suggests a share from the active players; moving the slider overrides it. Use /tradepost share auto to follow the server again."] =
+    "最右端：通过 C_AuctionHouse.ReplicateItems 进行完整扫描。向左移动会读取加权的浏览片段：单元数量来自本地/中央物品计数，大型类别会拆分为子类别，每个分片覆盖大致相同数量的键。服务器会根据活跃玩家建议份额；移动滑块将覆盖该建议。使用 /tradepost share auto 可重新跟随服务器。",
+  ["Auction house override"] = "拍卖行覆盖",
+  ["Force this auction house market instead of detecting it from your faction and zone."] =
+    "强制使用此拍卖行市场，而不是根据阵营和区域自动检测。",
+  ["Status"] = "状态",
+  ["Actions"] = "操作",
+  ["Scan now"] = "立即扫描",
+  ["Request an auction house scan now (the client throttle still applies)."] =
+    "立即请求拍卖行扫描（客户端限流仍然生效）。",
+  ["Browse"] = "浏览",
+  ["Open the auction data browser."] = "打开拍卖数据浏览器。",
+  ["Auctionator list sync"] = "Auctionator 列表同步",
+  ["Rebuild the Auctionator shopping/wish list from the TradePost watchlist."] =
+    "根据 TradePost 关注列表重建 Auctionator 购物/愿望列表。",
+  ["AH favorites sync"] = "拍卖行收藏夹同步",
+  ["Push the TradePost watchlist into the default Auction House favorites (requires the AH)."] =
+    "将 TradePost 关注列表推送到拍卖行默认收藏夹（需要打开拍卖行）。",
+  ["Login code"] = "登录代码",
+  ["Request a short login code for the TradePost companion site. Requires the companion."] =
+    "为 TradePost 伴侣程序网站请求简短的登录代码。需要伴侣程序。",
+  ["Export save"] = "保存导出",
+  ["Flush the export buffer to SavedVariables so the companion can pick it up."] =
+    "将导出缓冲区写入 SavedVariables，以便伴侣程序读取。",
+  ["Clear local data"] = "清除本地数据",
+  ["Delete all locally scanned prices for the current market."] =
+    "删除当前市场所有本地扫描的价格。",
+  ["|cffff5555Advanced / Admin|r"] = "|cffff5555高级 / 管理员|r",
+  ["|cffff5555WARNING:|r Full metadata sync collects complete item tooltips (all lines and stats). This can make SavedVariables and uploads very large, and the client will load the companion acknowledgement addons while it runs."] =
+    "|cffff5555警告:|r 完整元数据同步会收集完整的物品提示信息（所有行和属性）。这会使 SavedVariables 和上传数据变得非常大，并且运行期间客户端会加载伴侣程序确认插件。",
+  ["|cffff5555Enable full metadata sync|r"] =
+    "|cffff5555启用完整元数据同步|r",
+  ["Advanced/admin: backfill complete item tooltip details for every known item. Off by default because the payload is large. Requires the companion."] =
+    "高级/管理员：为每个已知物品回填完整的物品提示信息详情。由于数据量较大，默认关闭。需要伴侣程序。",
+  ["Admin full sync: off"] = "管理员完整同步: 关闭",
+  ["Meta start"] = "启动元数据",
+  ["Start the metadata backfill now, even if it already ran today. Requires the companion."] =
+    "立即启动元数据回填，即使今天已经运行过。需要伴侣程序。",
+  ["Meta stop"] = "停止元数据",
+  ["Stop the metadata backfill. The pending batch and queue are kept. Requires the companion."] =
+    "停止元数据回填。待处理的批次和队列会保留。需要伴侣程序。",
+  ["Force refresh all"] = "强制刷新全部",
+  ["Discard the pending batch and requeue every known item for a full refresh. Requires the companion."] =
+    "丢弃待处理批次并将每个已知物品重新排队以完整刷新。需要伴侣程序。",
+  ["enable full metadata sync first"] =
+    "请先启用完整元数据同步",
+  ["admin full sync must be enabled from the settings panel"] =
+    "必须在设置面板中启用管理员完整同步",
+  ["Addon: v%s"] = "插件: v%s",
+  [" (outdated for client)"] = " (对客户端已过期)",
+  [" (v%s available)"] = " (v%s 可用)",
+  ["Companion: |cff33ff99running|r"] = "伴侣程序: |cff33ff99运行中|r",
+  ["Companion: |cffff5555not detected|r (local data only)"] =
+    "伴侣程序: |cffff5555未检测到|r（仅本地数据）",
+  ["Companion: |cffff5555stale heartbeat|r (local data only)"] =
+    "伴侣程序: |cffff5555心跳过期|r（仅本地数据）",
+  ["Companion: |cffff5555not running|r (local data only)"] =
+    "伴侣程序: |cffff5555未运行|r（仅本地数据）",
+  ["companion state: %s"] = "伴侣程序状态: %s",
+  ["companion heartbeat age: %ds"] = "伴侣程序心跳时间: %d 秒",
+  ["companion heartbeat: none"] = "伴侣程序心跳: 无",
+  ["companion updated age: %ds"] = "伴侣程序更新时间: %d 秒前",
+  ["companion updated: none"] = "伴侣程序更新: 无",
+  ["companion: legacy status addon (no heartbeat)"] =
+    "伴侣程序: 旧版状态插件（无心跳）",
+  ["companion status addon loaded: %s"] = "伴侣程序状态插件已加载: %s",
+  ["companion addon latest: %s"] = "伴侣程序插件最新版本: %s",
+  ["companion addon url: %s"] = "伴侣程序插件 URL: %s",
+  ["companion share: %s"] = "伴侣程序份额: %s",
+  ["companion active 24h: %s"] = "伴侣程序 24 小时活跃: %s",
+  ["companion warning on"] = "伴侣程序警告开启",
+  ["companion warning off"] = "伴侣程序警告关闭",
+  ["companion warning: %s"] = "伴侣程序警告: %s",
+  ["  /tradepost companion        companion detection diagnostics"] =
+    "  /tradepost companion        伴侣程序检测诊断",
+  ["  /tradepost warning on/off   show or hide the companion warning"] =
+    "  /tradepost warning on/off   显示或隐藏伴侣程序警告",
+  ["Disable this warning with /tradepost warning off."] =
+    "使用 /tradepost warning off 禁用此警告。",
+  ["Market: %s  [%s]"] = "市场: %s  [%s]",
+  ["Local: %d items, last scan %s"] = "本地: %d 件物品，上次扫描 %s",
+  ["Central: %s"] = "中央: %s",
+  ["Live ring: seq %s (%d items)"] = "实时环: 序列 %s（%d 件物品）",
+  ["|cffff5555Admin full sync: companion not detected|r"] =
+    "|cffff5555管理员完整同步: 未检测到伴侣程序|r",
+  ["Server suggests: %s"] = "服务器建议: %s",
+  [" (%d active)"] = " (%d 活跃)",
+  ["Full scan"] = "完整扫描",
+  ["Clear all locally scanned TradePost prices for %s?"] =
+    "清除 %s 所有本地扫描的 TradePost 价格？",
+  ["|cffff5555WARNING:|r Full metadata sync collects complete item tooltip text for every known item. This can make SavedVariables and uploads very large. Enable the advanced/admin backfill?"] =
+    "|cffff5555警告:|r 完整元数据同步会收集每个已知物品的完整物品提示信息文本。这会使 SavedVariables 和上传数据变得非常大。是否启用高级/管理员回填？",
+  ["Force a full metadata refresh? The pending batch is discarded and every known item is queued again."] =
+    "强制完整元数据刷新？待处理批次将被丢弃，并且每个已知物品都会重新排队。",
+
+  -- Companion warning (browser banner + settings) ----------------------
+  ["Companion warning"] = "伴侣程序警告",
+  ["Show a warning in the browser and chat when the TradePost companion is not detected."] =
+    "未检测到 TradePost 伴侣程序时，在浏览器和聊天中显示警告。",
+  ["Companion not detected — live data, web login and sync disabled."] =
+    "未检测到伴侣程序 — 实时数据、网页登录和同步已禁用。",
+  ["Install and run the TradePost companion for live prices, web login, watchlist sync and metadata. /tradepost warning off disables this warning."] =
+    "安装并运行 TradePost 伴侣程序以启用实时价格、网页登录、关注列表同步和元数据。/tradepost warning off 可禁用此警告。",
+  ["Disable companion warnings. Re-enable with /tradepost warning on or in Settings."] =
+    "禁用伴侣程序警告。可通过 /tradepost warning on 或在设置中重新启用。",
+
+  -- Tooltips ----------------------------------------------------------
+  ["24h: %+.1f%%"] = "24小时: %+.1f%%",
+  ["tooltips disabled after an error; /tradepost tooltips on to retry"] =
+    "出错后提示信息已禁用；使用 /tradepost tooltips on 重试",
+
+  -- Browser -----------------------------------------------------------
+  ["Item #%s"] = "物品 #%s",
+  ["TradePost — Auction Data"] = "TradePost — 拍卖数据",
+  ["Search"] = "搜索",
+  ["Sort: price"] = "排序: 价格",
+  ["Sort: age"] = "排序: 时效",
+  ["Sort: quality"] = "排序: 品质",
+  ["Sort: ilvl"] = "排序: ilvl",
+  ["Sort: name"] = "排序: 名称",
+  ["asc"] = "升序",
+  ["desc"] = "降序",
+  ["Sort key"] = "排序键",
+  ["Click to cycle name, price, age, quality and item level."] =
+    "点击循环切换名称、价格、时效、品质和物品等级。",
+  ["Sort direction"] = "排序方向",
+  ["Click to switch between ascending and descending."] =
+    "点击在升序和降序之间切换。",
+  ["Quality: any"] = "品质: 任意",
+  ["Quality: %s"] = "品质: %s",
+  ["Any quality"] = "任意品质",
+  ["Class: any"] = "类别: 任意",
+  ["Class: %s"] = "类别: %s",
+  ["Class: %s — %s"] = "类别: %s — %s",
+  ["Subclass: any"] = "子类别: 任意",
+  ["Subclass: %s"] = "子类别: %s",
+  ["Any class"] = "任意类别",
+  ["Any category"] = "任意分类",
+  ["Any subclass"] = "任意子类别",
+  ["Select a category first"] = "请先选择分类",
+  ["Has stats"] = "有属性",
+  ["In stock"] = "有库存",
+  ["ilvl"] = "ilvl",
+  ["price (g)"] = "价格 (金)",
+  ["ITEM"] = "物品",
+  ["PRICE"] = "价格",
+  ["AGE / QTY"] = "时效 / 数量",
+  ["Toggle watchlist"] = "切换关注列表",
+  ["Watchlist"] = "关注列表",
+  ["Click to watch or unwatch this item"] =
+    "点击关注或取消关注此物品",
+  ["Alert: %s %s"] = "提醒: %s %s",
+  ["Triggered"] = "已触发",
+  ["%d / %d items  ·  %s  ·  %s"] =
+    "%d / %d 件物品  ·  %s  ·  %s",
+  ["minimap button hidden; /tradepost minimap or the addon settings bring it back"] =
+    "小地图按钮已隐藏；使用 /tradepost minimap 或插件设置可恢复",
+  ["minimap button hidden; /tradepost minimap shows it again"] =
+    "小地图按钮已隐藏；使用 /tradepost minimap 可再次显示",
+  ["Left click: browse auction prices"] = "左键点击: 浏览拍卖价格",
+  ["Right click: open settings"] = "右键点击: 打开设置",
+  ["Shift + drag: move around the minimap"] =
+    "Shift + 拖动: 沿小地图移动",
+  ["Shift + right click: hide the button"] =
+    "Shift + 右键点击: 隐藏按钮",
+
+  -- Browser fuzzy search ----------------------------------------------
+  ["Fuzzy"] = "模糊",
+  ["Fuzzy search"] = "模糊搜索",
+  ["Search item names and full item tooltip text (all words must match)."] =
+    "搜索物品名称和完整物品提示信息文本（所有词语都必须匹配）。",
+  ["Normal Auction House search: matches item names and full item tooltip text. Loads all items in the selected category and filters them locally; narrow the category for complete results."] =
+    "普通拍卖行搜索：匹配物品名称和完整物品提示信息文本。会加载所选分类中的所有物品并在本地筛选；请缩小分类范围以获得完整结果。",
+
+  -- Watch / alerts ----------------------------------------------------
+  ["Auction House favorites synced: %d item(s)"] =
+    "拍卖行收藏夹已同步: %d 件物品",
+  ["Auctionator favourites: %d item(s), watchlist now %d item(s)"] =
+    "Auctionator 收藏夹: %d 件物品，关注列表现有 %d 件物品",
+  ["Auctionator API is not available"] = "Auctionator API 不可用",
+  ["Auctionator shopping list API is not available"] =
+    "Auctionator 购物列表 API 不可用",
+  ["no item names cached yet; hover the items or reopen the browser first"] =
+    "尚未缓存物品名称；请将鼠标悬停在物品上或先重新打开浏览器",
+  ["could not update Auctionator: %s"] =
+    "无法更新 Auctionator: %s",
+  ["Auctionator watchlist updated: %d item(s)"] =
+    "Auctionator 关注列表已更新: %d 件物品",
+  [" (%d waiting for item data)"] = " (%d 个等待物品数据)",
+  ["login code: |cffffd100%s|r"] = "登录代码: |cffffd100%s|r",
+  ["open https://tradepost.b4b0.de/ and enter it (valid 10 min)."] =
+    "打开 https://tradepost.b4b0.de/ 并输入（10 分钟内有效）。",
+  ["expires at %s."] = "过期时间 %s。",
+  ["no login code in game. Open http://127.0.0.1:8787 to read it,"] =
+    "游戏内没有登录代码。打开 http://127.0.0.1:8787 查看，",
+  ["or restart the game once and try /tradepost login again."] =
+    "或重启游戏一次后再次尝试 /tradepost login。",
+  ["login codes need the TradePost companion (not detected)."] =
+    "登录代码需要 TradePost 伴侣程序（未检测到）。",
+  ["Install/run it from https://github.com/Babo96/tradepost"] =
+    "从 https://github.com/Babo96/tradepost 安装/运行",
+  ["requesting a login code from the companion (may take a few minutes)..."] =
+    "正在向伴侣程序请求登录代码（可能需要几分钟）...",
+  ["the code also appears at http://127.0.0.1:8787"] =
+    "该代码也会显示在 http://127.0.0.1:8787",
+  ["|cffffd100alert|r %s%s is %s %s (now %s)"] =
+    "|cffffd100提醒|r %s%s 处于 %s %s（当前 %s）",
+  ["no alerts for %s. Use /tradepost alert <id|key> above|below <gold>"] =
+    "没有 %s 的提醒。使用 /tradepost alert <id|key> above|below <gold>",
+  ["alerts (%d) for %s:"] = "提醒 (%d) 个（%s）:",
+  ["no local price"] = "无本地价格",
+  ["  |cffff5555[triggered]|r"] = "  |cffff5555[已触发]|r",
+  ["  %s%s %s %s  now %s%s"] = "  %s%s %s %s  当前 %s%s",
+
+  -- Scanner -----------------------------------------------------------
+  ["now"] = "现在",
+  ["%d min"] = "%d 分钟",
+  ["no auction data after 15 min; another addon may hold the scan. Try again later or /tradepost backup scan."] =
+    "15 分钟后仍无拍卖数据；可能是其他插件占用了扫描。请稍后重试或使用 /tradepost backup scan。",
+  ["still waiting for auction data; retrying the full scan request..."] =
+    "仍在等待拍卖数据；正在重试完整扫描请求...",
+  ["a scan is already running"] = "已有扫描正在运行",
+  ["already waiting for auction data; /tradepost scan force reprocesses a cached list"] =
+    "已在等待拍卖数据；/tradepost scan force 可重新处理缓存的列表",
+  ["Auction House error; scan retry in %s"] =
+    "拍卖行错误；将在 %s 后重试扫描",
+  ["reprocessing cached list (%d auctions)"] =
+    "正在重新处理缓存列表（%d 个拍卖）",
+  ["cached list is empty after restart; client throttle: %s"] =
+    "重启后缓存列表为空；客户端限流: %s",
+  ["recent scan; next scan in %s (/tradepost status)"] =
+    "最近已扫描；下次扫描在 %s 后（/tradepost status）",
+  ["cached auction list is from another market; client throttle: %s"] =
+    "缓存的拍卖列表来自其他市场；客户端限流: %s",
+  ["cached auction list is stale; client throttle: %s"] =
+    "缓存的拍卖列表已过期；客户端限流: %s",
+  ["client throttle active; next replicate in %s"] =
+    "客户端限流生效中；下次复制在 %s 后",
+  ["could not request a scan: %s"] = "无法请求扫描: %s",
+  ["scan requested; waiting for auction data..."] =
+    "已请求扫描；正在等待拍卖数据...",
+  ["still waiting for auction data; the server can take a minute or two..."] =
+    "仍在等待拍卖数据；服务器可能需要一两分钟...",
+  ["scanning %d auctions..."] = "正在扫描 %d 个拍卖...",
+  ["shard scan 1/%d (shard %d) stored %d auctions, %d items in %.1f s"] =
+    "分片扫描 1/%d（分片 %d）已保存 %d 个拍卖，%d 件物品，用时 %.1f 秒",
+  ["backup scan stored %d auctions, %d items in %.1f s (browse crawl)"] =
+    "备份扫描已保存 %d 个拍卖，%d 件物品，用时 %.1f 秒（浏览抓取）",
+  ["scanned %d auctions, %d items in %.1f s (%d missing item info)"] =
+    "已扫描 %d 个拍卖，%d 件物品，用时 %.1f 秒（%d 条物品信息缺失）",
+  ["regular scan succeeded"] = "常规扫描成功",
+
+  -- Shard scan --------------------------------------------------------
+  ["Full scan (replicate)"] = "完整扫描（复制）",
+  ["1/%d"] = "1/%d",
+  ["%d unit%s, ~%d keys"] = "%d 个单元%s，约 %d 个键",
+  ["%d unit%s"] = "%d 个单元%s",
+  ["fractured scans need the browse API; using a full scan from now on"] =
+    "分散扫描需要浏览 API；从现在起使用完整扫描",
+  ["open the auction house to run a shard scan"] =
+    "打开拍卖行以运行分片扫描",
+  ["shard scan %s (shard %d, %d unit%s, ~%d keys%s)"] =
+    "分片扫描 %s（分片 %d，%d 个单元%s，约 %d 个键%s）",
+  [", 1/%d items"] = "，1/%d 件物品",
+
+  -- Browse scan -------------------------------------------------------
+  ["TradePost background scan — %s"] = "TradePost 后台扫描 — %s",
+  ["unit %d/%d · %d keys"] = "单元 %d/%d · %d 个键",
+  ["shard scan stopped (%s); stored the pages already read"] =
+    "分片扫描已停止（%s）；已保存已读取的页面",
+  ["backup scan stopped: %s"] = "备份扫描已停止: %s",
+  ["paused by user interaction"] = "因用户交互而暂停",
+  ["backup scan unavailable: the client has no browse API"] =
+    "备份扫描不可用：客户端没有浏览 API",
+  ["open the auction house before starting a backup scan"] =
+    "开始备份扫描前请先打开拍卖行",
+  ["backup scan is already running"] = "备份扫描已在运行",
+  ["backup scan started (partitioned browse crawl)"] =
+    "备份扫描已启动（分区浏览抓取）",
+  ["too many queries"] = "查询过多",
+  ["timed out"] = "超时",
+  ["no auction pages for %d s"] = "%d 秒内没有拍卖页面",
+  ["backup scan finished without usable rows"] =
+    "备份扫描结束，没有可用行",
+  ["backup scan discarded: the browse cap truncated a partition"] =
+    "备份扫描已丢弃：浏览上限截断了一个分区",
+  ["backup scan discarded: only %d item keys (local market has %d)"] =
+    "备份扫描已丢弃：仅有 %d 个物品键（本地市场有 %d 个）",
+  ["on, running (%d keys, %d queries, class %s)"] =
+    "开启，运行中（%d 个键，%d 次查询，类别 %s）",
+  ["on, waiting for the replicate scan (%d keys)"] =
+    "开启，等待复制扫描（%d 个键）",
+  ["on, last %d min ago"] = "开启，上次 %d 分钟前",
+  ["on, not run yet"] = "开启，尚未运行",
+  ["off"] = "关闭",
+  ["on"] = "开启",
+
+  -- Ring --------------------------------------------------------------
+  ["live price data is out of sync; requesting a full snapshot."] =
+    "实时价格数据不同步；正在请求完整快照。",
+  ["live data ring wrapped; /reload to continue live updates"] =
+    "实时数据环已回绕；使用 /reload 继续实时更新",
+  ["live data ring needs the TradePost companion (not detected)."] =
+    "实时数据环需要 TradePost 伴侣程序（未检测到）。",
+  ["ring window %d already applied (seq %s)"] =
+    "环窗口 %d 已应用（序列 %s）",
+  ["ring loaded window %d"] = "已加载环窗口 %d",
+  ["ring window %d already loaded"] = "环窗口 %d 已加载",
+  ["ring window %d not applied (missing, stale, or disabled)"] =
+    "环窗口 %d 未应用（缺失、过期或已禁用）",
+  ["ring: %s  slots=%s  window=%s  lastWindow=%s"] =
+    "环: %s  槽位=%s  窗口=%s  上次窗口=%s",
+  ["live: seq=%s  items=%d  generated=%s"] =
+    "实时: 序列=%s  物品=%d  生成=%s",
+  ["usage: /tradepost ring count <n>"] =
+    "用法: /tradepost ring count <n>",
+  ["ring slots set to %d (reload to reset loaded slots)"] =
+    "环槽位已设为 %d（/reload 以重置已加载的槽位）",
+
+  -- Bridge ------------------------------------------------------------
+  ["Auctionator bridge: unsupported Database layout"] =
+    "Auctionator 桥接：不支持的数据库结构",
+  ["Auctionator display bridge active (our prices replace Auctionator's)"] =
+    "Auctionator 显示桥接已启用（我们的价格替换 Auctionator 的价格）",
+  ["Auctionator bridge is not active"] = "Auctionator 桥接未启用",
+  ["Auctionator display bridge off; TP tooltips re-enabled"] =
+    "Auctionator 显示桥接已关闭；TP 提示信息已重新启用",
+  ["Auctionator bridge: %s  (config=%s, TP tooltips=%s)"] =
+    "Auctionator 桥接: %s  (配置=%s, TP 提示信息=%s)",
+  ["Auctionator is not loaded"] = "Auctionator 未加载",
+  ["bridgetest item=%s keys=%s"] = "桥接测试 物品=%s 键=%s",
+  ["  our=%s  source=%s  ageSec=%s"] = "  我方=%s  来源=%s  时效秒=%s",
+  ["  original=%s  ageDays=%s"] = "  原始=%s  时效天=%s",
+  ["  current=%s  ageDays=%s"] = "  当前=%s  时效天=%s",
+  ["  bridge=%s  tooltips=%s"] = "  桥接=%s  提示信息=%s",
+
+  -- OneForAll ----------------------------------------------------------
+  ["Auction prices, filters, watchlist and alerts."] =
+    "拍卖价格、筛选、关注列表和提醒。",
+  ["OneForAll is not available or disabled."] =
+    "OneForAll 不可用或已禁用。",
+  ["OneForAll panel registration failed: %s"] =
+    "OneForAll 面板注册失败: %s",
+  ["unknown error"] = "未知错误",
+
+  -- Central / local ---------------------------------------------------
+  ["base v%s"] = "基础 v%s",
+  ["base none"] = "基础 无",
+  ["live seq %s + %s"] = "实时序列 %s + %s",
+  ["local prices cleared for %s"] = "已清除 %s 的本地价格",
+
+  -- Export ------------------------------------------------------------
+  ["SaveAddOns is not available; export will be written on /reload"] =
+    "SaveAddOns 不可用；导出将在 /reload 时写入",
+  ["export buffer cleared"] = "导出缓冲区已清除",
+  ["local DB is empty; run /tradepost scan after the client throttle"] =
+    "本地数据库为空；请在客户端限流结束后运行 /tradepost scan",
+  ["exported %d local prices for %s (scan %s)"] =
+    "已导出 %d 条本地价格，市场 %s（扫描 %s）",
+  ["export: %d scan(s), last %s"] = "导出: %d 次扫描，上次 %s",
+  [" (%d bytes)"] = " (%d 字节)",
+  ["live flush: %s (C_AddOns.SaveAddOns)"] =
+    "实时刷新: %s (C_AddOns.SaveAddOns)",
+  ["last %s"] = "上次 %s",
+  ["not yet"] = "尚未",
+  ["SavedVariables: TRADEPOST_EXPORT (also written on /reload or logout)"] =
+    "SavedVariables: TRADEPOST_EXPORT（也会在 /reload 或登出时写入）",
+
+  -- Meta --------------------------------------------------------------
+  ["metadata sync %s (%s synced)"] =
+    "元数据同步 %s（已同步 %s）",
+  ["finished"] = "已完成",
+  ["complete"] = "完成",
+  ["metadata: %d item(s) not cached yet; retry pass %d in 60s"] =
+    "元数据: %d 件物品尚未缓存；第 %d 轮重试将在 60 秒后进行",
+  ["metadata sync needs the TradePost companion (not detected)."] =
+    "元数据同步需要 TradePost 伴侣程序（未检测到）。",
+  ["admin full metadata sync is disabled. Enable it in /tradepost settings under Advanced / Admin first."] =
+    "管理员完整元数据同步已禁用。请先在 /tradepost settings 的 高级 / 管理员 中启用。",
+  ["metadata sync already ran today (%s); use /tradepost meta force to refresh now"] =
+    "元数据同步今天已运行（%s）；使用 /tradepost meta force 立即刷新",
+  ["metadata collection complete; waiting for the next SavedVariables flush"] =
+    "元数据收集完成；等待下次 SavedVariables 刷新",
+  ["no known items to sync yet; scan the auction house first."] =
+    "尚无已知物品可同步；请先扫描拍卖行。",
+  ["metadata sync started: %s queued, batch size %d"] =
+    "元数据同步已启动: 已排队 %s，批次大小 %d",
+  ["metadata sync stopped. Pending batch/queue data is kept."] =
+    "元数据同步已停止。待处理的批次/队列数据已保留。",
+  ["waiting for ack (timed out)"] = "等待确认（超时）",
+  ["waiting for ack"] = "等待确认",
+  ["paused"] = "已暂停",
+  ["running"] = "运行中",
+  ["enabled (idle)"] = "已启用（空闲）",
+  ["Admin full sync: %s   Queued %d/%d   Synced %d   Details %d"] =
+    "管理员完整同步: %s   已排队 %d/%d   已同步 %d   详情 %d",
+  ["   Last run %s"] = "   上次运行 %s",
+  ["   Batch %d (%d items)"] = "   批次 %d（%d 件物品）",
+  ["   Batch %d"] = "   批次 %d",
+  ["queue persists in TRADEPOST_META_QUEUE; details in TRADEPOST_ITEM_DETAILS"] =
+    "队列保存在 TRADEPOST_META_QUEUE 中；详情保存在 TRADEPOST_ITEM_DETAILS 中",
+  ["batches require a companion ack via TradePost_Ack_00..15; newly installed ack addons are only discovered after a client restart"] =
+    "批次需要伴侣程序通过 TradePost_Ack_00..15 确认；新安装的确认插件仅在客户端重启后才会被发现",
+  ["last full pass completed; use /tradepost meta force to requeue every item"] =
+    "上次完整遍历已完成；使用 /tradepost meta force 将每个物品重新排队",
+}
+
 local function fallback(_, key)
   return key
 end
@@ -634,6 +1250,8 @@ end
 local L
 if locale == "deDE" then
   L = setmetatable(de, { __index = fallback })
+elseif locale == "zhCN" then
+  L = setmetatable(zh, { __index = fallback })
 else
   -- English is the key and the fallback for every other locale.
   L = setmetatable({}, { __index = fallback })

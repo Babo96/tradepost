@@ -1,6 +1,6 @@
 # Companion ↔ game protocol
 
-Current as of TradePost **v0.5.1**. This document describes how the addon and
+Current as of TradePost **v0.5.2**. This document describes how the addon and
 the local companion exchange data. It is the technical counterpart to the
 player-facing [README](../README.md) and [architecture](architecture.md).
 
@@ -64,8 +64,8 @@ TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
   heartbeat = 1795163048,
-  addon_latest = "0.5.1",
-  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.1",
+  addon_latest = "0.5.2",
+  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.2",
 }
 ```
 
@@ -235,10 +235,11 @@ gzip JSON:
 ```json
 {
   "v": 1,
+  "market": "eu:pve:horde",
   "scans": [{
     "market": "eu:pve:horde",
     "scanned_at": 1795162000,
-    "client_version": "0.5.1",
+    "client_version": "0.5.2",
     "items": [{"k": "i:2589", "p": 125, "q": 20, "n": 3}]
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,
@@ -249,6 +250,14 @@ gzip JSON:
                           "zone": "Stormwind City", "price": 25000}]}]
 }
 ```
+
+The optional top-level `market` picks the metadata locale; when omitted (older
+companions or metadata-only uploads without it) the first scan's market is used.
+The locale is derived from the user-supplied auction house region, not the
+client's UI locale: `cn:*` metadata is stored as `zhCN`, every other region as
+English (`enUS`). The companion re-uploads its cached metadata once on 0.5.2
+because the metadata hash version was bumped, restoring English names after
+earlier Chinese uploads.
 
 - `202 Accepted` with `{queued,rejected,meta}`; scans enter the durable
   `ingest_jobs` queue.

@@ -36,21 +36,38 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 		if details != nil {
 			detailsText = DeriveDetailsText(item.Details)
 		}
+		locale := NormalizeItemLocale(item.Locale)
+		if locale == "" {
+			locale = LocaleEnglish
+		}
+		namesJSON, err := json.Marshal(map[string]string{locale: item.Name})
+		if err != nil {
+			return err
+		}
 		batch.Queue(
 			`INSERT INTO items (item_id, name, quality, class_id, subclass_id, icon,
 			                    item_level, required_level, bind_type, inventory_type, equip_loc,
 			                    armor, damage_min, damage_max, delay, vendor_price, max_stack,
 			                    unique_item, set_id, stats, details, traits, details_text,
-			                    details_version, details_updated, updated_at)
+			                    details_version, details_updated, updated_at, names)
 			 VALUES ($1, $2, $3, $4, $5, $6,
 			         $7, $8, $9, $10, $11,
 			         $12, $13, $14, $15, $16, $17,
 			         $18, $19, $20::jsonb, $21::jsonb, $22::jsonb, $23,
 			         CASE WHEN $21::jsonb IS NOT NULL THEN 1 ELSE 0 END,
 			         CASE WHEN $21::jsonb IS NOT NULL THEN now() ELSE NULL END,
-			         now())
+			         now(), $24::jsonb)
 			 ON CONFLICT (item_id) DO UPDATE SET
-			   name = EXCLUDED.name,
+			   name = CASE
+			     WHEN EXCLUDED.names ?| ARRAY['enUS','enGB','en']
+			       THEN EXCLUDED.name
+			     ELSE items.name
+			   END,
+			   names = CASE
+			     WHEN COALESCE(items.names, '{}'::jsonb) = '{}'::jsonb
+			       THEN jsonb_build_object('enUS', items.name)
+			     ELSE items.names
+			   END || EXCLUDED.names,
 			   quality = EXCLUDED.quality,
 			   class_id = EXCLUDED.class_id,
 			   subclass_id = EXCLUDED.subclass_id,
@@ -81,6 +98,7 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 			item.ItemLevel, item.RequiredLevel, item.BindType, item.InventoryType, item.EquipLoc,
 			item.Armor, item.DamageMin, item.DamageMax, item.Delay, item.VendorPrice, item.MaxStack,
 			item.UniqueItem, item.SetID, stats, details, traits, detailsText,
+			string(namesJSON),
 		)
 	}
 	results := tx.SendBatch(ctx, batch)
@@ -189,7 +207,7 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 		return SearchPage{}, err
 	}
 
-	order := searchOrder(q.Sort, q.Dir)
+	order := searchOrder(q.Sort, q.Dir, market)
 	offset := (q.Page - 1) * q.Limit
 	args = append(args, q.Limit, offset)
 	limitIdx := len(args) - 1
@@ -199,7 +217,8 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 		fmt.Sprintf(
 			cte+`SELECT p.item_key,
 			        p.item_id,
-			        COALESCE(i.name, ''),
+			        %s,
+			        %s,
 			        COALESCE(i.quality, 1),
 			        p.price, p.quantity, p.listings,
 			        p.scanned,
@@ -209,6 +228,8 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 			        (i.details IS NOT NULL),
 			        p.on_auction
 			 %s%s ORDER BY %s LIMIT $%d OFFSET $%d`,
+			englishItemNameSQL("i"),
+			localizedNameExprForMarket(market),
 			from, whereClause, order, limitIdx, offsetIdx,
 		),
 		args...,
@@ -223,6 +244,9 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 		item, err := scanSearchResult(rows)
 		if err != nil {
 			return SearchPage{}, err
+		}
+		if !MarketUsesLocalizedName(market) {
+			item.LocalizedName = ""
 		}
 		items = append(items, item)
 	}
@@ -290,10 +314,18 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 
 	if query := strings.TrimSpace(q.Query); query != "" {
 		placeholder := next(query)
-		clauses = append(clauses, fmt.Sprintf(
-			`(p.item_key = %s OR i.name ILIKE '%%' || %s || '%%' OR p.item_id::text = %s)`,
-			placeholder, placeholder, placeholder,
-		))
+		nameExpr := englishItemNameSQL("i")
+		clause := fmt.Sprintf(
+			`(p.item_key = %s OR %s ILIKE '%%' || %s || '%%' OR p.item_id::text = %s`,
+			placeholder, nameExpr, placeholder, placeholder,
+		)
+		if MarketUsesLocalizedName(market) {
+			clause += fmt.Sprintf(
+				` OR %s ILIKE '%%' || %s || '%%'`,
+				localizedItemNameSQL("i"), placeholder,
+			)
+		}
+		clauses = append(clauses, clause+")")
 	}
 	if len(q.Qualities) > 0 {
 		ors := make([]string, 0, len(q.Qualities))
@@ -371,15 +403,16 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	return strings.Join(clauses, " AND "), args
 }
 
-func searchOrder(sortKey, dir string) string {
+func searchOrder(sortKey, dir, market string) string {
 	desc := sortDescending(sortKey, dir)
 	order := "ASC"
 	if desc {
 		order = "DESC"
 	}
+	nameExpr := displayNameSQL("i", market)
 	switch sortKey {
 	case "name":
-		return "i.name " + order + " NULLS LAST, p.item_key ASC"
+		return nameExpr + " " + order + " NULLS LAST, p.item_key ASC"
 	case "ilvl":
 		return "i.item_level " + order + " NULLS LAST, p.item_key ASC"
 	case "quality":
@@ -387,7 +420,7 @@ func searchOrder(sortKey, dir string) string {
 	case "scanned":
 		return "p.on_auction DESC, p.scanned " + order + ", p.item_key ASC"
 	default:
-		return "p.on_auction DESC, p.price " + order + ", i.name ASC, p.item_key ASC"
+		return "p.on_auction DESC, p.price " + order + ", " + nameExpr + " ASC, p.item_key ASC"
 	}
 }
 
@@ -419,7 +452,7 @@ func scanSearchResult(row rowScanner) (SearchResult, error) {
 	var uniqueItem sql.NullBool
 	var traits []byte
 	if err := row.Scan(
-		&item.Key, &item.ItemID, &item.Name, &item.Quality,
+		&item.Key, &item.ItemID, &item.Name, &item.LocalizedName, &item.Quality,
 		&item.Price, &item.Quantity, &item.Listings, &item.Scanned,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType,
 		&equipLoc, &armor, &damageMin, &damageMax, &delay,
@@ -509,15 +542,16 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	var stats, details, traits []byte
 	var detailsUpdated sql.NullTime
 
+	var localized string
 	err := p.pool.QueryRow(ctx,
-		`SELECT item_id, name, quality, class_id, subclass_id, icon,
+		`SELECT item_id, `+englishItemNameSQL("i")+`, `+localizedNameExprForMarket(market)+`, quality, class_id, subclass_id, icon,
 		        item_level, required_level, bind_type, inventory_type, equip_loc,
 		        armor, damage_min, damage_max, delay, vendor_price, max_stack,
 		        unique_item, set_id, stats, details, traits, details_version, details_updated
-		 FROM items WHERE item_id = $1`,
+		 FROM items i WHERE item_id = $1`,
 		ItemID(key),
 	).Scan(
-		&detail.ID, &detail.Name, &detail.Quality, &detail.ClassID, &detail.SubclassID, &detail.Icon,
+		&detail.ID, &detail.Name, &localized, &detail.Quality, &detail.ClassID, &detail.SubclassID, &detail.Icon,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType, &equipLoc,
 		&armor, &damageMin, &damageMax, &delay, &vendorPrice, &maxStack,
 		&uniqueItem, &setID, &stats, &details, &traits, &detail.DetailsVersion, &detailsUpdated,
@@ -557,6 +591,7 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	if detailsUpdated.Valid {
 		detail.DetailsUpdated = detailsUpdated.Time.Unix()
 	}
+	detail.LocalizedName = localized
 
 	sources, err := p.itemSources(ctx, []int64{detail.ID})
 	if err != nil {
@@ -593,8 +628,9 @@ func (p *Postgres) HistoryPoints(ctx context.Context, market, key, resolution st
 	itemID := ItemID(key)
 	if itemID > 0 {
 		_ = p.pool.QueryRow(ctx,
-			`SELECT name FROM items WHERE item_id = $1`, itemID,
-		).Scan(&history.Name)
+			`SELECT `+englishItemNameSQL("i")+`, `+localizedNameExprForMarket(market)+` FROM items i WHERE item_id = $1`,
+			itemID,
+		).Scan(&history.Name, &history.LocalizedName)
 	}
 
 	var query string

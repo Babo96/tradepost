@@ -67,6 +67,23 @@ filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
 returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
 (stats/traits/details/etc.) for source-only items as well.
 
+### Localized item names
+
+Item metadata ingest carries one name per request, stored under the locale
+derived from the supplied auction-house market region, not the client's UI
+locale: `cn:*` stores `zhCN`; `eu:*`, `us:*`, `kr:*` and `tw:*` store English
+(`enUS`). `items.name` remains the English base name and `items.names` is a
+JSON map of locale codes to names.
+
+Search, detail, history and stats responses take a `market`. For US/EU/KR/TW
+markets they return the English `name` with no localized field. For CN markets
+they also return `localized_name` (Simplified Chinese) when known; the website
+shows both (English then Chinese) and includes the localized name in `q`
+substring search. The localized name is never returned for other regions.
+Existing data is migrated at startup: rows whose name contains CJK characters
+are moved into `names.zhCN` and their English slot cleared until an English
+market client re-uploads it.
+
 ### Item traits
 
 Non-equipment item metadata can carry an optional `traits` JSON object on
@@ -267,7 +284,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.1"}
+   "items": 12000, "client_version": "0.5.2"}
 ]
 ```
 

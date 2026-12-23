@@ -31,7 +31,8 @@ CurseForge/WoWUI or manual installs.
 ## What you can do
 
 - Pick a market (for example `eu:pve:horde`, `eu:pvp:alliance`).
-- Search by item name, item ID or exact key (`i:2589`, `g:12345:70`).
+- Search by item name, item ID or exact key (`i:2589`, `g:12345:70`). In
+  CN markets the search also matches the localized Simplified Chinese name.
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`),
   structured stats/resistances, and **Item properties**: bag slots, what an
@@ -164,7 +165,11 @@ PUT /v1/watch
 
 `/v1/items` returns `{items,total,page,limit,market,query}`. Each item includes
 the key, item ID, name, quality, latest price/quantity/listings/scan time, the
-optional metadata fields, and `has_details`.
+optional metadata fields, and `has_details`. Item names follow the market
+region: US/EU/KR/TW return the English name only; CN markets also return
+`localized_name` (Simplified Chinese) and the site displays it next to the
+English name, e.g. `Linen Cloth (亚麻布)`. The localized name is only returned
+and only searchable when a CN market is selected.
 
 `/v1/facets?market=<market>` returns the class/subclass IDs that have at least
 one displayable item in that market as
@@ -195,7 +200,9 @@ Filters:
 
 `/v1/item/detail` returns the item metadata (`stats`, `traits`, `details`,
 `details_version`) plus the latest price/quantity/listings/scanned. Search
-results in `/v1/items` also include optional `traits` when known.
+results in `/v1/items` also include optional `traits` when known. Detail,
+history and stats endpoints return the same region-scoped `localized_name` for
+CN markets.
 
 `/v1/items/missing-details` returns `{items:[ids],count}`; `limit` is capped at
 2,000 and `force=1` returns every known item in the market.

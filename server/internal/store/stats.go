@@ -21,9 +21,10 @@ type StatsItemAtBucket struct {
 
 // StatsItemMetaInfo is the item metadata needed by the statistics builder.
 type StatsItemMetaInfo struct {
-	Name    string
-	Quality int
-	ClassID int
+	Name          string
+	LocalizedName string
+	Quality       int
+	ClassID       int
 }
 
 // StatsBuildInput is the data-independent input for BuildStats. Both the
@@ -126,14 +127,15 @@ func BuildStats(in StatsBuildInput) Stats {
 			}
 			stats.Breadth.Matched++
 			moves = append(moves, StatsMove{
-				ItemID:       id,
-				Name:         in.Meta[id].Name,
-				Quality:      in.Meta[id].Quality,
-				Price:        c.Price,
-				PricePrev:    r.Price,
-				ChangePct:    change,
-				Quantity:     c.Quantity,
-				QuantityPrev: r.Quantity,
+				ItemID:        id,
+				Name:          in.Meta[id].Name,
+				LocalizedName: in.Meta[id].LocalizedName,
+				Quality:       in.Meta[id].Quality,
+				Price:         c.Price,
+				PricePrev:     r.Price,
+				ChangePct:     change,
+				Quantity:      c.Quantity,
+				QuantityPrev:  r.Quantity,
 			})
 		}
 		sort.Slice(moves, func(i, j int) bool {
@@ -180,13 +182,14 @@ func BuildStats(in StatsBuildInput) Stats {
 				continue
 			}
 			move := StatsStockMove{
-				ItemID:       id,
-				Name:         in.Meta[id].Name,
-				Quality:      in.Meta[id].Quality,
-				Price:        c.Price,
-				Quantity:     c.Quantity,
-				QuantityPrev: r.Quantity,
-				Delta:        delta,
+				ItemID:        id,
+				Name:          in.Meta[id].Name,
+				LocalizedName: in.Meta[id].LocalizedName,
+				Quality:       in.Meta[id].Quality,
+				Price:         c.Price,
+				Quantity:      c.Quantity,
+				QuantityPrev:  r.Quantity,
+				Delta:         delta,
 			}
 			if delta > 0 {
 				added = append(added, move)
@@ -356,10 +359,11 @@ func BuildStats(in StatsBuildInput) Stats {
 			share = round1(float64(v.value) / float64(totalValue) * 100)
 		}
 		stats.Heavyweights = append(stats.Heavyweights, StatsItemValue{
-			ItemID:   v.id,
-			Name:     in.Meta[v.id].Name,
-			Value:    v.value,
-			SharePct: share,
+			ItemID:        v.id,
+			Name:          in.Meta[v.id].Name,
+			LocalizedName: in.Meta[v.id].LocalizedName,
+			Value:         v.value,
+			SharePct:      share,
 		})
 	}
 
@@ -483,7 +487,7 @@ func (p *Postgres) Stats(ctx context.Context, market string, hours int) (Stats, 
 			ids = append(ids, id)
 		}
 	}
-	meta, err := statsMeta(ctx, tx, ids)
+	meta, err := statsMeta(ctx, tx, market, ids)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -560,13 +564,14 @@ func statsBucketItems(ctx context.Context, tx pgx.Tx, market string, bucket time
 	return result, rows.Err()
 }
 
-func statsMeta(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64]StatsItemMetaInfo, error) {
+func statsMeta(ctx context.Context, tx pgx.Tx, market string, ids []int64) (map[int64]StatsItemMetaInfo, error) {
 	result := map[int64]StatsItemMetaInfo{}
 	if len(ids) == 0 {
 		return result, nil
 	}
 	rows, err := tx.Query(ctx,
-		`SELECT item_id, name, quality, class_id FROM items WHERE item_id = ANY($1)`, ids,
+		`SELECT i.item_id, `+englishItemNameSQL("i")+`, `+localizedNameExprForMarket(market)+`, i.quality, i.class_id
+		 FROM items i WHERE i.item_id = ANY($1)`, ids,
 	)
 	if err != nil {
 		return nil, err
@@ -575,7 +580,7 @@ func statsMeta(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64]StatsItem
 	for rows.Next() {
 		var id int64
 		var meta StatsItemMetaInfo
-		if err := rows.Scan(&id, &meta.Name, &meta.Quality, &meta.ClassID); err != nil {
+		if err := rows.Scan(&id, &meta.Name, &meta.LocalizedName, &meta.Quality, &meta.ClassID); err != nil {
 			return nil, err
 		}
 		result[id] = meta
@@ -685,7 +690,8 @@ func statsNewItems(ctx context.Context, tx pgx.Tx, market string, since time.Tim
 		 )
 		 SELECT split_part(f.item_key, ':', 2)::bigint,
 		        f.item_key,
-		        COALESCE(i.name, ''),
+		        `+englishItemNameSQL("i")+`,
+		        `+localizedNameExprForMarket(market)+`,
 		        COALESCE(i.quality, 0),
 		        COALESCE(pl.price, 0),
 		        COALESCE(pl.quantity, 0)
@@ -704,7 +710,7 @@ func statsNewItems(ctx context.Context, tx pgx.Tx, market string, since time.Tim
 	items := []StatsItem{}
 	for rows.Next() {
 		var item StatsItem
-		if err := rows.Scan(&item.ItemID, &item.Key, &item.Name, &item.Quality, &item.Price, &item.Quantity); err != nil {
+		if err := rows.Scan(&item.ItemID, &item.Key, &item.Name, &item.LocalizedName, &item.Quality, &item.Price, &item.Quantity); err != nil {
 			return nil, 0, err
 		}
 		items = append(items, item)

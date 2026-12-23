@@ -94,10 +94,16 @@ so it loads first when enabled.
 
 ## Languages
 
-The addon ships with English (enUS) and German (deDE) strings. Every other
-locale falls back to English. Technical identifiers, item keys, slash commands,
-addon names and source markers stay untranslated. Type `/tradepost help` to see
-all commands in your client language.
+The addon ships with English (enUS), German (deDE) and Simplified Chinese
+(zhCN) strings. Every other locale falls back to English. Technical
+identifiers, item keys, slash commands, addon names and source markers stay
+untranslated. Type `/tradepost help` to see all commands in your client
+language.
+
+Item names in the game come from the client's own item cache and are therefore
+in the client language. On the website, item names are stored per market
+region: US/EU markets show English names, while CN markets show the English
+name next to the Simplified Chinese name.
 
 ## Scanning
 
