@@ -107,7 +107,7 @@ func englishItemNameSQL(alias string) string {
 // localizedItemNameSQL is the SQL counterpart of LocalizedItemName for alias.
 func localizedItemNameSQL(alias string) string {
 	return fmt.Sprintf(
-		"COALESCE(NULLIF(%[1]s.names->>'zhCN',''), NULLIF(%[1]s.names->>'zh',''))",
+		"COALESCE(NULLIF(%[1]s.names->>'zhCN',''), NULLIF(%[1]s.names->>'zh',''), '')",
 		alias,
 	)
 }
