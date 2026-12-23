@@ -238,6 +238,22 @@ func TestLoadTraitsValidation(t *testing.T) {
 	}
 }
 
+func TestLoadDataLocale(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_EXPORT = { version = 1, locale = "deDE", scans = {} }`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Locale != "deDE" {
+		t.Fatalf("locale = %q, want deDE", loaded.Locale)
+	}
+}
+
 func TestLoadDataAuthWatch(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "TradePost.lua")

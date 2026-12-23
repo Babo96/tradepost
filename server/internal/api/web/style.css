@@ -1443,3 +1443,11 @@ tr.row.non-auction .age { color: #566273; }
 .empty { color: var(--muted); }
 .error { color: var(--red); }
 .mono { font-family: ui-monospace, monospace; }
+
+/* Language selector added by i18n.js; overrides the browser-detected locale. */
+.locale-picker { margin-left: 0 !important; flex: 0 0 auto; }
+.locale-picker select { max-width: 160px; }
+@media (max-width: 720px) {
+  .locale-picker span { display: none; }
+  .locale-picker select { max-width: 120px; }
+}

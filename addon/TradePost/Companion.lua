@@ -2,8 +2,8 @@ local ADDON, TP = ...
 
 -- The companion installs a tiny TradePost_Companion status addon containing:
 --   TRADEPOST_COMPANION = { online = true/false, updated = <unix time>,
---                           heartbeat = <unix time>, version = "0.5.2",
---                           addon_latest = "0.5.2", addon_url = "...",
+--                           heartbeat = <unix time>, version = "0.5.3",
+--                           addon_latest = "0.5.3", addon_url = "...",
 --                           share = 20, active_24h = 412 }
 --
 -- Online semantics: online=true means the companion is running. While running

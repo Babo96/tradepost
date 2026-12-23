@@ -101,9 +101,10 @@ untranslated. Type `/tradepost help` to see all commands in your client
 language.
 
 Item names in the game come from the client's own item cache and are therefore
-in the client language. On the website, item names are stored per market
-region: US/EU markets show English names, while CN markets show the English
-name next to the Simplified Chinese name.
+in the client language. The companion uploads that locale (`TRADEPOST_EXPORT.locale`)
+with its item metadata, so the website can show localized item names for all
+WoW locales in the visitor's browser locale, falling back to English. The
+website UI itself is available in English, German and Simplified Chinese.
 
 ## Scanning
 

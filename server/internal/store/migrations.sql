@@ -96,6 +96,19 @@ SET names = COALESCE(names, '{}'::jsonb) || jsonb_build_object('zhCN', name),
 WHERE COALESCE(names, '{}'::jsonb) = '{}'::jsonb
   AND name ~ '[一-鿿]';
 
+-- 0.5.2 allowed a non-English upload to seed items.name when no English name
+-- existed yet. Clear that canonical column when it merely duplicates a
+-- non-English localization; English market clients will repopulate it.
+UPDATE items
+SET name = ''
+WHERE name <> ''
+  AND COALESCE(names, '{}'::jsonb) <> '{}'::jsonb
+  AND NOT (names ?| ARRAY['enUS','enGB','en'])
+  AND EXISTS (
+    SELECT 1 FROM jsonb_each_text(names) AS kv(key, value)
+    WHERE kv.value = items.name
+  );
+
 CREATE INDEX IF NOT EXISTS items_traits_gin
   ON items USING gin (traits);
 

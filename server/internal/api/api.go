@@ -164,6 +164,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 type ingestRequest struct {
 	V      int          `json:"v"`
 	Market string       `json:"market"`
+	Locale string       `json:"locale"`
 	Scans  []ingestScan `json:"scans"`
 	Items  []ingestMeta `json:"items"`
 }
@@ -322,9 +323,20 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	if metaMarket == "" && len(req.Scans) > 0 {
 		metaMarket = req.Scans[0].Market
 	}
-	// The data locale follows the user-supplied auction house region, not the
-	// client's UI locale: CN uploads are Chinese, all other regions English.
+	// Store item names under the actual client locale sent by the companion.
+	// Older companions do not send it; fall back to the market region.
 	locale := store.LocaleForMarket(metaMarket)
+	if raw := strings.TrimSpace(req.Locale); raw != "" {
+		normalized := store.NormalizeItemLocale(raw)
+		if normalized == "" {
+			normalized = store.NormalizeDisplayLocale(raw)
+		}
+		if normalized == "" {
+			writeError(w, http.StatusBadRequest, "invalid locale")
+			return
+		}
+		locale = normalized
+	}
 
 	meta := make([]store.ItemMeta, 0, len(req.Items))
 	for _, item := range req.Items {
@@ -663,6 +675,12 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(gz).Encode(snapshot)
 }
 
+// requestLocale returns the normalized user display locale from ?locale=.
+// Empty/invalid values fall back to English (the base item name).
+func requestLocale(r *http.Request) string {
+	return store.NormalizeDisplayLocale(r.URL.Query().Get("locale"))
+}
+
 func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	market := query.Get("market")
@@ -788,6 +806,7 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 
 	filters := store.SearchQuery{
 		Query:         search,
+		Locale:        requestLocale(r),
 		Qualities:     parseCSVInts(query.Get("quality")),
 		ClassID:       parseIntPtr(query.Get("class_id")),
 		SubclassID:    parseIntPtr(query.Get("subclass_id")),
@@ -869,7 +888,8 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		hours = 720
 	}
 
-	key := market + "|" + strconv.Itoa(hours)
+	locale := requestLocale(r)
+	key := market + "|" + strconv.Itoa(hours) + "|" + locale
 	now := time.Now()
 	s.statsMu.Lock()
 	if entry, ok := s.statsCache[key]; ok && now.Before(entry.expires) {
@@ -880,7 +900,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	}
 	s.statsMu.Unlock()
 
-	stats, err := s.store.Stats(r.Context(), market, hours)
+	stats, err := s.store.Stats(r.Context(), market, hours, locale)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "stats failed")
 		return
@@ -932,7 +952,7 @@ func (s *Server) handleItemDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid item key")
 		return
 	}
-	detail, err := s.store.ItemDetail(r.Context(), market, key)
+	detail, err := s.store.ItemDetail(r.Context(), market, key, requestLocale(r))
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "item not found")
 		return
@@ -980,7 +1000,7 @@ func (s *Server) handleItemHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid range")
 		return
 	}
-	history, err := s.store.HistoryPoints(r.Context(), market, key, resolution, since, limit)
+	history, err := s.store.HistoryPoints(r.Context(), market, key, resolution, since, limit, requestLocale(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "history failed")
 		return

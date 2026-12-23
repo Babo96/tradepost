@@ -332,7 +332,7 @@ func (s *Service) sync(ctx context.Context) error {
 		if metaMarket == "" {
 			metaMarket = s.cfg.Market
 		}
-		result, err := s.client.Ingest(ctx, payload, newMeta, metaMarket)
+		result, err := s.client.Ingest(ctx, payload, newMeta, metaMarket, data.Locale)
 		if err != nil {
 			s.notifyUploadError(err)
 			errs := map[string]string{}

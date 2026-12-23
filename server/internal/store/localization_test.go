@@ -8,10 +8,11 @@ func TestNormalizeItemLocale(t *testing.T) {
 		"zhCN":   "zhCN",
 		"ZhCn":   "zhCN",
 		" deDE ": "deDE",
+		"koKR":   "koKR",
+		"csCZ":   "csCZ",
 		"":       "",
 		"xx":     "",
-		"en12":   "",
-		"zh- cn": "",
+		"en1-":   "",
 	}
 	for input, want := range cases {
 		if got := NormalizeItemLocale(input); got != want {
@@ -20,45 +21,82 @@ func TestNormalizeItemLocale(t *testing.T) {
 	}
 }
 
-func TestEnglishAndLocalizedItemName(t *testing.T) {
-	names := map[string]string{"enUS": "Linen Cloth", "zhCN": "亚麻布"}
-	if got := EnglishItemName("ignored", names); got != "Linen Cloth" {
-		t.Fatalf("EnglishItemName = %q", got)
+func TestNormalizeDisplayLocale(t *testing.T) {
+	cases := map[string]string{
+		"en-US":      "enUS",
+		"en-GB":      "enGB",
+		"en":         "enUS",
+		"de":         "deDE",
+		"de-DE":      "deDE",
+		"de_AT":      "deDE",
+		"fr-FR":      "frFR",
+		"es-MX":      "esMX",
+		"es-ES":      "esES",
+		"pt-BR":      "ptBR",
+		"pt-PT":      "ptPT",
+		"it-IT":      "itIT",
+		"ru-RU":      "ruRU",
+		"ko-KR":      "koKR",
+		"ko":         "koKR",
+		"zh-CN":      "zhCN",
+		"zh-Hans-CN": "zhCN",
+		"zh-TW":      "zhTW",
+		"zh-HK":      "zhTW",
+		"cs-CZ":      "csCZ",
+		"pl-PL":      "plPL",
+		"":           "",
 	}
-	if got := LocalizedItemName(names, "eu:pve:horde"); got != "" {
-		t.Fatalf("EU localized = %q, want empty", got)
-	}
-	if got := LocalizedItemName(names, "us:unknown:horde"); got != "" {
-		t.Fatalf("US localized = %q, want empty", got)
-	}
-	if got := LocalizedItemName(names, "cn:unknown:alliance"); got != "亚麻布" {
-		t.Fatalf("CN localized = %q", got)
-	}
-	// Legacy rows without a locale map use the name column as English.
-	if got := EnglishItemName("Legacy Name", nil); got != "Legacy Name" {
-		t.Fatalf("legacy EnglishItemName = %q", got)
-	}
-	// A CN-only item must not leak its Chinese name into English regions.
-	zhOnly := map[string]string{"zhCN": "亚麻布"}
-	if got := EnglishItemName("亚麻布", zhOnly); got != "" {
-		t.Fatalf("zh-only EnglishItemName = %q, want empty", got)
-	}
-	if got := LocalizedItemName(zhOnly, "cn:pve:alliance"); got != "亚麻布" {
-		t.Fatalf("zh-only localized = %q", got)
+	for input, want := range cases {
+		if got := NormalizeDisplayLocale(input); got != want {
+			t.Fatalf("NormalizeDisplayLocale(%q) = %q, want %q", input, got, want)
+		}
 	}
 }
 
-func TestMarketUsesLocalizedName(t *testing.T) {
-	for _, market := range []string{"cn:pve:horde", "cn:unknown:alliance"} {
-		if !MarketUsesLocalizedName(market) {
-			t.Fatalf("%s should use localized names", market)
+func TestDisplayItemNameFallsBackToEnglish(t *testing.T) {
+	names := map[string]string{
+		"enUS": "Linen Cloth",
+		"deDE": "Leinenstoff",
+		"zhCN": "亚麻布",
+		"koKR": "리넨 천",
+	}
+	cases := map[string]string{
+		"enUS":  "Linen Cloth",
+		"deDE":  "Leinenstoff",
+		"de-DE": "Leinenstoff",
+		"zhCN":  "亚麻布",
+		"koKR":  "리넨 천",
+		"frFR":  "Linen Cloth", // no French localization -> English
+		"zhTW":  "亚麻布",         // same-language fallback
+		"":      "Linen Cloth",
+	}
+	for locale, want := range cases {
+		if got := DisplayItemName("ignored", names, locale); got != want {
+			t.Fatalf("DisplayItemName(%q) = %q, want %q", locale, got, want)
 		}
 	}
-	for _, market := range []string{
-		"eu:pve:horde", "us:unknown:horde", "kr:pve:alliance", "tw:pve:horde",
-	} {
-		if MarketUsesLocalizedName(market) {
-			t.Fatalf("%s should not use localized names", market)
+	// Legacy rows without a locale map use the name column as English.
+	if got := DisplayItemName("Legacy Name", nil, "deDE"); got != "Legacy Name" {
+		t.Fatalf("legacy DisplayItemName = %q", got)
+	}
+	// A non-English-only row falls back to empty (no wrong-language leak).
+	only := map[string]string{"zhCN": "亚麻布"}
+	if got := DisplayItemName("", only, "enUS"); got != "" {
+		t.Fatalf("English display for zh-only row = %q, want empty", got)
+	}
+}
+
+func TestLocaleForMarketFallback(t *testing.T) {
+	cases := map[string]string{
+		"cn:unknown:alliance": "zhCN",
+		"tw:pve:horde":        "zhTW",
+		"kr:pve:alliance":     "koKR",
+		"eu:pve:horde":        "enUS",
+		"us:unknown:horde":    "enUS",
+	}
+	for market, want := range cases {
+		if got := LocaleForMarket(market); got != want {
+			t.Fatalf("LocaleForMarket(%q) = %q, want %q", market, got, want)
 		}
 	}
 }

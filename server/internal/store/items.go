@@ -40,6 +40,10 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 		if locale == "" {
 			locale = LocaleEnglish
 		}
+		canonicalName := ""
+		if IsEnglishLocale(locale) {
+			canonicalName = item.Name
+		}
 		namesJSON, err := json.Marshal(map[string]string{locale: item.Name})
 		if err != nil {
 			return err
@@ -94,7 +98,7 @@ func (p *Postgres) UpsertItems(ctx context.Context, items []ItemMeta) error {
 			     + CASE WHEN EXCLUDED.details IS NOT NULL THEN 1 ELSE 0 END,
 			   details_updated = CASE WHEN EXCLUDED.details IS NOT NULL THEN now() ELSE items.details_updated END,
 			   updated_at = now()`,
-			item.ID, item.Name, item.Quality, item.ClassID, item.SubclassID, item.Icon,
+			item.ID, canonicalName, item.Quality, item.ClassID, item.SubclassID, item.Icon,
 			item.ItemLevel, item.RequiredLevel, item.BindType, item.InventoryType, item.EquipLoc,
 			item.Armor, item.DamageMin, item.DamageMax, item.Delay, item.VendorPrice, item.MaxStack,
 			item.UniqueItem, item.SetID, stats, details, traits, detailsText,
@@ -207,7 +211,7 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 		return SearchPage{}, err
 	}
 
-	order := searchOrder(q.Sort, q.Dir, market)
+	order := searchOrder(q.Sort, q.Dir, q.Locale)
 	offset := (q.Page - 1) * q.Limit
 	args = append(args, q.Limit, offset)
 	limitIdx := len(args) - 1
@@ -218,7 +222,6 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 			cte+`SELECT p.item_key,
 			        p.item_id,
 			        %s,
-			        %s,
 			        COALESCE(i.quality, 1),
 			        p.price, p.quantity, p.listings,
 			        p.scanned,
@@ -228,8 +231,7 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 			        (i.details IS NOT NULL),
 			        p.on_auction
 			 %s%s ORDER BY %s LIMIT $%d OFFSET $%d`,
-			englishItemNameSQL("i"),
-			localizedNameExprForMarket(market),
+			displayNameSQL("i", q.Locale),
 			from, whereClause, order, limitIdx, offsetIdx,
 		),
 		args...,
@@ -244,9 +246,6 @@ func (p *Postgres) SearchItems(ctx context.Context, market string, q SearchQuery
 		item, err := scanSearchResult(rows)
 		if err != nil {
 			return SearchPage{}, err
-		}
-		if !MarketUsesLocalizedName(market) {
-			item.LocalizedName = ""
 		}
 		items = append(items, item)
 	}
@@ -314,18 +313,13 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 
 	if query := strings.TrimSpace(q.Query); query != "" {
 		placeholder := next(query)
-		nameExpr := englishItemNameSQL("i")
-		clause := fmt.Sprintf(
-			`(p.item_key = %s OR %s ILIKE '%%' || %s || '%%' OR p.item_id::text = %s`,
-			placeholder, nameExpr, placeholder, placeholder,
-		)
-		if MarketUsesLocalizedName(market) {
-			clause += fmt.Sprintf(
-				` OR %s ILIKE '%%' || %s || '%%'`,
-				localizedItemNameSQL("i"), placeholder,
-			)
-		}
-		clauses = append(clauses, clause+")")
+		clauses = append(clauses, fmt.Sprintf(
+			`(p.item_key = %s OR %s ILIKE '%%' || %s || '%%' OR %s OR p.item_id::text = %s)`,
+			placeholder,
+			englishItemNameSQL("i"), placeholder,
+			localizedNameSearchSQL("i", placeholder),
+			placeholder,
+		))
 	}
 	if len(q.Qualities) > 0 {
 		ors := make([]string, 0, len(q.Qualities))
@@ -403,13 +397,13 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	return strings.Join(clauses, " AND "), args
 }
 
-func searchOrder(sortKey, dir, market string) string {
+func searchOrder(sortKey, dir, locale string) string {
 	desc := sortDescending(sortKey, dir)
 	order := "ASC"
 	if desc {
 		order = "DESC"
 	}
-	nameExpr := displayNameSQL("i", market)
+	nameExpr := displayNameSQL("i", locale)
 	switch sortKey {
 	case "name":
 		return nameExpr + " " + order + " NULLS LAST, p.item_key ASC"
@@ -452,7 +446,7 @@ func scanSearchResult(row rowScanner) (SearchResult, error) {
 	var uniqueItem sql.NullBool
 	var traits []byte
 	if err := row.Scan(
-		&item.Key, &item.ItemID, &item.Name, &item.LocalizedName, &item.Quality,
+		&item.Key, &item.ItemID, &item.Name, &item.Quality,
 		&item.Price, &item.Quantity, &item.Listings, &item.Scanned,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType,
 		&equipLoc, &armor, &damageMin, &damageMax, &delay,
@@ -532,7 +526,7 @@ func (p *Postgres) MissingItemDetails(ctx context.Context, market string, force 
 	return result, rows.Err()
 }
 
-func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDetail, error) {
+func (p *Postgres) ItemDetail(ctx context.Context, market, key, locale string) (ItemDetail, error) {
 	var detail ItemDetail
 	var itemLevel, requiredLevel, bindType, inventoryType sql.NullInt64
 	var equipLoc sql.NullString
@@ -542,16 +536,15 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	var stats, details, traits []byte
 	var detailsUpdated sql.NullTime
 
-	var localized string
 	err := p.pool.QueryRow(ctx,
-		`SELECT item_id, `+englishItemNameSQL("i")+`, `+localizedNameExprForMarket(market)+`, quality, class_id, subclass_id, icon,
+		`SELECT item_id, `+displayNameSQL("i", locale)+`, quality, class_id, subclass_id, icon,
 		        item_level, required_level, bind_type, inventory_type, equip_loc,
 		        armor, damage_min, damage_max, delay, vendor_price, max_stack,
 		        unique_item, set_id, stats, details, traits, details_version, details_updated
 		 FROM items i WHERE item_id = $1`,
 		ItemID(key),
 	).Scan(
-		&detail.ID, &detail.Name, &localized, &detail.Quality, &detail.ClassID, &detail.SubclassID, &detail.Icon,
+		&detail.ID, &detail.Name, &detail.Quality, &detail.ClassID, &detail.SubclassID, &detail.Icon,
 		&itemLevel, &requiredLevel, &bindType, &inventoryType, &equipLoc,
 		&armor, &damageMin, &damageMax, &delay, &vendorPrice, &maxStack,
 		&uniqueItem, &setID, &stats, &details, &traits, &detail.DetailsVersion, &detailsUpdated,
@@ -591,7 +584,6 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	if detailsUpdated.Valid {
 		detail.DetailsUpdated = detailsUpdated.Time.Unix()
 	}
-	detail.LocalizedName = localized
 
 	sources, err := p.itemSources(ctx, []int64{detail.ID})
 	if err != nil {
@@ -612,11 +604,11 @@ func (p *Postgres) ItemDetail(ctx context.Context, market, key string) (ItemDeta
 	return detail, nil
 }
 
-func (p *Postgres) ItemHistory(ctx context.Context, market, key string, limit int) (History, error) {
-	return p.HistoryPoints(ctx, market, key, "hour", time.Unix(0, 0), limit)
+func (p *Postgres) ItemHistory(ctx context.Context, market, key string, limit int, locale string) (History, error) {
+	return p.HistoryPoints(ctx, market, key, "hour", time.Unix(0, 0), limit, locale)
 }
 
-func (p *Postgres) HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int) (History, error) {
+func (p *Postgres) HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int, locale string) (History, error) {
 	history := History{Market: market, Key: key, Resolution: resolution, Points: []HistoryPoint{}}
 	if since.IsZero() {
 		since = time.Unix(0, 0)
@@ -628,9 +620,9 @@ func (p *Postgres) HistoryPoints(ctx context.Context, market, key, resolution st
 	itemID := ItemID(key)
 	if itemID > 0 {
 		_ = p.pool.QueryRow(ctx,
-			`SELECT `+englishItemNameSQL("i")+`, `+localizedNameExprForMarket(market)+` FROM items i WHERE item_id = $1`,
+			`SELECT `+displayNameSQL("i", locale)+` FROM items i WHERE item_id = $1`,
 			itemID,
-		).Scan(&history.Name, &history.LocalizedName)
+		).Scan(&history.Name)
 	}
 
 	var query string

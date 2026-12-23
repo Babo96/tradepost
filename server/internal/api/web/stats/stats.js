@@ -177,11 +177,7 @@ function ageFromMinutes(minutes) {
 
 function itemLabel(item) {
   if (!item || typeof item !== "object") return "Unknown item";
-  const base = item.name ? String(item.name) : "";
-  const localized = item.localized_name ? String(item.localized_name) : "";
-  if (base && localized && base !== localized) return `${base} (${localized})`;
-  if (localized) return localized;
-  if (base) return base;
+  if (item.name) return String(item.name);
   if (item.item_id !== undefined && item.item_id !== null) return `Item #${item.item_id}`;
   return "Unknown item";
 }
@@ -1347,6 +1343,7 @@ async function loadStats({ silent = false } = {}) {
 
   const params = new URLSearchParams({ hours: String(state.hours) });
   if (state.market) params.set("market", state.market);
+  if (window.TP_WOW_LOCALE) params.set("locale", window.TP_WOW_LOCALE);
 
   try {
     const response = await fetch(`/v1/stats?${params.toString()}`, {

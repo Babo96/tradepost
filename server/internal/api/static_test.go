@@ -56,3 +56,19 @@ func TestWebDownloadCSS(t *testing.T) {
 		t.Fatalf("download css content type %q", ct)
 	}
 }
+
+func TestWebI18nScript(t *testing.T) {
+	srv, _ := newTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/i18n.js", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("i18n.js status %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"TP_WOW_LOCALE", "language-select", "Preise", "价格"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("i18n.js missing %q", want)
+		}
+	}
+}

@@ -185,19 +185,14 @@ function ageText(seconds) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-// Localized names (currently Simplified Chinese) are returned by the API only
-// for markets whose region displays them (CN). Show them next to the English
-// base name; us/eu/kr/tw rows have no localized_name field.
-function displayItemName(name, localized) {
-  const base = String(name || "").trim();
-  const local = String(localized || "").trim();
-  if (base && local && local !== base) return `${base} (${local})`;
-  return local || base;
+// Item names are returned already localized to the user's browser locale
+// (falling back to English server-side when no translation exists).
+function userLocale() {
+  return window.TP_WOW_LOCALE || "";
 }
 
 function itemName(item) {
-  return displayItemName(item.name, item.localized_name) ||
-    `Item #${item.item_id}`;
+  return (item && item.name) || `Item #${item && item.item_id}`;
 }
 
 function itemLevel(item) {
@@ -943,7 +938,7 @@ function getDetail(item) {
   const cacheKey = `${state.market}|${item.key}`;
   const cached = detailCache.get(cacheKey);
   if (cached) return cached;
-  const request = api("/v1/item/detail", { market: state.market, key: item.key })
+  const request = api("/v1/item/detail", { market: state.market, key: item.key, locale: userLocale() })
     .catch((error) => {
       detailCache.delete(cacheKey);
       throw error;
@@ -1015,7 +1010,7 @@ function getVariants(item) {
   const cacheKey = `${state.market}|${itemID}`;
   const cached = variantCache.get(cacheKey);
   if (cached) return cached;
-  const request = api("/v1/items", { market: state.market, q: itemID, limit: 200 })
+  const request = api("/v1/items", { market: state.market, q: itemID, limit: 200, locale: userLocale() })
     .then((data) => buildVariants(data && data.items, itemID))
     .catch((error) => {
       variantCache.delete(cacheKey);
@@ -1337,11 +1332,8 @@ function paintCard(detail, fallbackItem) {
   const card = cardElement();
   if (!card) return;
   const info = detail || {};
-  const name = displayItemName(
-    info.name || (fallbackItem && fallbackItem.name),
-    info.localized_name !== undefined ? info.localized_name
-      : (fallbackItem && fallbackItem.localized_name),
-  ) || itemName(fallbackItem);
+  const name = info.name || (fallbackItem && fallbackItem.name) ||
+    itemName(fallbackItem);
   const quality = typeof info.quality === "number" ? info.quality : Number(fallbackItem.quality) || 0;
   const itemLevelValue = Number(info.item_level) || Number(fallbackItem.item_level) ||
     levelFromKey(fallbackItem.key);
@@ -1499,6 +1491,8 @@ function renderDetail(item) {
   const token = ++detailRenderToken;
 
   const heading = document.createElement("h2");
+  heading.className = "detail-heading";
+  heading.dataset.noI18n = "1";
   heading.textContent = itemName(item);
   heading.style.color = QUALITY[item.quality] || "#ffffff";
 
@@ -1536,8 +1530,7 @@ function renderDetail(item) {
       if (token !== detailRenderToken || !state.selected ||
           state.selected.key !== item.key) return;
       const data = info || {};
-      const detailName = displayItemName(data.name, data.localized_name) ||
-        displayItemName(item.name, item.localized_name);
+      const detailName = data.name || item.name;
       if (detailName) heading.textContent = detailName;
       if (typeof data.quality === "number" && QUALITY[data.quality]) {
         heading.style.color = qualityColor(data.quality);
@@ -1613,7 +1606,7 @@ function renderDetail(item) {
 
   const requested = item.key;
   Promise.all([
-    api("/v1/item/history", { market: state.market, key: item.key, range: state.range }),
+    api("/v1/item/history", { market: state.market, key: item.key, range: state.range, locale: userLocale() }),
     api("/v1/item/markets", { key: item.key }),
   ]).then(([history, comparison]) => {
     if (token !== detailRenderToken || !state.selected ||
@@ -2243,6 +2236,7 @@ async function copyShareLink() {
 function currentParams() {
   const params = {
     market: state.market,
+    locale: userLocale(),
     q: $("#query").value.trim(),
     limit: PAGE_SIZE,
     page: state.page,

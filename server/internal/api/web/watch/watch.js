@@ -235,7 +235,9 @@ async function loadPrices() {
       return;
     }
     try {
-      const data = await api("/v1/items", { market, q: itemID, limit: 200 });
+      const data = await api("/v1/items", {
+        market, q: itemID, limit: 200, locale: window.TP_WOW_LOCALE || "",
+      });
       const items = data && Array.isArray(data.items) ? data.items : [];
       const item = items.find((entry) => entry && entry.key === key)
         || items.find((entry) => entry && itemIDFromKey(entry.key) === itemID)
@@ -381,12 +383,6 @@ function watchCard(key) {
   const titleWrap = el("div", "watch-title-wrap");
   const title = el("div", "watch-title");
   let itemLabel = item ? String(item.name || "") : "";
-  if (item && item.localized_name) {
-    const localized = String(item.localized_name);
-    itemLabel = itemLabel && itemLabel !== localized
-      ? `${itemLabel} (${localized})`
-      : localized;
-  }
   if (!itemLabel) itemLabel = itemID ? `Item #${itemID}` : key;
   const link = el("a", "watch-name", itemLabel);
   if (itemID) {

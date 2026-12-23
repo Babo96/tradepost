@@ -5,15 +5,37 @@ import (
 	"strings"
 )
 
-// Item names are stored in items.name (the legacy/canonical column) and in
-// items.names, a JSON object keyed by client locale (enUS, enGB, zhCN, ...).
-// English is always the base name. Chinese is displayed only for CN markets,
-// next to the English name; other regions only see English.
+// Item names are stored per client locale in items.names (a JSON object
+// keyed by WoW locale codes such as enUS, deDE, zhCN, koKR), matched by item
+// ID. items.name remains the English base name. Whatever locale a client
+// uploads from is stored under that locale; website/API requests select a
+// display locale and fall back to English when that translation is missing.
 
 const (
 	LocaleEnglish           = "enUS"
 	LocaleSimplifiedChinese = "zhCN"
 )
+
+var defaultDisplayLocales = map[string]string{
+	"en": "enUS",
+	"de": "deDE",
+	"fr": "frFR",
+	"es": "esES",
+	"pt": "ptBR",
+	"it": "itIT",
+	"ru": "ruRU",
+	"ko": "koKR",
+	"zh": "zhCN",
+	"pl": "plPL",
+	"cs": "csCZ",
+	"tr": "trTR",
+	"nl": "nlNL",
+	"sv": "svSE",
+	"da": "daDK",
+	"fi": "fiFI",
+	"nb": "nbNO",
+	"ja": "jaJP",
+}
 
 // NormalizeItemLocale validates and normalizes a WoW client locale such as
 // "enUS" or "zhCN". Unknown or malformed values return "".
@@ -30,7 +52,100 @@ func NormalizeItemLocale(locale string) string {
 		}
 	}
 	for _, r := range region {
-		if r < 'A' || r > 'Z' {
+		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return ""
+		}
+	}
+	return lang + region
+}
+
+// NormalizeDisplayLocale accepts WoW locale codes (deDE) or browser language
+// tags (de, de-DE, de_AT, zh-CN) and returns a canonical WoW-style locale.
+func NormalizeDisplayLocale(raw string) string {
+	raw = strings.TrimSpace(strings.ToLower(raw))
+	if raw == "" {
+		return ""
+	}
+	if len(raw) == 4 {
+		if normalized := NormalizeItemLocale(raw); normalized != "" {
+			// NormalizeItemLocale lowercases the language and uppercases the
+			// region; both deDE and de-DE-like compact forms work here.
+			if code := normalizeCompact(raw); code != "" {
+				return code
+			}
+			return normalized
+		}
+	}
+	raw = strings.ReplaceAll(raw, "_", "-")
+	parts := strings.Split(raw, "-")
+	lang := parts[0]
+	if len(lang) != 2 {
+		return ""
+	}
+	for _, r := range lang {
+		if r < 'a' || r > 'z' {
+			return ""
+		}
+	}
+	region := ""
+	if len(parts) > 1 && parts[1] != "" {
+		reg := parts[1]
+		if len(reg) < 2 {
+			return ""
+		}
+		code := strings.ToUpper(reg[:2])
+		for _, r := range code {
+			if r < 'A' || r > 'Z' {
+				return ""
+			}
+		}
+		region = code
+	}
+	switch lang {
+	case "en":
+		if region == "GB" {
+			return "enGB"
+		}
+		return "enUS"
+	case "es":
+		if region == "MX" || region == "US" {
+			return "esMX"
+		}
+		return "esES"
+	case "pt":
+		if region == "PT" {
+			return "ptPT"
+		}
+		return "ptBR"
+	case "zh":
+		if region == "TW" || region == "HK" || region == "MO" {
+			return "zhTW"
+		}
+		return "zhCN"
+	default:
+		if def, ok := defaultDisplayLocales[lang]; ok {
+			return def
+		}
+		if region != "" {
+			return lang + region
+		}
+		return lang + "XX"
+	}
+}
+
+func normalizeCompact(raw string) string {
+	if len(raw) != 4 {
+		return ""
+	}
+	lang := strings.ToLower(raw[:2])
+	region := strings.ToUpper(raw[2:])
+	for _, r := range lang {
+		if r < 'a' || r > 'z' {
+			return ""
+		}
+	}
+	for _, r := range region {
+		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
 			return ""
 		}
 	}
@@ -43,7 +158,6 @@ func IsEnglishLocale(locale string) bool {
 	return strings.HasPrefix(locale, "en")
 }
 
-// marketRegion returns the region prefix of a market key (eu, us, kr, tw, cn).
 func marketRegion(market string) string {
 	if idx := strings.IndexByte(market, ':'); idx > 0 {
 		return market[:idx]
@@ -51,21 +165,20 @@ func marketRegion(market string) string {
 	return market
 }
 
-// MarketUsesLocalizedName reports whether localized (Chinese) names should be
-// returned for items on this market. Only the Simplified Chinese region (CN)
-// displays localized names; us/eu/kr/tw show English only.
-func MarketUsesLocalizedName(market string) bool {
-	return marketRegion(market) == "cn"
-}
-
-// LocaleForMarket derives the data locale from the user-supplied auction
-// house market region, not from the client's UI locale: CN uploads are stored
-// as Simplified Chinese; every other region is stored as English.
+// LocaleForMarket is the legacy fallback for companions/addons that do not
+// send the client locale yet: CN uploads are Chinese, TW traditional Chinese,
+// KR Korean, everything else English.
 func LocaleForMarket(market string) string {
-	if MarketUsesLocalizedName(market) {
+	switch marketRegion(market) {
+	case "cn":
 		return LocaleSimplifiedChinese
+	case "tw":
+		return "zhTW"
+	case "kr":
+		return "koKR"
+	default:
+		return LocaleEnglish
 	}
-	return LocaleEnglish
 }
 
 // EnglishItemName picks the English display name from a names map, falling
@@ -82,18 +195,40 @@ func EnglishItemName(name string, names map[string]string) string {
 	return ""
 }
 
-// LocalizedItemName returns the localized name for a market, if that region
-// displays localized names.
-func LocalizedItemName(names map[string]string, market string) string {
-	if !MarketUsesLocalizedName(market) {
-		return ""
+// displayLocaleKeys returns the preferred lookup keys for a display locale,
+// including same-language siblings (zhTW -> zhCN, esMX -> esES, ...).
+func displayLocaleKeys(locale string) []string {
+	locale = NormalizeDisplayLocale(locale)
+	if locale == "" || IsEnglishLocale(locale) {
+		return nil
 	}
-	for _, key := range []string{LocaleSimplifiedChinese, "zh"} {
+	keys := []string{locale}
+	switch locale {
+	case "zhTW":
+		keys = append(keys, "zhCN")
+	case "zhCN":
+		keys = append(keys, "zhTW")
+	case "esMX":
+		keys = append(keys, "esES")
+	case "esES":
+		keys = append(keys, "esMX")
+	case "ptPT":
+		keys = append(keys, "ptBR")
+	case "ptBR":
+		keys = append(keys, "ptPT")
+	}
+	return keys
+}
+
+// DisplayItemName returns the item name in the requested user locale, falling
+// back to English when no localization is available.
+func DisplayItemName(name string, names map[string]string, locale string) string {
+	for _, key := range displayLocaleKeys(locale) {
 		if value := strings.TrimSpace(names[key]); value != "" {
 			return value
 		}
 	}
-	return ""
+	return EnglishItemName(name, names)
 }
 
 // englishItemNameSQL is the SQL counterpart of EnglishItemName for alias.
@@ -104,28 +239,27 @@ func englishItemNameSQL(alias string) string {
 	)
 }
 
-// localizedItemNameSQL is the SQL counterpart of LocalizedItemName for alias.
-func localizedItemNameSQL(alias string) string {
+// displayNameSQL is the SQL counterpart of DisplayItemName: the requested
+// locale's name if present, otherwise the English base name.
+func displayNameSQL(alias, locale string) string {
+	keys := displayLocaleKeys(locale)
+	if len(keys) == 0 {
+		return englishItemNameSQL(alias)
+	}
+	parts := make([]string, 0, len(keys)+1)
+	for _, key := range keys {
+		// Locale keys are normalized to [a-z]{2}[A-Z0-9]{2} before reaching
+		// here, so embedding them in the JSON lookup is safe.
+		parts = append(parts, fmt.Sprintf("NULLIF(%s.names->>'%s','')", alias, key))
+	}
+	parts = append(parts, englishItemNameSQL(alias))
+	return "COALESCE(" + strings.Join(parts, ", ") + ")"
+}
+
+// localizedNameSearchSQL matches a substring in any stored localized name.
+func localizedNameSearchSQL(alias, placeholder string) string {
 	return fmt.Sprintf(
-		"COALESCE(NULLIF(%[1]s.names->>'zhCN',''), NULLIF(%[1]s.names->>'zh',''), '')",
-		alias,
+		"EXISTS (SELECT 1 FROM jsonb_each_text(%s.names) AS kv(key, value) WHERE kv.value ILIKE '%%' || %s || '%%')",
+		alias, placeholder,
 	)
-}
-
-// localizedNameExprForMarket returns the SQL expression for a market's
-// localized display name, or an empty string when the region does not show
-// localized names.
-func localizedNameExprForMarket(market string) string {
-	if MarketUsesLocalizedName(market) {
-		return localizedItemNameSQL("i")
-	}
-	return "''::text"
-}
-
-// displayNameSQL returns the primary sort/display name for a market.
-func displayNameSQL(alias, market string) string {
-	if MarketUsesLocalizedName(market) {
-		return fmt.Sprintf("COALESCE(NULLIF(%s,''), %s)", localizedItemNameSQL(alias), englishItemNameSQL(alias))
-	}
-	return englishItemNameSQL(alias)
 }

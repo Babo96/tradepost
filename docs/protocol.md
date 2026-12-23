@@ -1,6 +1,6 @@
 # Companion ↔ game protocol
 
-Current as of TradePost **v0.5.2**. This document describes how the addon and
+Current as of TradePost **v0.5.3**. This document describes how the addon and
 the local companion exchange data. It is the technical counterpart to the
 player-facing [README](../README.md) and [architecture](architecture.md).
 
@@ -35,7 +35,8 @@ so scans, batches and requests eventually reach the companion without
 | `TRADEPOST_EXPORT.scans` | one compact scan record: `market|unix|key,price,qty,listings;...` |
 | `TRADEPOST_EXPORT.companionRequest` | one-time reload request: "refresh the status flag" |
 | `TRADEPOST_EXPORT.ringRequest` | `{ market, at }`: force a full ring snapshot |
-| `TRADEPOST_ITEMS` | compact item cache: `"name\ticon\tclass\tsubclass\tquality\tvendor_sell"` (6 fields; old 5-field entries accepted with vendor sell 0) |
+| `TRADEPOST_EXPORT.locale` | client `GetLocale()` (e.g. `enUS`, `deDE`, `zhCN`, `koKR`) used to store item names under the sender's locale |
+| `TRADEPOST_ITEMS` | compact item cache: `"name\ticon\tclass\tsubclass\tquality\tvendor_sell"` (6 fields; old 5-field entries accepted with vendor sell 0); names are in the client locale |
 | `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote\tprice"` entries (vendor/quest/craft/loot/other; vendor price in copper; max 8 per item; old 4-field entries accepted) |
 | `TRADEPOST_ITEM_DETAILS` | full tooltip lines + stats: admin backfill for all items, and automatically collected for observed non-auction source items |
 | `TRADEPOST_META_BATCH` | current 500-item metadata batch |
@@ -64,8 +65,8 @@ TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
   heartbeat = 1795163048,
-  addon_latest = "0.5.2",
-  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.2",
+  addon_latest = "0.5.3",
+  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.3",
 }
 ```
 
@@ -236,10 +237,11 @@ gzip JSON:
 {
   "v": 1,
   "market": "eu:pve:horde",
+  "locale": "enUS",
   "scans": [{
     "market": "eu:pve:horde",
     "scanned_at": 1795162000,
-    "client_version": "0.5.2",
+    "client_version": "0.5.3",
     "items": [{"k": "i:2589", "p": 125, "q": 20, "n": 3}]
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,
@@ -251,13 +253,15 @@ gzip JSON:
 }
 ```
 
-The optional top-level `market` picks the metadata locale; when omitted (older
-companions or metadata-only uploads without it) the first scan's market is used.
-The locale is derived from the user-supplied auction house region, not the
-client's UI locale: `cn:*` metadata is stored as `zhCN`, every other region as
-English (`enUS`). The companion re-uploads its cached metadata once on 0.5.2
-because the metadata hash version was bumped, restoring English names after
-earlier Chinese uploads.
+The optional top-level `market` is the active auction house market. The
+top-level `locale` is the addon client's actual `GetLocale()` (`enUS`, `deDE`,
+`frFR`, `koKR`, `zhCN`, `csCZ`, ...); item names are stored under that locale
+key in `items.names` and displayed per user locale on the website with English
+fallback. Older companions that omit `locale` fall back to the market region
+(`cn` → `zhCN`, `tw` → `zhTW`, `kr` → `koKR`, else `enUS`). The metadata hash
+is versioned so upgrading companions re-upload their cached metadata once,
+populating all locales (and restoring English names after earlier non-English
+uploads).
 
 - `202 Accepted` with `{queued,rejected,meta}`; scans enter the durable
   `ingest_jobs` queue.

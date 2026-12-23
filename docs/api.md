@@ -42,7 +42,9 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `trait=KEY[:MIN[:MAX]],...`, `min_bag_slots`, `max_bag_slots`,
 `restores=mana|health` (comma list allowed), `min_mana`, `max_mana`,
 `min_health`, `max_health`, `text` (max 100 chars), `sort`, `dir`, `page`,
-`limit` (max 200).
+`limit` (max 200), and `locale` (WoW locale like `deDE` or browser tag like
+`de-DE`; item names fall back to English per item). `q` matches the English
+name and every stored localized name.
 
 `trait` filters are numeric and ANDed across segments, with the same
 `KEY`, `KEY:MIN`, `KEY::MAX`, `KEY:MIN:MAX` syntax as `stats`. Trait keys are
@@ -69,20 +71,24 @@ returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
 
 ### Localized item names
 
-Item metadata ingest carries one name per request, stored under the locale
-derived from the supplied auction-house market region, not the client's UI
-locale: `cn:*` stores `zhCN`; `eu:*`, `us:*`, `kr:*` and `tw:*` store English
-(`enUS`). `items.name` remains the English base name and `items.names` is a
-JSON map of locale codes to names.
+Item metadata ingest carries the companion/addon's client locale (`locale`,
+for example `deDE`, `frFR`, `koKR`, `zhCN`, `csCZ`) and stores that item name
+under the locale key in `items.names` (matched by item ID). `items.name`
+remains the English base name. Older companions that omit `locale` fall back to
+the market region (`cn` → `zhCN`, `tw` → `zhTW`, `kr` → `koKR`, otherwise
+English), and requests without a market default to English.
 
-Search, detail, history and stats responses take a `market`. For US/EU/KR/TW
-markets they return the English `name` with no localized field. For CN markets
-they also return `localized_name` (Simplified Chinese) when known; the website
-shows both (English then Chinese) and includes the localized name in `q`
-substring search. The localized name is never returned for other regions.
-Existing data is migrated at startup: rows whose name contains CJK characters
-are moved into `names.zhCN` and their English slot cleared until an English
-market client re-uploads it.
+Item search, detail, history and stats accept an optional `locale` query
+parameter in WoW (`deDE`) or browser (`de-DE`, `zh-CN`) form. Names are
+returned in that locale, falling back to English when no translation is known
+for the item. `q` substring search matches the English base name and every
+stored localized name, regardless of the request locale. Website requests pass
+the browser locale.
+
+Existing data is migrated at startup: legacy CJK names are moved into
+`names.zhCN`, and canonical `items.name` values that only duplicate a
+non-English localization are cleared so non-English names cannot masquerade as
+English.
 
 ### Item traits
 
@@ -284,7 +290,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.2"}
+   "items": 12000, "client_version": "0.5.3"}
 ]
 ```
 

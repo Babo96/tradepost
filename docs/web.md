@@ -7,7 +7,14 @@ https://tradepost.b4b0.de/
 ```
 
 It is embedded in the server binary (`server/internal/api/web`), so there is no
-separate frontend build or static host.
+separate frontend build or static host. The interface follows the browser
+language: English, German (Deutsch) and Simplified Chinese (简体中文), with
+English fallback. A language selector in the header overrides the browser
+locale and persists in `localStorage` (`tradepost-locale`). Item names are
+requested in the selected WoW locale (all WoW locales supplied by companion
+clients: English US/UK, German, French, Spanish ES/MX, Portuguese BR/PT,
+Italian, Russian, Korean, Simplified/Traditional Chinese, Polish, Czech, ...)
+and fall back to English per item.
 
 The website reads the same crowd-sourced data as the in-game addon. A player's
 companion uploads scans and item metadata (including vendor prices/source hints
@@ -31,8 +38,9 @@ CurseForge/WoWUI or manual installs.
 ## What you can do
 
 - Pick a market (for example `eu:pve:horde`, `eu:pvp:alliance`).
-- Search by item name, item ID or exact key (`i:2589`, `g:12345:70`). In
-  CN markets the search also matches the localized Simplified Chinese name.
+- Search by item name (in any locale stored for the item), item ID or exact key
+  (`i:2589`, `g:12345:70`). Results show the item name in your browser locale,
+  falling back to English when that translation is not available yet.
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`),
   structured stats/resistances, and **Item properties**: bag slots, what an
@@ -146,11 +154,11 @@ detail pane show traits as chips (`Bag slots: 16`, `Restores 100 mana`,
 ```
 GET /v1/meta
 GET /v1/facets?market=eu:pve:horde
-GET /v1/items?market=eu:pve:horde&q=linen&limit=50&page=1
+GET /v1/items?market=eu:pve:horde&q=linen&limit=50&page=1&locale=deDE
 GET /v1/items?market=eu:pve:horde&quality=2,3&class_id=4&min_ilvl=30
 GET /v1/items?market=eu:pve:horde&stats=ITEM_MOD_STAMINA_SHORT:10,ITEM_MOD_INTELLECT_SHORT:5
 GET /v1/items?market=eu:pve:horde&has_stats=1&in_stock=1&sort=price&dir=asc
-GET /v1/item/detail?market=eu:pve:horde&key=i:2589
+GET /v1/item/detail?market=eu:pve:horde&key=i:2589&locale=deDE
 GET /v1/items/missing-details?market=eu:pve:horde&limit=500&force=0
 GET /v1/item/history?market=eu:pve:horde&key=i:2589&range=12h
 GET /v1/item/markets?key=i:2589
@@ -165,11 +173,10 @@ PUT /v1/watch
 
 `/v1/items` returns `{items,total,page,limit,market,query}`. Each item includes
 the key, item ID, name, quality, latest price/quantity/listings/scan time, the
-optional metadata fields, and `has_details`. Item names follow the market
-region: US/EU/KR/TW return the English name only; CN markets also return
-`localized_name` (Simplified Chinese) and the site displays it next to the
-English name, e.g. `Linen Cloth (亚麻布)`. The localized name is only returned
-and only searchable when a CN market is selected.
+optional metadata fields, and `has_details`. `name` is localized to the
+`locale` query parameter (browser language, e.g. `locale=deDE`, `locale=fr-FR`,
+`locale=koKR`) and falls back to English when that locale is missing. The
+website passes the browser's locale with every item request.
 
 `/v1/facets?market=<market>` returns the class/subclass IDs that have at least
 one displayable item in that market as
@@ -180,7 +187,8 @@ Filters:
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | name substring, exact key, or item ID |
+| `q` | substring in any stored locale's item name, exact key, or item ID |
+| `locale` | user locale for item names (WoW `deDE` or browser `de-DE`); defaults to English |
 | `quality` | comma-separated quality IDs |
 | `class_id`, `subclass_id`, `inventory_type` | numeric filters |
 | `min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level` | numeric ranges |
@@ -200,9 +208,9 @@ Filters:
 
 `/v1/item/detail` returns the item metadata (`stats`, `traits`, `details`,
 `details_version`) plus the latest price/quantity/listings/scanned. Search
-results in `/v1/items` also include optional `traits` when known. Detail,
-history and stats endpoints return the same region-scoped `localized_name` for
-CN markets.
+results in `/v1/items` also include optional `traits` when known. Item detail,
+history and stats endpoints accept the same `locale` parameter and localize
+item `name`s with English fallback.
 
 `/v1/items/missing-details` returns `{items:[ids],count}`; `limit` is capped at
 2,000 and `force=1` returns every known item in the market.

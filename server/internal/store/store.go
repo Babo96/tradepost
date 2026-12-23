@@ -139,6 +139,7 @@ type StatFilter struct {
 // SearchQuery is the filter set used by the website item browser.
 type SearchQuery struct {
 	Query         string
+	Locale        string
 	Qualities     []int
 	ClassID       *int
 	SubclassID    *int
@@ -171,7 +172,6 @@ type SearchResult struct {
 	Key           string          `json:"key"`
 	ItemID        int64           `json:"item_id"`
 	Name          string          `json:"name"`
-	LocalizedName string          `json:"localized_name,omitempty"`
 	Quality       int             `json:"quality"`
 	Price         int64           `json:"price"`
 	Quantity      int64           `json:"quantity"`
@@ -199,12 +199,11 @@ type SearchResult struct {
 // ItemDetail is item metadata plus its latest price on one market.
 type ItemDetail struct {
 	ItemMeta
-	LocalizedName string `json:"localized_name,omitempty"`
-	Price         int64  `json:"price"`
-	Quantity      int64  `json:"quantity"`
-	Listings      int32  `json:"listings"`
-	Scanned       int64  `json:"scanned"`
-	OnAuction     bool   `json:"on_auction"`
+	Price     int64 `json:"price"`
+	Quantity  int64 `json:"quantity"`
+	Listings  int32 `json:"listings"`
+	Scanned   int64 `json:"scanned"`
+	OnAuction bool  `json:"on_auction"`
 }
 
 // HistoryPoint is one hourly min/max bucket.
@@ -218,13 +217,12 @@ type HistoryPoint struct {
 }
 
 type History struct {
-	Market        string         `json:"market"`
-	Key           string         `json:"key"`
-	Name          string         `json:"name"`
-	LocalizedName string         `json:"localized_name,omitempty"`
-	Resolution    string         `json:"resolution"`
-	Range         string         `json:"range"`
-	Points        []HistoryPoint `json:"points"`
+	Market     string         `json:"market"`
+	Key        string         `json:"key"`
+	Name       string         `json:"name"`
+	Resolution string         `json:"resolution"`
+	Range      string         `json:"range"`
+	Points     []HistoryPoint `json:"points"`
 }
 
 type Stats struct {
@@ -285,13 +283,12 @@ type StatsNewItems struct {
 }
 
 type StatsItem struct {
-	ItemID        int64  `json:"item_id"`
-	Key           string `json:"key,omitempty"`
-	Name          string `json:"name"`
-	LocalizedName string `json:"localized_name,omitempty"`
-	Quality       int    `json:"quality"`
-	Price         int64  `json:"price"`
-	Quantity      int64  `json:"quantity"`
+	ItemID   int64  `json:"item_id"`
+	Key      string `json:"key,omitempty"`
+	Name     string `json:"name"`
+	Quality  int    `json:"quality"`
+	Price    int64  `json:"price"`
+	Quantity int64  `json:"quantity"`
 }
 
 type StatsMovers struct {
@@ -300,15 +297,14 @@ type StatsMovers struct {
 }
 
 type StatsMove struct {
-	ItemID        int64   `json:"item_id"`
-	Name          string  `json:"name"`
-	LocalizedName string  `json:"localized_name,omitempty"`
-	Quality       int     `json:"quality"`
-	Price         int64   `json:"price"`
-	PricePrev     int64   `json:"price_prev"`
-	ChangePct     float64 `json:"change_pct"`
-	Quantity      int64   `json:"quantity"`
-	QuantityPrev  int64   `json:"quantity_prev"`
+	ItemID       int64   `json:"item_id"`
+	Name         string  `json:"name"`
+	Quality      int     `json:"quality"`
+	Price        int64   `json:"price"`
+	PricePrev    int64   `json:"price_prev"`
+	ChangePct    float64 `json:"change_pct"`
+	Quantity     int64   `json:"quantity"`
+	QuantityPrev int64   `json:"quantity_prev"`
 }
 
 type StatsStock struct {
@@ -317,14 +313,13 @@ type StatsStock struct {
 }
 
 type StatsStockMove struct {
-	ItemID        int64  `json:"item_id"`
-	Name          string `json:"name"`
-	LocalizedName string `json:"localized_name,omitempty"`
-	Quality       int    `json:"quality"`
-	Price         int64  `json:"price"`
-	Quantity      int64  `json:"quantity"`
-	QuantityPrev  int64  `json:"quantity_prev"`
-	Delta         int64  `json:"delta"`
+	ItemID       int64  `json:"item_id"`
+	Name         string `json:"name"`
+	Quality      int    `json:"quality"`
+	Price        int64  `json:"price"`
+	Quantity     int64  `json:"quantity"`
+	QuantityPrev int64  `json:"quantity_prev"`
+	Delta        int64  `json:"delta"`
 }
 
 type StatsClass struct {
@@ -350,11 +345,10 @@ type StatsBand struct {
 }
 
 type StatsItemValue struct {
-	ItemID        int64   `json:"item_id"`
-	Name          string  `json:"name"`
-	LocalizedName string  `json:"localized_name,omitempty"`
-	Value         int64   `json:"value"`
-	SharePct      float64 `json:"share_pct"`
+	ItemID   int64   `json:"item_id"`
+	Name     string  `json:"name"`
+	Value    int64   `json:"value"`
+	SharePct float64 `json:"share_pct"`
 }
 
 type StatsFreshness struct {
@@ -509,10 +503,10 @@ type Store interface {
 	SearchItems(ctx context.Context, market string, query SearchQuery) (SearchPage, error)
 	Facets(ctx context.Context, market string) (Facets, error)
 	MissingItemDetails(ctx context.Context, market string, force bool, limit int) ([]int64, error)
-	ItemDetail(ctx context.Context, market, key string) (ItemDetail, error)
-	ItemHistory(ctx context.Context, market, key string, limit int) (History, error)
-	HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int) (History, error)
-	Stats(ctx context.Context, market string, hours int) (Stats, error)
+	ItemDetail(ctx context.Context, market, key, locale string) (ItemDetail, error)
+	ItemHistory(ctx context.Context, market, key string, limit int, locale string) (History, error)
+	HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int, locale string) (History, error)
+	Stats(ctx context.Context, market string, hours int, locale string) (Stats, error)
 	ActiveScanners(ctx context.Context, market string, since time.Time) (int, error)
 	CleanupHistory(ctx context.Context) error
 	ItemMarkets(ctx context.Context, key string) ([]MarketPrice, error)

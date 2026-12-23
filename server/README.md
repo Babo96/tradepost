@@ -95,10 +95,11 @@ heartbeat.
   - bump the market version and the client's `last_seen`.
 - Item metadata (`items` array) is upserted synchronously. `details` is the
   rendered tooltip JSON; `stats` is the structured `C_Item.GetItemStats` map.
-  `details_version` increments when new details arrive. The top-level `market`
-  (or first scan's market) selects the metadata locale: `cn:*` stores `zhCN`
-  under `items.names`, all other regions store English; `items.name` remains
-  the English base name.
+  `details_version` increments when new details arrive. The top-level
+  `locale` (actual client locale, e.g. `deDE`, `koKR`, `zhCN`) stores the name
+  under `items.names`; older companions without it fall back to the market
+  region. `items.name` remains the English base name, and `locale` on read
+  endpoints selects the display locale with English fallback.
 
 `TRADEPOST_WORKER=0` disables the in-process worker if you run it separately.
 
@@ -118,8 +119,9 @@ wins; older scans do not overwrite it. Cleanup runs periodically.
 `items` stores name, the per-locale `names` JSON map, quality, class, subclass,
 icon, item level, required level, bind type, inventory type, equip location,
 armor, damage, delay, vendor price, max stack, unique flag, set id, JSON
-`stats`, JSON `details`, and `details_version`/`details_updated`. CN markets
-also return `localized_name`; US/EU/KR/TW show English only.
+`stats`, JSON `details`, and `details_version`/`details_updated`. Read
+endpoints accept `locale` and display item names in that locale, falling back
+to English per item; `q` search matches all stored localized names.
 
 - `GET /v1/items` joins the latest prices to metadata and supports all filters
   above.

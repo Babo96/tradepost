@@ -9,6 +9,8 @@ local MAX_SCANS = 1
 function TP:ExportDB()
   TRADEPOST_EXPORT = TRADEPOST_EXPORT or {}
   TRADEPOST_EXPORT.version = 1
+  -- Actual client locale: item names in the local cache are in this language.
+  TRADEPOST_EXPORT.locale = (GetLocale and GetLocale()) or "enUS"
   TRADEPOST_EXPORT.scans = TRADEPOST_EXPORT.scans or {}
   while #TRADEPOST_EXPORT.scans > MAX_SCANS do
     table.remove(TRADEPOST_EXPORT.scans, 1)
@@ -17,6 +19,8 @@ function TP:ExportDB()
 end
 
 function TP:SaveExport()
+  TRADEPOST_EXPORT = TRADEPOST_EXPORT or {}
+  TRADEPOST_EXPORT.locale = (GetLocale and GetLocale()) or "enUS"
   local saver = (C_AddOns and C_AddOns.SaveAddOns) or SaveAddOns
   if type(saver) ~= "function" then
     self:Print(L["SaveAddOns is not available; export will be written on /reload"])

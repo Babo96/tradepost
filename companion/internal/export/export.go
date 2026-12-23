@@ -92,9 +92,9 @@ func (m Meta) Hash() string {
 	payload, err := json.Marshal(struct {
 		Version int  `json:"v"`
 		Meta    Meta `json:"meta"`
-	}{2, m})
+	}{3, m})
 	if err != nil {
-		payload = []byte(fmt.Sprintf("v2|%d|%s", m.ID, m.Name))
+		payload = []byte(fmt.Sprintf("v3|%d|%s", m.ID, m.Name))
 	}
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:8])
@@ -128,6 +128,7 @@ type Data struct {
 	Watch            map[string]WatchSet
 	Active           string
 	ActiveMarket     string
+	Locale           string
 	CompanionRequest int64
 }
 
@@ -164,6 +165,7 @@ func LoadData(path string) (Data, error) {
 		Watch:            loadWatch(L),
 		Active:           loadActive(L),
 		ActiveMarket:     loadActiveMarket(L),
+		Locale:           loadLocale(L),
 		CompanionRequest: loadCompanionRequest(L),
 	}
 	attachSources(data.Items, sources)
@@ -652,6 +654,14 @@ func loadCompanionRequest(L *lua.LState) int64 {
 		return 0
 	}
 	return int64(lua.LVAsNumber(exports.RawGetString("companionRequest")))
+}
+
+func loadLocale(L *lua.LState) string {
+	table, ok := L.GetGlobal("TRADEPOST_EXPORT").(*lua.LTable)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(lua.LVAsString(table.RawGetString("locale")))
 }
 
 func loadActive(L *lua.LState) string {
