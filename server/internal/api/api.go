@@ -84,6 +84,7 @@ func New(st store.Store) *Server {
 	s.mux.HandleFunc("GET /v1/items", s.handleItems)
 	s.mux.HandleFunc("GET /v1/facets", s.public(s.handleFacets, 30))
 	s.mux.HandleFunc("GET /v1/items/missing-details", s.handleMissingDetails)
+	s.mux.HandleFunc("GET /v1/items/missing-localized", s.handleMissingLocalized)
 	s.mux.HandleFunc("GET /v1/item/detail", s.handleItemDetail)
 	s.mux.HandleFunc("GET /v1/item/history", s.handleItemHistory)
 	s.mux.HandleFunc("GET /v1/item/markets", s.handleItemMarkets)
@@ -823,6 +824,7 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		Traits:        traits,
 		HasStats:      query.Get("has_stats") == "1",
 		Text:          text,
+		DungeonLoot:   query.Get("dungeon_loot") == "1" || strings.EqualFold(query.Get("dungeon_loot"), "true"),
 		Sort:          query.Get("sort"),
 		Dir:           direction,
 		Page:          parsePositive(query.Get("page"), 1),
@@ -937,6 +939,39 @@ func (s *Server) handleMissingDetails(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": ids,
 		"count": len(ids),
+	})
+}
+
+// handleMissingLocalized returns item IDs that lack a name in the requested
+// locale (or have no metadata details yet) so an admin client in that locale
+// can fetch them from its game client. Requires the companion bearer token.
+func (s *Server) handleMissingLocalized(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.authenticate(r); err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid token")
+		return
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("locale"))
+	locale := store.NormalizeItemLocale(raw)
+	if locale == "" {
+		locale = store.NormalizeDisplayLocale(raw)
+	}
+	if locale == "" {
+		writeError(w, http.StatusBadRequest, "invalid locale")
+		return
+	}
+	limit := parseLimit(r.URL.Query().Get("limit"), 20000, 50000)
+	ids, err := s.store.MissingLocalizedIDs(r.Context(), locale, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "missing localized failed")
+		return
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"locale": locale,
+		"items":  ids,
+		"count":  len(ids),
 	})
 }
 

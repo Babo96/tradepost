@@ -1297,6 +1297,22 @@ local function scanLoot()
   local zone = instanceName() or currentZone()
   local target = unitName("target")
   local source = target or instanceName() or zone
+  local note = ""
+  local inside = false
+  if type(IsInInstance) == "function" then
+    local ok, value = pcall(IsInInstance)
+    inside = ok and value and true or false
+  end
+  if type(GetInstanceInfo) == "function" then
+    local ok, name, instanceType = pcall(GetInstanceInfo)
+    if ok and type(name) == "string" and name ~= "" then
+      if instanceType == "party" or instanceType == "raid"
+        or (inside and (instanceType == nil or instanceType == "")) then
+        zone = clean(name, 120) or zone
+        note = "dungeon"
+      end
+    end
+  end
   if not source or source == "" then
     source = "Loot"
   end
@@ -1304,7 +1320,7 @@ local function scanLoot()
   for i = 1, count do
     local okLink, link = pcall(GetLootSlotLink, i)
     if okLink and type(link) == "string" and link ~= "" then
-      observe(link, "loot", source, zone, "")
+      observe(link, "loot", source, zone, note)
     end
   end
 end

@@ -394,6 +394,9 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	if text := strings.TrimSpace(q.Text); text != "" {
 		clauses = append(clauses, "i.details_text ILIKE '%' || "+next(text)+" || '%'")
 	}
+	if q.DungeonLoot {
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM item_sources s WHERE s.item_id = p.item_id AND s.kind = 'loot' AND lower(s.note) = 'dungeon')")
+	}
 	return strings.Join(clauses, " AND "), args
 }
 
@@ -701,6 +704,43 @@ func (p *Postgres) ItemMarkets(ctx context.Context, key string) ([]MarketPrice, 
 			return nil, err
 		}
 		result = append(result, price)
+	}
+	return result, rows.Err()
+}
+
+// MissingLocalizedIDs returns item IDs that do not yet have a name in the
+// requested locale (or have no detail metadata yet). English legacy rows with
+// a base name and no locale map are considered English.
+func (p *Postgres) MissingLocalizedIDs(ctx context.Context, locale string, limit int) ([]int64, error) {
+	if limit < 1 {
+		limit = 20000
+	}
+	if limit > 50000 {
+		limit = 50000
+	}
+	rows, err := p.pool.Query(ctx,
+		`SELECT item_id
+		 FROM items
+		 WHERE (
+		   (NOT (COALESCE(names, '{}'::jsonb) ? $1)
+		     AND NOT ($3 AND COALESCE(names, '{}'::jsonb) = '{}'::jsonb AND name <> ''))
+		   OR details IS NULL
+		 )
+		 ORDER BY item_id
+		 LIMIT $2`,
+		locale, limit, IsEnglishLocale(locale),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		result = append(result, id)
 	}
 	return result, rows.Err()
 }

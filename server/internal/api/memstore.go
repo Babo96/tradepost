@@ -542,6 +542,9 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		if !matchesFilters(meta, item, query) {
 			continue
 		}
+		if query.DungeonLoot && !hasDungeonLoot(m.sourcesForLocked(id)) {
+			continue
+		}
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
@@ -590,6 +593,9 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		if !matchesFilters(meta, store.SnapshotItem{}, query) {
 			continue
 		}
+		if query.DungeonLoot && !hasDungeonLoot(m.sourcesForLocked(id)) {
+			continue
+		}
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
@@ -630,6 +636,15 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		end = len(result)
 	}
 	return store.SearchPage{Items: result[start:end], Total: total}, nil
+}
+
+func hasDungeonLoot(sources []store.ItemSource) bool {
+	for _, source := range sources {
+		if strings.EqualFold(source.Kind, "loot") && strings.EqualFold(source.Note, "dungeon") {
+			return true
+		}
+	}
+	return false
 }
 
 func matchesFilters(meta store.ItemMeta, item store.SnapshotItem, query store.SearchQuery) bool {
@@ -1170,6 +1185,34 @@ func memFreshness(latest map[string]store.SnapshotItem, hist map[string]map[int6
 
 func memRound1(value float64) float64 {
 	return math.Round(value*10) / 10
+}
+
+func (m *MemStore) MissingLocalizedIDs(_ context.Context, locale string, limit int) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit < 1 {
+		limit = 20000
+	}
+	if limit > 50000 {
+		limit = 50000
+	}
+	english := store.IsEnglishLocale(locale)
+	ids := []int64{}
+	for id, meta := range m.items {
+		hasName := strings.TrimSpace(meta.Names[locale]) != ""
+		if !hasName && english && len(meta.Names) == 0 && strings.TrimSpace(meta.Name) != "" {
+			hasName = true
+		}
+		if hasName && len(meta.Details) > 0 {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	if len(ids) > limit {
+		ids = ids[:limit]
+	}
+	return ids, nil
 }
 
 func (m *MemStore) ItemDetail(_ context.Context, market, key, locale string) (store.ItemDetail, error) {

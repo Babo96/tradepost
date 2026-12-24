@@ -564,9 +564,24 @@ function TP:MetaCollect(id)
 end
 
 -- Rebuild TRADEPOST_META_QUEUE. Force mode starts a fresh pass over every id.
-function TP:MetaQueueBuild(force)
+-- explicitIDs optionally restricts the queue (admin missing-translation fetch).
+function TP:MetaQueueBuild(force, explicitIDs)
   local queue = TRADEPOST_META_QUEUE
-  local ids = collectIDs()
+  local ids
+  if type(explicitIDs) == "table" and #explicitIDs > 0 then
+    ids = {}
+    local seen = {}
+    for _, value in ipairs(explicitIDs) do
+      local id = tonumber(value)
+      if validID(id) and not seen[id] then
+        seen[id] = true
+        ids[#ids + 1] = id
+      end
+    end
+    table.sort(ids)
+  else
+    ids = collectIDs()
+  end
   queue.ids = ids
   queue.idsSet = {}
   for _, id in ipairs(ids) do
@@ -966,8 +981,9 @@ function TP:MetaDeferredPass()
   end
 end
 
--- Start/resume the backfill. Force starts a fresh pass over every known item.
-function TP:MetaStart(force, manual)
+-- Start/resume the backfill. Force starts a fresh pass over every known item;
+-- explicitIDs restricts a forced pass to those item IDs.
+function TP:MetaStart(force, manual, explicitIDs)
   if not self:CompanionReady() then
     self:Print(L["metadata sync needs the TradePost companion (not detected)."])
     return
@@ -1000,7 +1016,7 @@ function TP:MetaStart(force, manual)
     -- Explicit admin action: discard the pending batch and start over.
     TRADEPOST_META_BATCH = nil
     TRADEPOST_ITEM_DETAILS = {}
-    self:MetaQueueBuild(true)
+    self:MetaQueueBuild(true, explicitIDs)
   elseif not (TRADEPOST_META_QUEUE.ids and #TRADEPOST_META_QUEUE.ids > 0)
     or (TRADEPOST_META_QUEUE.index or 1) > (TRADEPOST_META_QUEUE.total or 0) then
     if TRADEPOST_META_BATCH and TRADEPOST_META_BATCH.seq then
@@ -1098,6 +1114,60 @@ function TP:MetaDetailCount()
     count = count + 1
   end
   return count
+end
+
+-- Ask the companion to refresh TRADEPOST_DATA.meta_ids for this client
+-- locale. The data addon is only re-read on /reload.
+function TP:MetaRequestMissingList()
+  if not self:CompanionReady() then
+    self:Print(L["metadata sync needs the TradePost companion (not detected)."])
+    return false
+  end
+  TRADEPOST_EXPORT = TRADEPOST_EXPORT or {}
+  TRADEPOST_EXPORT.metaRequest = {
+    locale = (GetLocale and GetLocale()) or "enUS",
+    at = time(),
+  }
+  self:SaveExport()
+  if self.ScheduleExportRetry then
+    self:ScheduleExportRetry()
+  end
+  self:Print(L["requested missing item list from companion; wait a few seconds, then /reload and run /tradepost meta missing again"])
+  return true
+end
+
+-- Admin fetch for items the server has no name/detail metadata for in this
+-- client's locale. IDs arrive through TRADEPOST_DATA.meta_ids (data addon).
+function TP:MetaStartMissing(refresh)
+  if not self:CompanionReady() then
+    self:Print(L["metadata sync needs the TradePost companion (not detected)."])
+    return
+  end
+  if not (self.config and self.config.adminFullSync) then
+    self:Print(L["admin full metadata sync is disabled. Enable it in /tradepost settings under Advanced / Admin first."])
+    return
+  end
+  if refresh then
+    self:MetaRequestMissingList()
+    return
+  end
+  local data = rawget(_G, "TRADEPOST_DATA")
+  local ids = {}
+  local seen = {}
+  for _, value in ipairs((data and data.meta_ids) or {}) do
+    local id = tonumber(value)
+    if validID(id) and not seen[id] then
+      seen[id] = true
+      ids[#ids + 1] = id
+    end
+  end
+  if #ids == 0 then
+    self:Print(L["no missing items returned by the companion; refreshing the list; wait a few seconds, then /reload and run /tradepost meta missing again"])
+    self:MetaRequestMissingList()
+    return
+  end
+  self:Print(string.format(L["queued %d missing item(s) for this locale"], #ids))
+  self:MetaStart(true, true, ids)
 end
 
 function TP:MetaStatusText()

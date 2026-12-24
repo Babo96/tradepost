@@ -106,3 +106,31 @@ func TestCoverageParses(t *testing.T) {
 		t.Fatalf("unexpected metadata: %+v", result.Metadata)
 	}
 }
+
+func TestMissingLocalizedParsesIDs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/items/missing-localized" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if got := r.URL.Query().Get("locale"); got != "deDE" {
+			t.Errorf("locale = %q", got)
+		}
+		if got := r.URL.Query().Get("limit"); got != "50000" {
+			t.Errorf("limit = %q", got)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer secret" {
+			t.Errorf("authorization = %q", got)
+		}
+		_, _ = w.Write([]byte(`{"locale":"deDE","items":[2589,12345],"count":2}`))
+	}))
+	defer server.Close()
+
+	client := New(server.URL, "secret")
+	ids, err := client.MissingLocalized(context.Background(), "deDE", 50000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != 2589 || ids[1] != 12345 {
+		t.Fatalf("ids = %v", ids)
+	}
+}

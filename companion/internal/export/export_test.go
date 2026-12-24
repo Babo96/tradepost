@@ -254,6 +254,22 @@ func TestLoadDataLocale(t *testing.T) {
 	}
 }
 
+func TestLoadDataMetaRequest(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "TradePost.lua")
+	data := `TRADEPOST_EXPORT = { metaRequest = { locale = "deDE", at = 1794947776 } }`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.MetaRequest == nil || loaded.MetaRequest.Locale != "deDE" || loaded.MetaRequest.At != 1794947776 {
+		t.Fatalf("unexpected meta request: %+v", loaded.MetaRequest)
+	}
+}
+
 func TestLoadDataAuthWatch(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "TradePost.lua")

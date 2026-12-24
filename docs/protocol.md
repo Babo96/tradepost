@@ -1,6 +1,6 @@
 # Companion ↔ game protocol
 
-Current as of TradePost **v0.5.3**. This document describes how the addon and
+Current as of TradePost **v0.5.4**. This document describes how the addon and
 the local companion exchange data. It is the technical counterpart to the
 player-facing [README](../README.md) and [architecture](architecture.md).
 
@@ -35,9 +35,10 @@ so scans, batches and requests eventually reach the companion without
 | `TRADEPOST_EXPORT.scans` | one compact scan record: `market|unix|key,price,qty,listings;...` |
 | `TRADEPOST_EXPORT.companionRequest` | one-time reload request: "refresh the status flag" |
 | `TRADEPOST_EXPORT.ringRequest` | `{ market, at }`: force a full ring snapshot |
+| `TRADEPOST_EXPORT.metaRequest` | `{ locale, at }`: ask the companion to refresh the missing-localized item list in `TradePost_Data.meta_ids` |
 | `TRADEPOST_EXPORT.locale` | client `GetLocale()` (e.g. `enUS`, `deDE`, `zhCN`, `koKR`) used to store item names under the sender's locale |
 | `TRADEPOST_ITEMS` | compact item cache: `"name\ticon\tclass\tsubclass\tquality\tvendor_sell"` (6 fields; old 5-field entries accepted with vendor sell 0); names are in the client locale |
-| `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote\tprice"` entries (vendor/quest/craft/loot/other; vendor price in copper; max 8 per item; old 4-field entries accepted) |
+| `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote\tprice"` entries (vendor/quest/craft/loot/other; vendor price in copper; loot inside party/raid instances uses `note = "dungeon"`; max 8 per item; old 4-field entries accepted) |
 | `TRADEPOST_ITEM_DETAILS` | full tooltip lines + stats: admin backfill for all items, and automatically collected for observed non-auction source items |
 | `TRADEPOST_META_BATCH` | current 500-item metadata batch |
 | `TRADEPOST_AUTH` | login-code request (`seq`, `character`, `market`) |
@@ -65,8 +66,8 @@ TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
   heartbeat = 1795163048,
-  addon_latest = "0.5.3",
-  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.3",
+  addon_latest = "0.5.4",
+  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.4",
 }
 ```
 
@@ -118,6 +119,8 @@ The full baseline for every known market:
 ```lua
 TRADEPOST_DATA = {
   schema = 1,
+  -- admin: item IDs missing a name for this client's locale (or details)
+  meta_ids = { 2589, 12345 },
   markets = {
     ["eu:pve:horde"] = {
       version = 17,
@@ -135,6 +138,10 @@ TRADEPOST_DATA = {
 - It is a baseline, not a live feed; the live ring carries the 5-minute data.
 - The addon merges it into its central lookup and uses it before the first ring
   window.
+- `meta_ids` lists item IDs the server still lacks for the client locale (and
+  metadata details). The companion refreshes it at data-addon writes and on a
+  `TRADEPOST_EXPORT.metaRequest` from `/tradepost meta missing refresh`; the
+  addon reads it after `/reload` for `/tradepost meta missing`.
 
 ### Live ring (`TradePost_Data_XX`)
 
@@ -241,7 +248,7 @@ gzip JSON:
   "scans": [{
     "market": "eu:pve:horde",
     "scanned_at": 1795162000,
-    "client_version": "0.5.3",
+    "client_version": "0.5.4",
     "items": [{"k": "i:2589", "p": 125, "q": 20, "n": 3}]
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,

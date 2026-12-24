@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -182,6 +183,36 @@ func (c *Client) Ingest(ctx context.Context, scans []IngestScan, meta []IngestMe
 		return IngestResponse{}, err
 	}
 	return result, nil
+}
+
+// MissingLocalized returns item IDs the server does not yet have a name for
+// in the given client locale (or that still lack detail metadata).
+func (c *Client) MissingLocalized(ctx context.Context, locale string, limit int) ([]int64, error) {
+	if limit < 1 {
+		limit = 20000
+	}
+	endpoint := c.BaseURL + "/v1/items/missing-localized?locale=" + url.QueryEscape(locale) +
+		"&limit=" + strconv.Itoa(limit)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, responseError(resp)
+	}
+	var result struct {
+		Items []int64 `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return result.Items, nil
 }
 
 func (c *Client) LoginCode(ctx context.Context, character string) (AuthCodeResponse, error) {

@@ -25,7 +25,7 @@ import (
 	"github.com/babo96/tradepost/companion/internal/wow"
 )
 
-var version = "0.5.3"
+var version = "0.5.4"
 
 func main() {
 	setupLogging()

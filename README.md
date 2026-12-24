@@ -60,7 +60,8 @@ pooled together.
 - **Localized item names** — the website shows item names in your browser's
   language across WoW locales (contributed by players' clients), falling back
   to English; a header selector overrides the browser language. The site UI
-  speaks English, German and Simplified Chinese.
+  speaks English, German and Simplified Chinese, and can filter for dungeon
+  loot drops.
 
 **On the website** ([tradepost.b4b0.de](https://tradepost.b4b0.de/))
 

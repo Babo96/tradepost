@@ -32,14 +32,15 @@ func TestWriteDataAddon(t *testing.T) {
 			{Key: "i:2589", Price: 1234, Quantity: 50, Listings: 2, Scanned: 1794947776},
 		},
 	}
-	if err := WriteDataAddon(wowDir, []api.Snapshot{snapshot}); err != nil {
+	if err := WriteDataAddon(wowDir, []api.Snapshot{snapshot}, []int64{2589, 12345}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(wow.DataAddonPath(wowDir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `["eu:pve:horde"]`) || !strings.Contains(string(data), `k = "i:2589"`) {
+	if !strings.Contains(string(data), `["eu:pve:horde"]`) || !strings.Contains(string(data), `k = "i:2589"`) ||
+		!strings.Contains(string(data), `meta_ids = {`) || !strings.Contains(string(data), `2589,`) {
 		t.Fatalf("unexpected data addon:\n%s", data)
 	}
 }

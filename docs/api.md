@@ -41,10 +41,11 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
 `trait=KEY[:MIN[:MAX]],...`, `min_bag_slots`, `max_bag_slots`,
 `restores=mana|health` (comma list allowed), `min_mana`, `max_mana`,
-`min_health`, `max_health`, `text` (max 100 chars), `sort`, `dir`, `page`,
-`limit` (max 200), and `locale` (WoW locale like `deDE` or browser tag like
-`de-DE`; item names fall back to English per item). `q` matches the English
-name and every stored localized name.
+`min_health`, `max_health`, `text` (max 100 chars), `dungeon_loot=1` (items with
+a `kind:"loot"`, `note:"dungeon"` source captured inside a dungeon/raid), `sort`,
+`dir`, `page`, `limit` (max 200), and `locale` (WoW locale like `deDE` or
+browser tag like `de-DE`; item names fall back to English per item). `q`
+matches the English name and every stored localized name.
 
 `trait` filters are numeric and ANDed across segments, with the same
 `KEY`, `KEY:MIN`, `KEY::MAX`, `KEY:MIN:MAX` syntax as `stats`. Trait keys are
@@ -62,7 +63,8 @@ Results include `on_auction` (boolean), `vendor_price` (int64 copper; vendor
 sell price / what a vendor pays, optional), optional `traits` (same object as
 item metadata) and optional `sources` entries
 (`kind`, `name`, `zone`, `note`, optional `price` in copper — vendor buy price
-for `kind:"vendor"`). Non-auction items that have source hints are returned
+for `kind:"vendor"`; loot observed inside party/raid instances sets
+`note:"dungeon"`). Non-auction items that have source hints are returned
 with `on_auction=false`, `price/quantity/listings/scanned = 0` and a synthetic
 key `i:<id>`; they are omitted by `min_price`/`max_price` and `in_stock=1`
 filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
@@ -89,6 +91,19 @@ Existing data is migrated at startup: legacy CJK names are moved into
 `names.zhCN`, and canonical `items.name` values that only duplicate a
 non-English localization are cleared so non-English names cannot masquerade as
 English.
+
+### Fetching missing localized metadata (admin)
+
+`GET /v1/items/missing-localized?locale=deDE&limit=20000` (companion bearer
+token) returns `{locale,items:[ids],count}`: item IDs that have no name under
+that locale yet, or that still lack detail metadata (`details IS NULL`).
+Legacy English rows with `names = {}` and a non-empty base name count as
+English. Companion `0.5.4+` fetches this list for its client locale while
+writing `TradePost_Data`; the data addon carries `meta_ids`, and the addon
+admin command `/tradepost meta missing [refresh]` queues those IDs for
+in-game `C_Item`/tooltip collection in the admin client's locale. Uploaded
+names land in `items.names[locale]`; the target list shrinks on the next
+fetch. Requests without a token return `401`; invalid locales return `400`.
 
 ### Item traits
 
@@ -290,7 +305,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.3"}
+   "items": 12000, "client_version": "0.5.4"}
 ]
 ```
 

@@ -39,6 +39,7 @@ session cookie.
 | `GET` | `/v1/snapshot/{market}/data-addon.zip` | full `TradePost_Data` zip |
 | `GET` | `/v1/items` | filtered, paged item search |
 | `GET` | `/v1/items/missing-details` | item IDs that still need tooltip metadata |
+| `GET` | `/v1/items/missing-localized` | item IDs missing a name/details for a locale (companion bearer) |
 | `GET` | `/v1/item/detail` | metadata + latest price for one item key |
 | `GET` | `/v1/item/history` | 12 h 1-minute, 7 d 15-minute, or hourly history |
 | `GET` | `/v1/item/markets` | latest price per market for a key |
@@ -126,6 +127,12 @@ to English per item; `q` search matches all stored localized names.
 - `GET /v1/items` joins the latest prices to metadata and supports all filters
   above.
 - `GET /v1/item/detail` returns metadata plus latest price/quantity/listings.
+- `GET /v1/items/missing-localized?locale=deDE&limit=20000` requires the
+  companion bearer token and returns item IDs without a name in that locale or
+  without detail metadata; the companion embeds this list in
+  `TradePost_Data.meta_ids` for admin in-game backfill.
+- `dungeon_loot=1` on `/v1/items` keeps items with a `loot` source marked
+  `note:"dungeon"` (looted inside a party/raid instance).
 - `GET /v1/items/missing-details?market=...&limit=500&force=0` returns item IDs
   that still need details, including rows that only contain the client's
   "Retrieving item information" placeholder; `force=1` returns every known item

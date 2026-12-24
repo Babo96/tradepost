@@ -1698,12 +1698,16 @@
   addDict("de", {
     "Your": "Deine",
     "coverage": "Abdeckung",
-    "Market coverage": "Marktabdeckung"
+    "Market coverage": "Marktabdeckung",
+    "Dungeon loot": "Dungeon-Beute",
+    "Where to get it": "Woher bekommt man es"
   });
   addDict("zh", {
     "Type": "输入",
     "coverage": "覆盖情况",
-    "Market coverage": "市场覆盖情况"
+    "Market coverage": "市场覆盖情况",
+    "Dungeon loot": "地下城掉落",
+    "Where to get it": "获取途径"
   });
 
   const LOCALES = [

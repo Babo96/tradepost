@@ -89,6 +89,7 @@ type Service struct {
 	active24          int
 	online            bool
 	dataAddonAt       time.Time
+	lastMetaRequestAt int64
 	watch             []string
 	watchAt           int64
 	lastUploadError   string
@@ -179,6 +180,19 @@ func (s *Service) Sync(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 	return err
+}
+
+func localeForMarket(market string) string {
+	switch {
+	case strings.HasPrefix(market, "cn:"):
+		return "zhCN"
+	case strings.HasPrefix(market, "tw:"):
+		return "zhTW"
+	case strings.HasPrefix(market, "kr:"):
+		return "koKR"
+	default:
+		return "enUS"
+	}
 }
 
 func (s *Service) sync(ctx context.Context) error {
@@ -395,8 +409,34 @@ func (s *Service) sync(ctx context.Context) error {
 	// The data addon is a login-time baseline; the live ring carries updates.
 	// Refresh it on startup, every 30 minutes, or when a reload request asks
 	// for it, instead of rewriting ~700 KB every sync.
-	if s.dataAddonAt.IsZero() || time.Since(s.dataAddonAt) >= 30*time.Minute {
-		if err := addon.WriteDataAddon(s.cfg.WowDir, snapshots); err != nil {
+	needDataAddon := s.dataAddonAt.IsZero() || time.Since(s.dataAddonAt) >= 30*time.Minute
+	requestedLocale := ""
+	if data.MetaRequest != nil && data.MetaRequest.At > s.lastMetaRequestAt {
+		s.lastMetaRequestAt = data.MetaRequest.At
+		needDataAddon = true
+		requestedLocale = data.MetaRequest.Locale
+	}
+	if needDataAddon {
+		metaLocale := strings.TrimSpace(requestedLocale)
+		if metaLocale == "" {
+			metaLocale = strings.TrimSpace(data.Locale)
+		}
+		if metaLocale == "" {
+			metaLocale = localeForMarket(data.ActiveMarket)
+			if data.ActiveMarket == "" {
+				metaLocale = localeForMarket(s.cfg.Market)
+			}
+		}
+		missingIDs := []int64{}
+		if metaLocale != "" {
+			ids, err := s.client.MissingLocalized(ctx, metaLocale, 50000)
+			if err != nil {
+				log.Printf("missing localized list: %v", err)
+			} else {
+				missingIDs = ids
+			}
+		}
+		if err := addon.WriteDataAddon(s.cfg.WowDir, snapshots, missingIDs); err != nil {
 			return fmt.Errorf("write data addon: %w", err)
 		}
 		s.dataAddonAt = time.Now()

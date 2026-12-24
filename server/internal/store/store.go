@@ -156,6 +156,7 @@ type SearchQuery struct {
 	Traits        []StatFilter
 	HasStats      bool
 	Text          string
+	DungeonLoot   bool
 	Sort          string
 	Dir           string
 	Page          int
@@ -503,6 +504,7 @@ type Store interface {
 	SearchItems(ctx context.Context, market string, query SearchQuery) (SearchPage, error)
 	Facets(ctx context.Context, market string) (Facets, error)
 	MissingItemDetails(ctx context.Context, market string, force bool, limit int) ([]int64, error)
+	MissingLocalizedIDs(ctx context.Context, locale string, limit int) ([]int64, error)
 	ItemDetail(ctx context.Context, market, key, locale string) (ItemDetail, error)
 	ItemHistory(ctx context.Context, market, key string, limit int, locale string) (History, error)
 	HistoryPoints(ctx context.Context, market, key, resolution string, since time.Time, limit int, locale string) (History, error)

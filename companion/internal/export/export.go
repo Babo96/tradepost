@@ -118,6 +118,13 @@ type RingRequest struct {
 	At     int64
 }
 
+// MetaRequest asks the companion to refresh the data addon's missing item ID
+// list for the addon's current client locale.
+type MetaRequest struct {
+	Locale string
+	At     int64
+}
+
 type Data struct {
 	Scans            []Scan
 	Items            []Meta
@@ -125,6 +132,7 @@ type Data struct {
 	MetaBatch        *MetaBatch
 	Auth             *AuthRequest
 	RingRequest      *RingRequest
+	MetaRequest      *MetaRequest
 	Watch            map[string]WatchSet
 	Active           string
 	ActiveMarket     string
@@ -162,6 +170,7 @@ func LoadData(path string) (Data, error) {
 		MetaBatch:        loadMetaBatch(L),
 		Auth:             loadAuth(L),
 		RingRequest:      loadRingRequest(L),
+		MetaRequest:      loadMetaRequest(L),
 		Watch:            loadWatch(L),
 		Active:           loadActive(L),
 		ActiveMarket:     loadActiveMarket(L),
@@ -640,6 +649,25 @@ func loadRingRequest(L *lua.LState) *RingRequest {
 	}
 	request := &RingRequest{
 		Market: lua.LVAsString(table.RawGetString("market")),
+		At:     int64(lua.LVAsNumber(table.RawGetString("at"))),
+	}
+	if request.At <= 0 {
+		return nil
+	}
+	return request
+}
+
+func loadMetaRequest(L *lua.LState) *MetaRequest {
+	exports, ok := L.GetGlobal("TRADEPOST_EXPORT").(*lua.LTable)
+	if !ok {
+		return nil
+	}
+	table, ok := exports.RawGetString("metaRequest").(*lua.LTable)
+	if !ok {
+		return nil
+	}
+	request := &MetaRequest{
+		Locale: strings.TrimSpace(lua.LVAsString(table.RawGetString("locale"))),
 		At:     int64(lua.LVAsNumber(table.RawGetString("at"))),
 	}
 	if request.At <= 0 {

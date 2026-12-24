@@ -625,6 +625,14 @@ local de = {
     "Batches benötigen eine Companion-Bestätigung über TradePost_Ack_00..15; neu installierte Ack-Addons werden erst nach einem Client-Neustart erkannt",
   ["last full pass completed; use /tradepost meta force to requeue every item"] =
     "letzter vollständiger Durchgang abgeschlossen; nutze /tradepost meta force, um jeden Gegenstand erneut einzureihen",
+  ["  /tradepost meta missing [refresh]  fetch metadata/names missing for this client locale (admin)"] =
+    "  /tradepost meta missing [refresh]  fehlende Metadaten/Namen für diese Client-Sprache abrufen (Admin)",
+  ["requested missing item list from companion; wait a few seconds, then /reload and run /tradepost meta missing again"] =
+    "fehlende Gegenstandsliste vom Companion angefordert; warte ein paar Sekunden, dann /reload und erneut /tradepost meta missing ausführen",
+  ["no missing items returned by the companion; refreshing the list; wait a few seconds, then /reload and run /tradepost meta missing again"] =
+    "keine fehlenden Gegenstände vom Companion erhalten; Liste wird aktualisiert; warte ein paar Sekunden, dann /reload und erneut /tradepost meta missing ausführen",
+  ["queued %d missing item(s) for this locale"] =
+    "%d fehlende Gegenstände für diese Sprache eingereiht",
 }
 
 -- Simplified Chinese (zhCN). Same key set as the German table above.
@@ -1241,6 +1249,14 @@ local zh = {
     "批次需要伴侣程序通过 TradePost_Ack_00..15 确认；新安装的确认插件仅在客户端重启后才会被发现",
   ["last full pass completed; use /tradepost meta force to requeue every item"] =
     "上次完整遍历已完成；使用 /tradepost meta force 将每个物品重新排队",
+  ["  /tradepost meta missing [refresh]  fetch metadata/names missing for this client locale (admin)"] =
+    "  /tradepost meta missing [refresh]  为此客户端语言获取缺失的元数据/名称（管理员）",
+  ["requested missing item list from companion; wait a few seconds, then /reload and run /tradepost meta missing again"] =
+    "已向配套程序请求缺失物品列表；请等待几秒，然后 /reload 并再次运行 /tradepost meta missing",
+  ["no missing items returned by the companion; refreshing the list; wait a few seconds, then /reload and run /tradepost meta missing again"] =
+    "配套程序未返回缺失物品；正在刷新列表；请等待几秒，然后 /reload 并再次运行 /tradepost meta missing",
+  ["queued %d missing item(s) for this locale"] =
+    "已为此语言排队 %d 件缺失物品",
 }
 
 local function fallback(_, key)

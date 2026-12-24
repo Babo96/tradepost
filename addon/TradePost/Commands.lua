@@ -108,6 +108,7 @@ function TP:PrintHelp()
   self:Print(L["  /tradepost bridgetest [id]  original vs current Auctionator price"])
   self:Print(L["  /tradepost export [clear/save/local] buffer status / flush / local test"])
   self:Print(L["  /tradepost meta status|start|stop|force|enable|disable  full item metadata backfill (admin)"])
+  self:Print(L["  /tradepost meta missing [refresh]  fetch metadata/names missing for this client locale (admin)"])
   self:Print(L["  /tradepost clear            clear local prices for this market"])
   self:Print(L["  /tradepost debug            toggle debug output"])
   self:Print(L["  /tradepost lasterror        show the last caught error"])
@@ -411,6 +412,9 @@ SlashCmdList["TRADEPOST"] = function(msg)
       TP:MetaStop()
     elseif sub == "force" then
       TP:MetaStart(true)
+    elseif sub == "missing" then
+      local arg = string.match(rest or "", "^%S+%s*(%S*)")
+      TP:MetaStartMissing(arg == "refresh")
     else
       TP:MetaStatus()
     end
