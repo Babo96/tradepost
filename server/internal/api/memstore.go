@@ -542,7 +542,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		if !matchesFilters(meta, item, query) {
 			continue
 		}
-		if query.DungeonLoot && !hasDungeonLoot(m.sourcesForLocked(id)) {
+		if query.Dungeon != "" && !hasDungeonLoot(m.sourcesForLocked(id), query.Dungeon) {
 			continue
 		}
 		result = append(result, store.SearchResult{
@@ -593,7 +593,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		if !matchesFilters(meta, store.SnapshotItem{}, query) {
 			continue
 		}
-		if query.DungeonLoot && !hasDungeonLoot(m.sourcesForLocked(id)) {
+		if query.Dungeon != "" && !hasDungeonLoot(m.sourcesForLocked(id), query.Dungeon) {
 			continue
 		}
 		result = append(result, store.SearchResult{
@@ -638,9 +638,15 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 	return store.SearchPage{Items: result[start:end], Total: total}, nil
 }
 
-func hasDungeonLoot(sources []store.ItemSource) bool {
+func hasDungeonLoot(sources []store.ItemSource, dungeon string) bool {
+	dungeon = strings.TrimSpace(dungeon)
+	if dungeon == "" {
+		return true
+	}
 	for _, source := range sources {
-		if strings.EqualFold(source.Kind, "loot") && strings.EqualFold(source.Note, "dungeon") {
+		if strings.EqualFold(source.Kind, "loot") &&
+			strings.EqualFold(source.Note, "dungeon") &&
+			strings.EqualFold(strings.TrimSpace(source.Zone), dungeon) {
 			return true
 		}
 	}
@@ -872,8 +878,9 @@ func (m *MemStore) Facets(_ context.Context, market string) (store.Facets, error
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	result := store.Facets{Market: market, Classes: []store.ClassFacet{}}
+	result := store.Facets{Market: market, Classes: []store.ClassFacet{}, Dungeons: []string{}}
 	byClass := map[int]map[int]bool{}
+	candidateIDs := map[int64]bool{}
 	add := func(id int64) {
 		meta, ok := m.items[id]
 		if !ok || meta.ClassID < 0 || meta.SubclassID < 0 {
@@ -890,14 +897,29 @@ func (m *MemStore) Facets(_ context.Context, market string) (store.Facets, error
 	for key := range m.markets[market] {
 		id := store.ItemID(key)
 		priced[id] = true
+		candidateIDs[id] = true
 		add(id)
 	}
 	for id := range m.sources {
 		if priced[id] || len(m.sources[id]) == 0 {
 			continue
 		}
+		candidateIDs[id] = true
 		add(id)
 	}
+	dungeonSet := map[string]bool{}
+	for id := range candidateIDs {
+		for _, source := range m.sources[id] {
+			if strings.EqualFold(source.Kind, "loot") && strings.EqualFold(source.Note, "dungeon") &&
+				strings.TrimSpace(source.Zone) != "" {
+				dungeonSet[strings.TrimSpace(source.Zone)] = true
+			}
+		}
+	}
+	for zone := range dungeonSet {
+		result.Dungeons = append(result.Dungeons, zone)
+	}
+	sort.Strings(result.Dungeons)
 	classes := make([]int, 0, len(byClass))
 	for classID := range byClass {
 		classes = append(classes, classID)

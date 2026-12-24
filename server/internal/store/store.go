@@ -156,7 +156,7 @@ type SearchQuery struct {
 	Traits        []StatFilter
 	HasStats      bool
 	Text          string
-	DungeonLoot   bool
+	Dungeon       string
 	Sort          string
 	Dir           string
 	Page          int

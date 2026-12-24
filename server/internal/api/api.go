@@ -789,6 +789,11 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "text too long")
 		return
 	}
+	dungeon := strings.TrimSpace(query.Get("dungeon"))
+	if len(dungeon) > 120 || hasControl(dungeon) {
+		writeError(w, http.StatusBadRequest, "invalid dungeon")
+		return
+	}
 
 	var onAuction *bool
 	if raw := strings.ToLower(strings.TrimSpace(query.Get("on_auction"))); raw != "" {
@@ -824,7 +829,7 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		Traits:        traits,
 		HasStats:      query.Get("has_stats") == "1",
 		Text:          text,
-		DungeonLoot:   query.Get("dungeon_loot") == "1" || strings.EqualFold(query.Get("dungeon_loot"), "true"),
+		Dungeon:       dungeon,
 		Sort:          query.Get("sort"),
 		Dir:           direction,
 		Page:          parsePositive(query.Get("page"), 1),

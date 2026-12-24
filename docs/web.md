@@ -43,7 +43,8 @@ CurseForge/WoWUI or manual installs.
   falling back to English when that translation is not available yet.
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`),
-  **Dungeon loot** (items observed dropping inside party/raid instances),
+  **Dungeon / raid** (pick a specific dungeon/raid name observed from
+  party/raid instance loot),
   structured stats/resistances, and **Item properties**: bag slots, what an
   item restores (mana or health) with an amount range, and tooltip text. The
   single Class picker mirrors the in-game
@@ -162,7 +163,7 @@ GET /v1/items?market=eu:pve:horde&has_stats=1&in_stock=1&sort=price&dir=asc
 GET /v1/item/detail?market=eu:pve:horde&key=i:2589&locale=deDE
 GET /v1/items/missing-details?market=eu:pve:horde&limit=500&force=0
 GET /v1/items/missing-localized?locale=deDE&limit=20000
-GET /v1/items?market=eu:pve:horde&dungeon_loot=1&locale=deDE
+GET /v1/items?market=eu:pve:horde&dungeon=Deadmines&locale=deDE
 GET /v1/item/history?market=eu:pve:horde&key=i:2589&range=12h
 GET /v1/item/markets?key=i:2589
 GET /v1/live
@@ -183,8 +184,10 @@ website passes the browser's locale with every item request.
 
 `/v1/facets?market=<market>` returns the class/subclass IDs that have at least
 one displayable item in that market as
-`{market,classes:[{class_id,subclasses:[...]}]}`. The website uses it to hide
-empty classes/subclasses in the Class picker.
+`{market,classes:[{class_id,subclasses:[...]}],dungeons:[...]}`. `dungeons`
+lists distinct `zone` names from marked dungeon/raid loot sources for that
+market. The website uses it to hide empty classes/subclasses in the Class
+picker and to populate the **Dungeon / raid** picker.
 
 Filters:
 
@@ -197,7 +200,7 @@ Filters:
 | `min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level` | numeric ranges |
 | `min_price`, `max_price` | copper |
 | `in_stock=1` | quantity > 0 |
-| `dungeon_loot=1` | has a `loot` source marked with `note: "dungeon"` (looted inside a dungeon/raid instance) |
+| `dungeon` | dungeon/raid zone name; keeps items with a `loot` source marked `note:"dungeon"` in that zone |
 | `stats` | comma-separated `KEY[:MIN[:MAX]]`, ANDed |
 | `has_stats=1` | non-empty stats object |
 | `min_bag_slots`, `max_bag_slots` | bag capacity range |

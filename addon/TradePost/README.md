@@ -316,7 +316,8 @@ companion. Existing `meta_ids` can be queued directly with `/tradepost meta
 missing` after `/reload`.
 
 Loot observed inside a party/raid dungeon or raid instance is recorded with
-`note = "dungeon"`, enabling the website's **Dungeon loot** filter.
+`note = "dungeon"` and the instance name as zone, enabling the website's
+**Dungeon / raid** picker (specific dungeon/raid filter).
 
 ## Data addon
 

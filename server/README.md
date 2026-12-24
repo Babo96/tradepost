@@ -131,8 +131,9 @@ to English per item; `q` search matches all stored localized names.
   companion bearer token and returns item IDs without a name in that locale or
   without detail metadata; the companion embeds this list in
   `TradePost_Data.meta_ids` for admin in-game backfill.
-- `dungeon_loot=1` on `/v1/items` keeps items with a `loot` source marked
-  `note:"dungeon"` (looted inside a party/raid instance).
+- `dungeon=<zone>` on `/v1/items` keeps items with a `loot` source marked
+  `note:"dungeon"` in that dungeon/raid zone; `/v1/facets` lists those zones
+  under `dungeons` for the website picker.
 - `GET /v1/items/missing-details?market=...&limit=500&force=0` returns item IDs
   that still need details, including rows that only contain the client's
   "Retrieving item information" placeholder; `force=1` returns every known item

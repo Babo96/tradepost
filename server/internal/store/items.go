@@ -394,8 +394,9 @@ func searchWhere(market string, q SearchQuery) (string, []any) {
 	if text := strings.TrimSpace(q.Text); text != "" {
 		clauses = append(clauses, "i.details_text ILIKE '%' || "+next(text)+" || '%'")
 	}
-	if q.DungeonLoot {
-		clauses = append(clauses, "EXISTS (SELECT 1 FROM item_sources s WHERE s.item_id = p.item_id AND s.kind = 'loot' AND lower(s.note) = 'dungeon')")
+	if dungeon := strings.TrimSpace(q.Dungeon); dungeon != "" {
+		placeholder := next(dungeon)
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM item_sources s WHERE s.item_id = p.item_id AND s.kind = 'loot' AND lower(s.note) = 'dungeon' AND lower(btrim(s.zone)) = lower(btrim("+placeholder+")))")
 	}
 	return strings.Join(clauses, " AND "), args
 }

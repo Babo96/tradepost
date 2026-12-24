@@ -1700,6 +1700,7 @@
     "coverage": "Abdeckung",
     "Market coverage": "Marktabdeckung",
     "Dungeon loot": "Dungeon-Beute",
+    "Dungeon / raid": "Dungeon / Raid",
     "Where to get it": "Woher bekommt man es"
   });
   addDict("zh", {
@@ -1707,6 +1708,7 @@
     "coverage": "覆盖情况",
     "Market coverage": "市场覆盖情况",
     "Dungeon loot": "地下城掉落",
+    "Dungeon / raid": "地下城 / 团队副本",
     "Where to get it": "获取途径"
   });
 

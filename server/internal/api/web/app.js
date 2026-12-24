@@ -148,6 +148,8 @@ const state = {
   subclassID: "",
   facets: null,
   facetsMarket: "",
+  dungeons: [],
+  dungeonsMarket: "",
 };
 
 const detailCache = new Map();
@@ -1955,7 +1957,7 @@ function sortDir() {
 const URL_FILTER_KEYS = [
   "q", "quality", "class_id", "subclass_id", "min_ilvl", "max_ilvl",
   "min_req", "max_req", "min_price", "max_price", "in_stock", "has_stats",
-  "on_auction", "dungeon_loot", "stat", "min_stat", "max_stat", "min_bag_slots", "max_bag_slots",
+  "on_auction", "dungeon", "stat", "min_stat", "max_stat", "min_bag_slots", "max_bag_slots",
   "restores", "min_mana", "max_mana", "min_health", "max_health", "text",
   "sort", "dir", "page", "market",
 ];
@@ -1995,7 +1997,7 @@ function shareParams() {
 
   if ($("#in-stock").checked) params.set("in_stock", "1");
   if ($("#on-auction").value !== "") params.set("on_auction", $("#on-auction").value);
-  if ($("#dungeon-loot").checked) params.set("dungeon_loot", "1");
+  if ($("#dungeon").value) params.set("dungeon", $("#dungeon").value);
   if ($("#has-stats").checked) params.set("has_stats", "1");
 
   for (const selector of ["#min-bag-slots", "#max-bag-slots"]) {
@@ -2135,8 +2137,18 @@ function applyShareParams(params) {
 
   const truthy = (value) => value === "1" || value === "true";
   $("#in-stock").checked = truthy(params.get("in_stock"));
-  $("#dungeon-loot").checked = truthy(params.get("dungeon_loot"));
   $("#has-stats").checked = truthy(params.get("has_stats"));
+  const dungeonSelect = $("#dungeon");
+  const linkedDungeon = (params.get("dungeon") || "").trim();
+  if (linkedDungeon) {
+    if (![...dungeonSelect.options].some((option) => option.value === linkedDungeon)) {
+      const option = document.createElement("option");
+      option.value = linkedDungeon;
+      option.textContent = linkedDungeon;
+      dungeonSelect.append(option);
+    }
+    dungeonSelect.value = linkedDungeon;
+  }
   const onAuction = (params.get("on_auction") || "").trim();
   $("#on-auction").value = onAuction === "1" || onAuction === "true" ? "1"
     : onAuction === "0" || onAuction === "false" ? "0"
@@ -2277,7 +2289,8 @@ function currentParams() {
   if ($("#in-stock").checked) params.in_stock = "1";
   const onAuction = $("#on-auction").value;
   if (onAuction === "1" || onAuction === "0") params.on_auction = onAuction;
-  if ($("#dungeon-loot").checked) params.dungeon_loot = "1";
+  const dungeon = $("#dungeon").value;
+  if (dungeon) params.dungeon = dungeon;
   const stats = statsParam();
   if (stats !== "") params.stats = stats;
   if ($("#has-stats").checked) params.has_stats = "1";
@@ -2403,7 +2416,7 @@ function updateFilterCount() {
   if ($("#min-price-gold").value.trim() || $("#max-price-gold").value.trim()) count++;
   if ($("#in-stock").checked) count++;
   if ($("#on-auction").value !== "") count++;
-  if ($("#dungeon-loot").checked) count++;
+  if ($("#dungeon").value !== "") count++;
   const bagRange = Boolean($("#min-bag-slots").value.trim() || $("#max-bag-slots").value.trim());
   if (bagRange) count++;
   const restoresActive = $("#restores").value !== "";
@@ -2556,7 +2569,10 @@ async function loadFacets() {
   if (state.facetsMarket !== market) {
     state.facets = null;
     state.facetsMarket = "";
+    state.dungeons = [];
+    state.dungeonsMarket = "";
     renderClassPicker();
+    renderDungeonPicker();
   }
   if (!market) return;
   try {
@@ -2565,12 +2581,41 @@ async function loadFacets() {
     const classes = parseFacets(data);
     state.facets = classes;
     state.facetsMarket = classes ? market : "";
+    state.dungeons = Array.isArray(data && data.dungeons)
+      ? data.dungeons.filter((zone) => typeof zone === "string" && zone.trim() !== "")
+      : [];
+    state.dungeonsMarket = classes ? market : "";
   } catch (_) {
     if (sequence !== facetsSeq || market !== state.market) return;
     state.facets = null;
     state.facetsMarket = "";
+    state.dungeons = [];
+    state.dungeonsMarket = "";
   }
   renderClassPicker();
+  renderDungeonPicker();
+}
+
+function renderDungeonPicker() {
+  const select = $("#dungeon");
+  if (!select) return;
+  const current = select.value;
+  const zones = state.dungeonsMarket === state.market ? state.dungeons : [];
+  const unique = [...new Set(zones)];
+  if (current && !unique.includes(current)) unique.unshift(current);
+  unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  select.innerHTML = "";
+  const any = document.createElement("option");
+  any.value = "";
+  any.textContent = "Any";
+  select.append(any);
+  for (const zone of unique) {
+    const option = document.createElement("option");
+    option.value = zone;
+    option.textContent = zone;
+    select.append(option);
+  }
+  select.value = unique.includes(current) ? current : "";
 }
 
 function hasFacets() {
@@ -3002,7 +3047,7 @@ function resetFilters() {
   syncRestoreFields(true);
   $("#in-stock").checked = false;
   $("#on-auction").value = "";
-  $("#dungeon-loot").checked = false;
+  $("#dungeon").value = "";
   $("#has-stats").checked = false;
   resetStatRows();
   $("#sort").value = "price";
@@ -3148,7 +3193,7 @@ $("#sort-dir").addEventListener("click", (event) => {
 });
 $("#in-stock").addEventListener("change", applyFilters);
 $("#on-auction").addEventListener("change", applyFilters);
-$("#dungeon-loot").addEventListener("change", applyFilters);
+$("#dungeon").addEventListener("change", applyFilters);
 $("#has-stats").addEventListener("change", () => {
   updateStatsHint();
   applyFilters();
@@ -3197,6 +3242,7 @@ $("#market").addEventListener("change", (event) => {
   localStorage.setItem("tradepost-market", state.market);
   state.selected = null;
   state.page = 1;
+  $("#dungeon").value = "";
   hideCard();
   loadMeta().then(search).catch((error) => {
     $("#status").textContent = error.message;

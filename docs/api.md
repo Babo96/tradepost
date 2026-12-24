@@ -41,8 +41,8 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
 `trait=KEY[:MIN[:MAX]],...`, `min_bag_slots`, `max_bag_slots`,
 `restores=mana|health` (comma list allowed), `min_mana`, `max_mana`,
-`min_health`, `max_health`, `text` (max 100 chars), `dungeon_loot=1` (items with
-a `kind:"loot"`, `note:"dungeon"` source captured inside a dungeon/raid), `sort`,
+`min_health`, `max_health`, `text` (max 100 chars), `dungeon` (zone name; items
+with a `kind:"loot"`, `note:"dungeon"` source in that dungeon/raid), `sort`,
 `dir`, `page`, `limit` (max 200), and `locale` (WoW locale like `deDE` or
 browser tag like `de-DE`; item names fall back to English per item). `q`
 matches the English name and every stored localized name.
@@ -128,13 +128,14 @@ existing non-empty traits are not overwritten by later metadata without traits.
 `GET /v1/facets?market=eu:pve:horde` lists the class/subclass filter options
 that actually have items in that market (priced keys in `prices_latest` plus
 metadata-only sourced items), so clients can hide obsolete classes and
-subclasses with no items:
+subclasses with no items. It also lists dungeon/raid zone names that have
+marked dungeon loot sources in the market:
 
 ```json
 {"market":"eu:pve:horde","classes":[
   {"class_id":2,"subclasses":[0,1,7,8,15]},
   {"class_id":4,"subclasses":[1,2,4]}
-]}
+],"dungeons":["Deadmines","Scarlet Monastery"]}
 ```
 
 Classes and subclasses are sorted ascending; classes/subclasses without any
@@ -305,7 +306,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.4"}
+   "items": 12000, "client_version": "0.5.5"}
 ]
 ```
 

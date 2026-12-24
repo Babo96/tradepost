@@ -112,11 +112,28 @@ func TestDungeonLootFilter(t *testing.T) {
 		return page.Items
 	}
 
-	items := get("dungeon_loot=1")
+	items := get("dungeon=Deadmines")
 	if len(items) != 1 || items[0].ItemID != 10 {
-		t.Fatalf("dungeon_loot=1 = %+v", items)
+		t.Fatalf("dungeon=Deadmines = %+v", items)
+	}
+	if none := get("dungeon=Scarlet+Monastery"); len(none) != 0 {
+		t.Fatalf("unexpected dungeon match: %+v", none)
 	}
 	if all := get(""); len(all) != 3 {
 		t.Fatalf("unfiltered = %+v", all)
+	}
+	// Facets expose the dungeon/raid zones available for the picker.
+	facetsRec := httptest.NewRecorder()
+	srv.ServeHTTP(facetsRec, httptest.NewRequest(http.MethodGet,
+		"/v1/facets?market=eu:pve:horde", nil))
+	if facetsRec.Code != http.StatusOK {
+		t.Fatalf("facets status %d: %s", facetsRec.Code, facetsRec.Body.String())
+	}
+	var facets store.Facets
+	if err := json.Unmarshal(facetsRec.Body.Bytes(), &facets); err != nil {
+		t.Fatal(err)
+	}
+	if len(facets.Dungeons) != 1 || facets.Dungeons[0] != "Deadmines" {
+		t.Fatalf("unexpected dungeon facets: %+v", facets.Dungeons)
 	}
 }

@@ -58,6 +58,7 @@ func TestFacetsOnlyListsClassesSubclassesWithItems(t *testing.T) {
 			{ClassID: 4, Subclasses: []int{1}},
 			{ClassID: 7, Subclasses: []int{5}},
 		},
+		Dungeons: []string{},
 	}
 	if !reflect.DeepEqual(facets, want) {
 		t.Fatalf("unexpected facets: %+v, want %+v", facets, want)
