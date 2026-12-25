@@ -214,25 +214,193 @@ local function createContent(ah)
   return content
 end
 
-local function repositionTab()
+local function visibleTopHeight(frame)
+  if type(frame) ~= "table" then
+    return nil
+  end
+  if type(frame.IsShown) == "function" then
+    local ok, shown = pcall(frame.IsShown, frame)
+    if not ok or not shown then
+      return nil
+    end
+  end
+  if type(frame.GetTop) ~= "function" or type(frame.GetHeight) ~= "function" then
+    return nil
+  end
+  local okT, top = pcall(frame.GetTop, frame)
+  local okH, height = pcall(frame.GetHeight, frame)
+  if not okT or not okH or type(top) ~= "number" or type(height) ~= "number"
+    or height <= 0 then
+    return nil
+  end
+  return top, height
+end
+
+-- Find the rightmost visible tab on the Auction House tab row. Some addons
+-- create their own tab frames (not through LibAHTab and not in
+-- AuctionHouseFrame.Tabs), so only anchoring to the Blizzard tabs can make two
+-- tabs overlap or leave ours behind them. Scan the frame's child tree as well.
+local function findRightmostTab(ah, tab)
+  local tabs = type(ah.Tabs) == "table" and ah.Tabs or {}
+  local refTop, refHeight
+  for _, other in ipairs(tabs) do
+    if other ~= tab then
+      local top, height = visibleTopHeight(other)
+      if top and height then
+        refTop, refHeight = top, height
+        break
+      end
+    end
+  end
+  if not refTop then
+    local last
+    for _, other in ipairs(tabs) do
+      if other ~= tab then
+        last = other
+      end
+    end
+    return last
+  end
+
+  local seen = {}
+  local bestFrame, bestRight
+  local function consider(frame)
+    if type(frame) ~= "table" or frame == tab or seen[frame] then
+      return
+    end
+    seen[frame] = true
+    if state and frame == state.content then
+      return
+    end
+    if type(frame.GetObjectType) == "function" then
+      local okType, kind = pcall(frame.GetObjectType, frame)
+      if not okType or kind ~= "Button" then
+        return
+      end
+    else
+      return
+    end
+    local top, height = visibleTopHeight(frame)
+    if not top or not height then
+      return
+    end
+    if math.abs(top - refTop) > 8 or math.abs(height - refHeight) > 14 then
+      return
+    end
+    if type(frame.GetText) == "function" then
+      local okText, text = pcall(frame.GetText, frame)
+      if not okText or type(text) ~= "string" or text == "" then
+        return
+      end
+    end
+    if type(frame.GetWidth) == "function" then
+      local okW, width = pcall(frame.GetWidth, frame)
+      if okW and type(width) == "number" and width < 16 then
+        return
+      end
+    end
+    if type(frame.GetRight) ~= "function" then
+      return
+    end
+    local okR, right = pcall(frame.GetRight, frame)
+    if not okR or type(right) ~= "number" then
+      return
+    end
+    if not bestRight or right > bestRight then
+      bestRight = right
+      bestFrame = frame
+    end
+  end
+
+  for _, other in ipairs(tabs) do
+    consider(other)
+  end
+  local visited = {}
+  local function walk(frame, depth)
+    if depth > 5 or type(frame) ~= "table" or visited[frame] then
+      return
+    end
+    visited[frame] = true
+    if state and frame == state.content then
+      return
+    end
+    if type(frame.GetChildren) ~= "function" then
+      return
+    end
+    local ok, children = pcall(frame.GetChildren, frame)
+    if not ok or type(children) ~= "table" then
+      return
+    end
+    for _, child in ipairs(children) do
+      consider(child)
+      walk(child, depth + 1)
+    end
+  end
+  walk(ah, 0)
+  return bestFrame
+end
+
+local function repositionTab(force)
   if not state or state.mode ~= "fallback" or not state.tab or not state.ah then
     return
   end
   local ah = state.ah
   local tab = state.tab
-  local last
-  if type(ah.Tabs) == "table" then
-    for _, other in ipairs(ah.Tabs) do
-      if other ~= tab then
-        last = other
-      end
-    end
+  local anchor = findRightmostTab(ah, tab)
+  if not force and anchor == state.anchor then
+    return
   end
+  state.anchor = anchor
   pcall(tab.ClearAllPoints, tab)
-  if last then
-    pcall(tab.SetPoint, tab, "TOPLEFT", last, "TOPRIGHT", getTabOffset(), 0)
+  if anchor then
+    pcall(tab.SetPoint, tab, "TOPLEFT", anchor, "TOPRIGHT", getTabOffset(), 0)
   else
     pcall(tab.SetPoint, tab, "TOPLEFT", ah, "BOTTOMLEFT", 20, 2)
+  end
+end
+
+local function stopPlacementWatch()
+  if state and state.placementTicker then
+    local ticker = state.placementTicker
+    state.placementTicker = nil
+    if type(ticker.Cancel) == "function" then
+      pcall(ticker.Cancel, ticker)
+    end
+  end
+end
+
+local function startPlacementWatch()
+  if not state or state.mode ~= "fallback" or state.placementTicker then
+    return
+  end
+  local function tick()
+    if not state or state.mode ~= "fallback" or not state.ah or not state.tab then
+      return
+    end
+    local ah = state.ah
+    if type(ah.IsShown) == "function" then
+      local ok, shown = pcall(ah.IsShown, ah)
+      if ok and not shown then
+        return
+      end
+    end
+    repositionTab(false)
+  end
+  if type(C_Timer) == "table" and type(C_Timer.NewTicker) == "function" then
+    local ok, ticker = pcall(C_Timer.NewTicker, 0.5, function()
+      pcall(tick)
+    end)
+    if ok and ticker then
+      state.placementTicker = ticker
+      return
+    end
+  end
+  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+    for _, delay in ipairs({ 0.2, 0.6, 1.5 }) do
+      pcall(C_Timer.After, delay, function()
+        pcall(repositionTab, false)
+      end)
+    end
   end
 end
 
@@ -240,7 +408,7 @@ local function fitTab()
   if not state or state.mode ~= "fallback" or not state.tab then
     return
   end
-  repositionTab()
+  repositionTab(true)
   hookOtherTabs()
   local ah = state.ah
   local scale = 1
@@ -374,6 +542,7 @@ local function ensureTab(ah)
   installFallbackHooks(ah, tab)
   installDisplayModeHook(ah)
   fitTab()
+  startPlacementWatch()
 end
 
 local function scheduleEnsureTab(ah)
@@ -420,9 +589,11 @@ local function onAuctionHouseShow()
     pcall(state.tab.Show, state.tab)
   end
   scheduleEnsureTab(ah)
+  startPlacementWatch()
 end
 
 local function onAuctionHouseClosed()
+  stopPlacementWatch()
   if state and state.content then
     pcall(state.content.Hide, state.content)
   end

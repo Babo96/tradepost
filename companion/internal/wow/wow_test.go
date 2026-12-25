@@ -201,7 +201,7 @@ func TestCompanionStatus(t *testing.T) {
 	if err := os.MkdirAll(AddonsDir(wowDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteCompanionStatus(wowDir, true, "0.5.6", "https://github.com/Babo96/tradepost/releases/tag/v0.5.6", 20, 400); err != nil {
+	if err := WriteCompanionStatus(wowDir, true, "0.5.7", "https://github.com/Babo96/tradepost/releases/tag/v0.5.7", 20, 400); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(CompanionStatusPath(wowDir))
@@ -211,7 +211,7 @@ func TestCompanionStatus(t *testing.T) {
 	if !strings.Contains(string(data), "online = true") ||
 		!strings.Contains(string(data), "heartbeat =") ||
 		!strings.Contains(string(data), "updated =") ||
-		!strings.Contains(string(data), `addon_latest = "0.5.6"`) ||
+		!strings.Contains(string(data), `addon_latest = "0.5.7"`) ||
 		!strings.Contains(string(data), "share = 20") ||
 		!strings.Contains(string(data), "active_24h = 400") {
 		t.Fatalf("status did not publish online/heartbeat/latest:\n%s", data)
