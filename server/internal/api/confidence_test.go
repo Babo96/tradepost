@@ -20,7 +20,7 @@ func ingestScanAt(t *testing.T, srv *Server, token string, scannedAt time.Time, 
 	  "scans": [{
 	    "market": "eu:pve:horde",
 	    "scanned_at": %d,
-	    "client_version": "0.6.0",
+	    "client_version": "0.6.1",
 	    "items": [{"k": "i:2589", "p": %d, "q": 50, "n": %d}]
 	  }],
 	  "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1, "class_id": 7, "subclass_id": 5}]

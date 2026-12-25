@@ -66,6 +66,7 @@ local de = {
   ["override"] = "Überschreibung",
   ["auto"] = "auto",
   ["known market"] = "bekannter Markt",
+  ["game rules"] = "Spielregeln",
   ["commands:"] = "Befehle:",
   ["  /tradepost                  open the settings panel"] =
     "  /tradepost                  Einstellungen öffnen",
@@ -694,6 +695,7 @@ local zh = {
   ["override"] = "覆盖",
   ["auto"] = "自动",
   ["known market"] = "已知市场",
+  ["game rules"] = "游戏规则",
   ["commands:"] = "命令:",
   ["  /tradepost                  open the settings panel"] =
     "  /tradepost                  打开设置面板",

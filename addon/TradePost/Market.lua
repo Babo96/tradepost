@@ -65,6 +65,48 @@ local function rulesetFromName(name)
   return nil
 end
 
+-- Authoritative ruleset flags. The Forever client exposes C_GameRules with
+-- Enum.GameRule.PvPRuleset / RPRuleset / HardcoreRuleset; this works even when
+-- GetRealmName() has no ruleset suffix (for example on US/CN realms).
+local function rulesetFromGameRules()
+  if type(C_GameRules) ~= "table" or type(C_GameRules.IsGameRuleActive) ~= "function" then
+    return nil
+  end
+  if type(Enum) ~= "table" or type(Enum.GameRule) ~= "table" then
+    return nil
+  end
+  local function active(name)
+    local rule = Enum.GameRule[name]
+    if rule == nil then
+      return nil
+    end
+    local ok, value = pcall(C_GameRules.IsGameRuleActive, rule)
+    if not ok then
+      return nil
+    end
+    return value == true
+  end
+  local pvp = active("PvPRuleset")
+  if pvp == nil then
+    return nil
+  end
+  local rp = active("RPRuleset") == true
+  local hardcore = active("HardcoreRuleset") == true
+  if pvp and rp then
+    return "rp-pvp"
+  end
+  if pvp then
+    return "pvp"
+  end
+  if rp then
+    return "rp"
+  end
+  if hardcore then
+    return "hc"
+  end
+  return "pve"
+end
+
 -- The Forever client does not always populate GetRealmName(): it can return
 -- an empty string while the normalized name or the realm list still carries
 -- the "... PvE" suffix. Collect every source instead of trusting one.
@@ -134,6 +176,10 @@ function TP:DetectRuleset(region, house)
   local override = self.config and self.config.rulesetOverride
   if override and override ~= "" and override ~= "auto" then
     return override, "override"
+  end
+  local gameRules = rulesetFromGameRules()
+  if gameRules then
+    return gameRules, "game rules"
   end
   for _, name in ipairs(realmCandidates()) do
     local ruleset = rulesetFromName(name)

@@ -45,8 +45,11 @@ If the companion is missing, offline or stale, the addon:
 heartbeat age, whether the status addon is loaded).
 
 The configured market is only a fallback: the active character's region,
-ruleset (PvE/PvP/RP/etc.) and faction choose the live market automatically.
-Horde/Alliance and PvP/PvE alts are supported.
+ruleset and faction choose the live market automatically. The ruleset comes
+from `C_GameRules.IsGameRuleActive` (`PvPRuleset`/`RPRuleset`/`HardcoreRuleset`),
+with the realm-name suffix (`PvE`/`PvP`/`RP`/`RP-PvP`/`Hardcore`) and
+`/tradepost ruleset` as fallbacks. Horde/Alliance and PvP/PvE alts are
+supported.
 
 ## Commands
 

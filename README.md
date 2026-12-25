@@ -217,9 +217,11 @@ share** slider in Options → AddOns → TradePost or use `/tradepost share N`.
 The addon README explains scan options and backup scans.
 
 **The market shows `unknown`.**
-Some clients do not report a realm name. Set the ruleset once with
-`/tradepost ruleset pve` (or `pvp`, `rp`, `rp-pvp`, `hc`, `auto`).
-`/tradepost market` prints what was detected.
+On Forever the ruleset normally comes from `C_GameRules` (`PvPRuleset` /
+`RPRuleset` / `HardcoreRuleset`). If an older client/build lacks that API and
+the realm name has no PvE/PvP suffix, set the ruleset once with
+`/tradepost ruleset pve` (or `pvp`, `rp`, `rp-pvp`, `hc`, `auto`), then
+`/reload`. `/tradepost market` prints what was detected and its source.
 
 **`/tradepost login` does not show a code.**
 Keep the companion running; it publishes a fresh login code every 8 minutes.

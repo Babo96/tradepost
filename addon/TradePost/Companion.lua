@@ -2,8 +2,8 @@ local ADDON, TP = ...
 
 -- The companion installs a tiny TradePost_Companion status addon containing:
 --   TRADEPOST_COMPANION = { online = true/false, updated = <unix time>,
---                           heartbeat = <unix time>, version = "0.6.0",
---                           addon_latest = "0.6.0", addon_url = "...",
+--                           heartbeat = <unix time>, version = "0.6.1",
+--                           addon_latest = "0.6.1", addon_url = "...",
 --                           share = 20, active_24h = 412,
 --                           focus = { { class_id = 4, subclass_id = 1,
 --                                       stale = 12, fresh = 30 }, ... } }

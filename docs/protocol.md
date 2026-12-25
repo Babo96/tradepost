@@ -1,6 +1,6 @@
 # Companion ↔ game protocol
 
-Current as of TradePost **v0.6.0**. This document describes how the addon and
+Current as of TradePost **v0.6.1**. This document describes how the addon and
 the local companion exchange data. It is the technical counterpart to the
 player-facing [README](../README.md) and [architecture](architecture.md).
 
@@ -70,8 +70,8 @@ TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
   heartbeat = 1795163048,
-  addon_latest = "0.6.0",
-  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.6.0",
+  addon_latest = "0.6.1",
+  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.6.1",
   share = 20,
   active_24h = 412,
   focus = {
@@ -263,7 +263,7 @@ gzip JSON:
   "scans": [{
     "market": "eu:pve:horde",
     "scanned_at": 1795162000,
-    "client_version": "0.6.0",
+    "client_version": "0.6.1",
     "items": [{"k": "i:2589", "p": 125, "q": 20, "n": 3}]
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,

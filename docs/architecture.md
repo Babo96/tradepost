@@ -82,9 +82,12 @@ region × ruleset × house
 ```
 
 - **region** — `eu`, `us`, `kr`, `tw`, `cn` (EU at launch).
-- **ruleset** — the suffix of `GetRealmName()`: `PvE`, `PvP`, `RP`, `RP-PvP`,
-  `Hardcore`. The realm number is **not** part of the key because the auction
-  house is shared per ruleset.
+- **ruleset** — read from `C_GameRules.IsGameRuleActive` for
+  `Enum.GameRule.PvPRuleset`, `RPRuleset` and `HardcoreRuleset` (PvP+RP is
+  `rp-pvp`, none is `pve`). Older clients without that API fall back to the
+  `GetRealmName()` suffix (`PvE`, `PvP`, `RP`, `RP-PvP`, `Hardcore`) and then
+  to a manually set `/tradepost ruleset`. The realm number is **not** part of
+  the key because the auction house is shared per ruleset.
 - **house** — `alliance`, `horde`, or `neutral` (Blackwater auction houses:
   Gadgetzan, Booty Bay, Everlook).
 

@@ -201,7 +201,7 @@ func TestCompanionStatus(t *testing.T) {
 	if err := os.MkdirAll(AddonsDir(wowDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteCompanionStatus(wowDir, true, "0.6.0", "https://github.com/Babo96/tradepost/releases/tag/v0.6.0", 20, 400,
+	if err := WriteCompanionStatus(wowDir, true, "0.6.1", "https://github.com/Babo96/tradepost/releases/tag/v0.6.1", 20, 400,
 		FocusUnit{ClassID: 4, SubclassID: 1, Stale: 12, Fresh: 30}); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestCompanionStatus(t *testing.T) {
 	if !strings.Contains(string(data), "online = true") ||
 		!strings.Contains(string(data), "heartbeat =") ||
 		!strings.Contains(string(data), "updated =") ||
-		!strings.Contains(string(data), `addon_latest = "0.6.0"`) ||
+		!strings.Contains(string(data), `addon_latest = "0.6.1"`) ||
 		!strings.Contains(string(data), "share = 20") ||
 		!strings.Contains(string(data), "active_24h = 400") ||
 		!strings.Contains(string(data), "focus = {") ||
