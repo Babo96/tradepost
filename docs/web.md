@@ -43,8 +43,9 @@ CurseForge/WoWUI or manual installs.
   falling back to English when that translation is not available yet.
 - Filter by quality, class, subclass, inventory type, item level, required
   level, price, stock, **Auction house** (`Any` / `On AH` / `Not on AH`),
-  **Dungeon / raid** (pick a specific dungeon/raid name observed from
-  party/raid instance loot),
+  **Dungeon / raid** (pick a specific dungeon/raid seen in party/raid
+  instance loot; entries use canonical instance IDs and localized names, with
+  legacy name-only entries kept for older uploads),
   structured stats/resistances, and **Item properties**: bag slots, what an
   item restores (mana or health) with an amount range, and tooltip text. The
   single Class picker mirrors the in-game
@@ -64,11 +65,23 @@ CurseForge/WoWUI or manual installs.
 - Results show **AH buy** (current lowest auction house price), **Vendor sell**
   (gold you receive selling to a vendor) and **Vendor buy** (lowest NPC vendor
   price when known) columns; missing values show `—`. Non-auction rows keep a
-  `Not on AH` / source hint and still show vendor prices.
+  `Not on AH` / source hint and still show vendor prices. AH prices carry a
+  confidence badge (`High confidence`, `Medium confidence`, `Low confidence`,
+  `Stale price`, `No price data`) based on freshness and supporting
+  listings/samples; the same signal appears in the hover card and detail pane.
 - Hover cards and the detail pane use the same explicit **AH buy / Vendor sell /
   Vendor buy** labels and list all known sources with vendor prices
   (`Sold by Name — price — zone`, quests, crafted profession/recipe, loot).
+  Crafted items with known reagents show a **Craft cost** block listing each
+  reagent (localized name, quantity, unit/line total) and the total cost; when
+  a reagent has no price the row shows `no price` and the block notes how many
+  prices are missing. Craft costs are priced from the selected market.
   Price/stock filters apply only to auction items.
+- Saved searches live in the browser (`localStorage`, key
+  `tradepost-saved-searches`): **Save current** stores the current query,
+  market, filters and sort under a name; picking it from **Saved searches**
+  restores the whole view and runs the search; **Delete** removes it. Nothing
+  is uploaded to the server.
 - View 12-hour (1-minute), 7-day (15-minute) and all-time (hourly) history.
 - Compare the latest price across markets.
 - Keep a per-character watchlist, optionally logged in with a one-time code.
@@ -163,6 +176,7 @@ GET /v1/items?market=eu:pve:horde&has_stats=1&in_stock=1&sort=price&dir=asc
 GET /v1/item/detail?market=eu:pve:horde&key=i:2589&locale=deDE
 GET /v1/items/missing-details?market=eu:pve:horde&limit=500&force=0
 GET /v1/items/missing-localized?locale=deDE&limit=20000
+GET /v1/items?market=eu:pve:horde&dungeon_id=36&locale=deDE
 GET /v1/items?market=eu:pve:horde&dungeon=Deadmines&locale=deDE
 GET /v1/item/history?market=eu:pve:horde&key=i:2589&range=12h
 GET /v1/item/markets?key=i:2589
@@ -176,18 +190,20 @@ PUT /v1/watch
 ```
 
 `/v1/items` returns `{items,total,page,limit,market,query}`. Each item includes
-the key, item ID, name, quality, latest price/quantity/listings/scan time, the
-optional metadata fields, and `has_details`. `name` is localized to the
+the key, item ID, name, quality, latest price/quantity/listings/scan time,
+`samples` and `confidence`, the optional metadata fields, and `has_details`. `name` is localized to the
 `locale` query parameter (browser language, e.g. `locale=deDE`, `locale=fr-FR`,
 `locale=koKR`) and falls back to English when that locale is missing. The
 website passes the browser's locale with every item request.
 
-`/v1/facets?market=<market>` returns the class/subclass IDs that have at least
-one displayable item in that market as
-`{market,classes:[{class_id,subclasses:[...]}],dungeons:[...]}`. `dungeons`
-lists distinct `zone` names from marked dungeon/raid loot sources for that
-market. The website uses it to hide empty classes/subclasses in the Class
-picker and to populate the **Dungeon / raid** picker.
+`/v1/facets?market=<market>&locale=<locale>` returns the class/subclass IDs
+that have at least one displayable item in that market as
+`{market,classes:[{class_id,subclasses:[...]}],dungeons:[{id,name},...]}`.
+`dungeons` lists canonical instance IDs with localized names from marked
+dungeon/raid loot sources for that market (legacy rows use `id: 0`). The
+website uses it to hide empty classes/subclasses in the Class picker and to
+populate the **Dungeon / raid** picker; canonical choices send `dungeon_id`,
+legacy ones send `dungeon`.
 
 Filters:
 
@@ -200,7 +216,8 @@ Filters:
 | `min_ilvl`, `max_ilvl`, `min_req_level`, `max_req_level` | numeric ranges |
 | `min_price`, `max_price` | copper |
 | `in_stock=1` | quantity > 0 |
-| `dungeon` | dungeon/raid zone name; keeps items with a `loot` source marked `note:"dungeon"` in that zone |
+| `dungeon_id` | canonical dungeon/raid instance ID; keeps items with a marked dungeon loot source `source_id` equal to it |
+| `dungeon` | legacy dungeon/raid zone name; keeps items with a marked dungeon loot source in that zone |
 | `stats` | comma-separated `KEY[:MIN[:MAX]]`, ANDed |
 | `has_stats=1` | non-empty stats object |
 | `min_bag_slots`, `max_bag_slots` | bag capacity range |
@@ -214,10 +231,15 @@ Filters:
 | `page`, `limit` | 1-based page; limit max 200 |
 
 `/v1/item/detail` returns the item metadata (`stats`, `traits`, `details`,
-`details_version`) plus the latest price/quantity/listings/scanned. Search
-results in `/v1/items` also include optional `traits` when known. Item detail,
-history and stats endpoints accept the same `locale` parameter and localize
-item `name`s with English fallback.
+`details_version`) plus the latest price/quantity/listings/scanned/samples,
+`confidence`, localized sources (including craft `reagents`) and `craft_costs`
+priced for that market/locale. Details and traits follow the requested `locale` (stored in
+`item_localizations`) with English fallback; source labels are localized via
+`source_names` (for example dungeon names) and duplicate localized sources are
+collapsed. Search results in `/v1/items` also include optional `traits` when
+known and apply `text`/trait filters to the requested locale's details/traits
+with English fallback. Item detail, history and stats endpoints accept the
+same `locale` parameter and localize item `name`s with English fallback.
 
 `/v1/items/missing-details` returns `{items:[ids],count}`; `limit` is capped at
 2,000 and `force=1` returns every known item in the market.

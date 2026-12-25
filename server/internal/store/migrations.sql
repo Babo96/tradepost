@@ -85,6 +85,31 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS details_version integer NOT NULL DEFA
 ALTER TABLE items ADD COLUMN IF NOT EXISTS details_updated timestamptz;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS names jsonb NOT NULL DEFAULT '{}'::jsonb;
 
+-- Localized tooltip/details per client locale. English remains in items.details
+-- (canonical fallback); non-English uploads store their tooltip here.
+CREATE TABLE IF NOT EXISTS item_localizations (
+  item_id bigint NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
+  locale text NOT NULL,
+  details jsonb,
+  traits jsonb,
+  details_text text,
+  details_version integer NOT NULL DEFAULT 0,
+  details_updated timestamptz,
+  PRIMARY KEY (item_id, locale)
+);
+
+CREATE INDEX IF NOT EXISTS item_localizations_details_text
+  ON item_localizations (lower(details_text));
+
+CREATE TABLE IF NOT EXISTS source_names (
+  kind text NOT NULL,
+  source_id bigint NOT NULL,
+  locale text NOT NULL,
+  name text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, source_id, locale)
+);
+
 -- Before names existed, items.name was overwritten by every metadata upload,
 -- so Chinese client uploads replaced English names globally. Keep those names
 -- as the zhCN localization and clear the English slot so EU/US regions show
@@ -95,6 +120,21 @@ SET names = COALESCE(names, '{}'::jsonb) || jsonb_build_object('zhCN', name),
     name = ''
 WHERE COALESCE(names, '{}'::jsonb) = '{}'::jsonb
   AND name ~ '[一-鿿]';
+
+-- Carry legacy non-English (CJK) tooltips into zhCN localization and clear the
+-- English canonical slot so English clients/admins can backfill it.
+INSERT INTO item_localizations (item_id, locale, details, traits, details_text, details_version, details_updated)
+SELECT item_id, 'zhCN', details, traits, details_text, details_version, details_updated
+FROM items
+WHERE details IS NOT NULL
+  AND (details::text ~ '[一-鿿]' OR COALESCE(details_text, '') ~ '[一-鿿]')
+ON CONFLICT (item_id, locale) DO NOTHING;
+
+UPDATE items
+SET details = NULL, traits = NULL, details_text = NULL,
+    details_version = 0, details_updated = NULL
+WHERE details IS NOT NULL
+  AND (details::text ~ '[一-鿿]' OR COALESCE(details_text, '') ~ '[一-鿿]');
 
 -- 0.5.2 allowed a non-English upload to seed items.name when no English name
 -- existed yet. Clear that canonical column when it merely duplicates a
@@ -261,6 +301,11 @@ CREATE TABLE IF NOT EXISTS item_sources (
 );
 ALTER TABLE item_sources ADD COLUMN IF NOT EXISTS price bigint NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS item_sources_item_id ON item_sources (item_id);
+ALTER TABLE item_sources ADD COLUMN IF NOT EXISTS source_id bigint;
+ALTER TABLE item_sources ADD COLUMN IF NOT EXISTS reagents jsonb;
+CREATE INDEX IF NOT EXISTS item_sources_source_id
+  ON item_sources (kind, source_id);
+
 
 -- Persistent per-client character names for the admin user overview.
 CREATE TABLE IF NOT EXISTS client_characters (

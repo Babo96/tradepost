@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"sort"
@@ -29,9 +30,11 @@ type MemStore struct {
 	jobs             map[int64]store.IngestJob
 	jobSeq           int64
 	markets          map[string]map[string]store.SnapshotItem
+	samples          map[string]map[string]int
 	versions         map[string]int64
 	items            map[int64]store.ItemMeta
 	sources          map[int64][]store.ItemSource
+	sourceNames      map[string]string
 	history          map[string]map[string]map[int64]store.HistoryPoint
 	quarter          map[string]map[string]map[int64]store.HistoryPoint
 	minute           map[string]map[string]map[int64]store.HistoryPoint
@@ -55,9 +58,11 @@ func NewMemStore() *MemStore {
 		processed:        map[string]bool{},
 		jobs:             map[int64]store.IngestJob{},
 		markets:          map[string]map[string]store.SnapshotItem{},
+		samples:          map[string]map[string]int{},
 		versions:         map[string]int64{},
 		items:            map[int64]store.ItemMeta{},
 		sources:          map[int64][]store.ItemSource{},
+		sourceNames:      map[string]string{},
 		history:          map[string]map[string]map[int64]store.HistoryPoint{},
 		quarter:          map[string]map[string]map[int64]store.HistoryPoint{},
 		minute:           map[string]map[string]map[int64]store.HistoryPoint{},
@@ -216,12 +221,21 @@ func (m *MemStore) applyScanLocked(market string, scannedAt time.Time, items []s
 	if m.markets[market] == nil {
 		m.markets[market] = map[string]store.SnapshotItem{}
 	}
+	if m.samples[market] == nil {
+		m.samples[market] = map[string]int{}
+	}
 	latest := m.markets[market]
+	samples := m.samples[market]
 	for _, item := range items {
 		existing, ok := latest[item.Key]
 		if ok && existing.Scanned >= scannedAt.Unix() {
 			continue
 		}
+		count := 1
+		if ok {
+			count = samples[item.Key] + 1
+		}
+		samples[item.Key] = count
 		latest[item.Key] = store.SnapshotItem{
 			Key:      item.Key,
 			Price:    item.Price,
@@ -346,58 +360,117 @@ func (m *MemStore) Snapshot(_ context.Context, market string) (store.Snapshot, e
 func (m *MemStore) UpsertItems(_ context.Context, items []store.ItemMeta) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	now := time.Now().Unix()
 	for _, item := range items {
-		if len(item.Sources) > 0 {
-			m.mergeSourcesLocked(item.ID, item.Sources)
-		}
-		item.Sources = nil
-		if noTraits(item.Traits) && len(item.Details) > 0 {
-			item.Traits = store.DeriveTraits(item.Details)
-		}
 		locale := store.NormalizeItemLocale(item.Locale)
 		if locale == "" {
 			locale = store.LocaleEnglish
 		}
+		english := store.IsEnglishLocale(locale)
+		if len(item.Sources) > 0 {
+			m.mergeSourcesLocked(item.ID, item.Sources, locale)
+		}
+		item.Sources = nil
+		incomingDetails := item.Details
+		if len(incomingDetails) == 0 || string(incomingDetails) == "null" {
+			incomingDetails = nil
+		}
+		if noTraits(item.Traits) && len(incomingDetails) > 0 {
+			item.Traits = store.DeriveTraits(incomingDetails)
+		}
+		incomingTraits := item.Traits
+		if len(incomingTraits) > 0 && string(incomingTraits) == "null" {
+			incomingTraits = nil
+		}
 		incomingNames := map[string]string{locale: item.Name}
 		canonicalName := ""
-		if store.IsEnglishLocale(locale) {
+		if english {
 			canonicalName = item.Name
 		}
 		existing, ok := m.items[item.ID]
+		names := map[string]string{}
+		locations := map[string]store.ItemLocalization{}
 		if ok {
-			names := make(map[string]string, len(existing.Names)+1)
 			for key, value := range existing.Names {
 				names[key] = value
 			}
-			if len(names) == 0 && existing.Name != "" {
-				// Seed the legacy name as English before adding the first
-				// localized name, matching the Postgres upsert.
-				names[store.LocaleEnglish] = existing.Name
+			for key, value := range existing.Localized {
+				locations[key] = value
 			}
-			for key, value := range incomingNames {
-				names[key] = value
-			}
+		}
+		if len(names) == 0 && ok && existing.Name != "" {
+			names[store.LocaleEnglish] = existing.Name
+		}
+		for key, value := range incomingNames {
+			names[key] = value
+		}
+		// Non-English uploads keep the canonical English details and store
+		// their tooltip/traits in the per-locale map instead.
+		if !english {
+			item.Details = nil
+			item.Traits = nil
+		}
+		if ok {
 			item = mergeItemMeta(existing, item)
-			item.Names = names
-			if !store.IsEnglishLocale(locale) {
-				item.Name = existing.Name
-			} else {
+			item.Name = existing.Name
+			if english {
 				item.Name = canonicalName
 			}
 		} else {
-			item.Names = incomingNames
 			item.Name = canonicalName
 		}
-		if len(item.Details) > 0 {
-			item.DetailsVersion = existing.DetailsVersion + 1
-			item.DetailsUpdated = time.Now().Unix()
+		item.Names = names
+		if english {
+			if len(incomingDetails) > 0 {
+				item.DetailsVersion = existing.DetailsVersion + 1
+				item.DetailsUpdated = now
+			} else if ok {
+				item.DetailsVersion = existing.DetailsVersion
+				item.DetailsUpdated = existing.DetailsUpdated
+			}
+		} else if len(incomingDetails) > 0 {
+			prev := locations[locale]
+			locations[locale] = store.ItemLocalization{
+				Details:        append(json.RawMessage(nil), incomingDetails...),
+				Traits:         append(json.RawMessage(nil), incomingTraits...),
+				DetailsVersion: prev.DetailsVersion + 1,
+				DetailsUpdated: now,
+			}
+			if ok {
+				item.DetailsVersion = existing.DetailsVersion
+				item.DetailsUpdated = existing.DetailsUpdated
+			}
+		}
+		if len(locations) > 0 {
+			item.Localized = locations
+		} else {
+			item.Localized = nil
 		}
 		m.items[item.ID] = item
 	}
 	return nil
 }
 
-func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource) {
+func localSourceName(source store.ItemSource) (string, string) {
+	kind := strings.ToLower(strings.TrimSpace(source.Kind))
+	switch kind {
+	case "loot":
+		if strings.EqualFold(strings.TrimSpace(source.Note), "dungeon") {
+			return "dungeon", strings.TrimSpace(source.Zone)
+		}
+		return "loot", strings.TrimSpace(source.Name)
+	case "vendor":
+		return "vendor", strings.TrimSpace(source.Name)
+	case "quest":
+		return "quest", strings.TrimSpace(source.Name)
+	case "craft":
+		return "craft", strings.TrimSpace(source.Note)
+	default:
+		return "", ""
+	}
+}
+
+func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource, locale string) {
 	type sourceKey struct{ kind, name, zone, note string }
 	seen := map[sourceKey]int{}
 	merged := make([]store.ItemSource, 0, len(m.sources[id])+len(incoming))
@@ -407,10 +480,26 @@ func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource) {
 			if source.Price != 0 {
 				merged[idx].Price = source.Price
 			}
+			if source.SourceID > 0 {
+				merged[idx].SourceID = source.SourceID
+			}
+			if len(merged[idx].Reagents) == 0 && len(source.Reagents) > 0 {
+				merged[idx].Reagents = source.Reagents
+			}
 			continue
 		}
 		seen[key] = len(merged)
 		merged = append(merged, source)
+	}
+	for _, source := range incoming {
+		if source.SourceID <= 0 {
+			continue
+		}
+		kind, name := localSourceName(source)
+		if kind == "" || name == "" {
+			continue
+		}
+		m.sourceNames[fmt.Sprintf("%s|%d|%s", kind, source.SourceID, locale)] = name
 	}
 	sort.Slice(merged, func(i, j int) bool {
 		a, b := merged[i], merged[j]
@@ -428,12 +517,84 @@ func (m *MemStore) mergeSourcesLocked(id int64, incoming []store.ItemSource) {
 	m.sources[id] = merged
 }
 
-func (m *MemStore) sourcesForLocked(id int64) []store.ItemSource {
+func (m *MemStore) localizedSourceNameLocked(kind string, sourceID int64, locale string) string {
+	if kind == "" || sourceID <= 0 {
+		return ""
+	}
+	if name := strings.TrimSpace(m.sourceNames[fmt.Sprintf("%s|%d|%s", kind, sourceID, locale)]); name != "" {
+		return name
+	}
+	for _, fallback := range []string{store.LocaleEnglish, "enGB"} {
+		if name := strings.TrimSpace(m.sourceNames[fmt.Sprintf("%s|%d|%s", kind, sourceID, fallback)]); name != "" {
+			return name
+		}
+	}
+	prefix := fmt.Sprintf("%s|%d|", kind, sourceID)
+	for key, value := range m.sourceNames {
+		if strings.HasPrefix(key, prefix) && strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func sourceDisplayKey(source store.ItemSource) string {
+	return strings.Join([]string{source.Kind, source.Name, source.Zone, source.Note}, "\x00")
+}
+
+func applyMemLocalizedSourceName(source *store.ItemSource, localized string) {
+	localized = strings.TrimSpace(localized)
+	if localized == "" || source == nil {
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(source.Kind)) {
+	case "loot":
+		if strings.EqualFold(strings.TrimSpace(source.Note), "dungeon") {
+			source.Zone = localized
+		} else {
+			source.Name = localized
+		}
+	case "craft":
+		source.Note = localized
+	default:
+		source.Name = localized
+	}
+}
+
+func (m *MemStore) sourcesForLocked(id int64, locale string) []store.ItemSource {
 	list := m.sources[id]
 	if len(list) == 0 {
 		return nil
 	}
-	return append([]store.ItemSource{}, list...)
+	displayLocale := store.NormalizeDisplayLocale(locale)
+	if displayLocale == "" {
+		displayLocale = store.LocaleEnglish
+	}
+	result := make([]store.ItemSource, 0, len(list))
+	index := map[string]int{}
+	for _, source := range list {
+		if source.SourceID > 0 {
+			if kind, _ := localSourceName(source); kind != "" {
+				applyMemLocalizedSourceName(&source, m.localizedSourceNameLocked(kind, source.SourceID, displayLocale))
+			}
+		}
+		key := sourceDisplayKey(source)
+		if i, ok := index[key]; ok {
+			if source.Price != 0 {
+				result[i].Price = source.Price
+			}
+			if source.SourceID > 0 {
+				result[i].SourceID = source.SourceID
+			}
+			if len(result[i].Reagents) == 0 && len(source.Reagents) > 0 {
+				result[i].Reagents = source.Reagents
+			}
+			continue
+		}
+		index[key] = len(result)
+		result = append(result, source)
+	}
+	return result
 }
 
 func noTraits(raw json.RawMessage) bool {
@@ -527,6 +688,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 	}
 
 	result := []store.SearchResult{}
+	now := time.Now()
 	pricedIDs := map[int64]bool{}
 	for key, item := range m.markets[market] {
 		id := store.ItemID(key)
@@ -534,17 +696,20 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 		if query.OnAuction != nil && !*query.OnAuction {
 			continue
 		}
-		meta := m.items[id]
-		displayName := store.DisplayItemName(meta.Name, meta.Names, query.Locale)
-		if !matchesName(key, id, meta, displayName) {
+		stored := m.items[id]
+		displayName := store.DisplayItemName(stored.Name, stored.Names, query.Locale)
+		if !matchesName(key, id, stored, displayName) {
 			continue
 		}
+		meta := localizedMemMeta(stored, query.Locale)
 		if !matchesFilters(meta, item, query) {
 			continue
 		}
-		if query.Dungeon != "" && !hasDungeonLoot(m.sourcesForLocked(id), query.Dungeon) {
+		if (query.Dungeon != "" || query.DungeonID != nil) && !hasDungeonLoot(m.sources[id], query.Dungeon, query.DungeonID) {
 			continue
 		}
+		sources := m.sourcesForLocked(id, query.Locale)
+		sampleCount := m.samples[market][key]
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
@@ -554,6 +719,8 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			Quantity:      item.Quantity,
 			Listings:      item.Listings,
 			Scanned:       item.Scanned,
+			Samples:       sampleCount,
+			Confidence:    store.PriceConfidence(item.Scanned, int(item.Listings), sampleCount, now),
 			ItemLevel:     meta.ItemLevel,
 			RequiredLevel: meta.RequiredLevel,
 			BindType:      meta.BindType,
@@ -570,12 +737,12 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			Traits:        meta.Traits,
 			HasDetails:    len(meta.Details) > 0,
 			OnAuction:     true,
-			Sources:       m.sourcesForLocked(id),
+			Sources:       sources,
 		})
 	}
 
 	priceFilter := query.MinPrice != nil || query.MaxPrice != nil
-	for id, meta := range m.items {
+	for id := range m.items {
 		if pricedIDs[id] || len(m.sources[id]) == 0 {
 			continue
 		}
@@ -586,16 +753,19 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			continue
 		}
 		key := "i:" + strconv.FormatInt(id, 10)
-		displayName := store.DisplayItemName(meta.Name, meta.Names, query.Locale)
-		if !matchesName(key, id, meta, displayName) {
+		stored := m.items[id]
+		displayName := store.DisplayItemName(stored.Name, stored.Names, query.Locale)
+		if !matchesName(key, id, stored, displayName) {
 			continue
 		}
+		meta := localizedMemMeta(stored, query.Locale)
 		if !matchesFilters(meta, store.SnapshotItem{}, query) {
 			continue
 		}
-		if query.Dungeon != "" && !hasDungeonLoot(m.sourcesForLocked(id), query.Dungeon) {
+		if (query.Dungeon != "" || query.DungeonID != nil) && !hasDungeonLoot(m.sources[id], query.Dungeon, query.DungeonID) {
 			continue
 		}
+		sources := m.sourcesForLocked(id, query.Locale)
 		result = append(result, store.SearchResult{
 			Key:           key,
 			ItemID:        id,
@@ -605,6 +775,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			Quantity:      0,
 			Listings:      0,
 			Scanned:       0,
+			Confidence:    "unknown",
 			ItemLevel:     meta.ItemLevel,
 			RequiredLevel: meta.RequiredLevel,
 			BindType:      meta.BindType,
@@ -621,7 +792,7 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 			Traits:        meta.Traits,
 			HasDetails:    len(meta.Details) > 0,
 			OnAuction:     false,
-			Sources:       m.sourcesForLocked(id),
+			Sources:       sources,
 		})
 	}
 
@@ -638,15 +809,41 @@ func (m *MemStore) SearchItems(_ context.Context, market string, query store.Sea
 	return store.SearchPage{Items: result[start:end], Total: total}, nil
 }
 
-func hasDungeonLoot(sources []store.ItemSource, dungeon string) bool {
+func localizedMemMeta(meta store.ItemMeta, locale string) store.ItemMeta {
+	normalized := store.NormalizeDisplayLocale(locale)
+	if normalized == "" || store.IsEnglishLocale(normalized) {
+		return meta
+	}
+	loc, ok := meta.Localized[normalized]
+	if !ok || len(loc.Details) == 0 {
+		return meta
+	}
+	meta.Details = loc.Details
+	if len(loc.Traits) > 0 {
+		meta.Traits = loc.Traits
+	}
+	meta.DetailsVersion = loc.DetailsVersion
+	meta.DetailsUpdated = loc.DetailsUpdated
+	return meta
+}
+
+func hasDungeonLoot(sources []store.ItemSource, dungeon string, dungeonID *int64) bool {
 	dungeon = strings.TrimSpace(dungeon)
-	if dungeon == "" {
+	if dungeon == "" && dungeonID == nil {
 		return true
 	}
 	for _, source := range sources {
-		if strings.EqualFold(source.Kind, "loot") &&
-			strings.EqualFold(source.Note, "dungeon") &&
-			strings.EqualFold(strings.TrimSpace(source.Zone), dungeon) {
+		if !strings.EqualFold(source.Kind, "loot") ||
+			!strings.EqualFold(source.Note, "dungeon") {
+			continue
+		}
+		if dungeonID != nil && *dungeonID > 0 {
+			if source.SourceID == *dungeonID {
+				return true
+			}
+			continue
+		}
+		if dungeon != "" && strings.EqualFold(strings.TrimSpace(source.Zone), dungeon) {
 			return true
 		}
 	}
@@ -874,11 +1071,15 @@ func placeholderDetails(raw json.RawMessage) bool {
 
 // Facets returns the classes/subclasses with at least one displayable item in
 // the market (priced keys plus metadata-only sourced items).
-func (m *MemStore) Facets(_ context.Context, market string) (store.Facets, error) {
+func (m *MemStore) Facets(_ context.Context, market, locale string) (store.Facets, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	result := store.Facets{Market: market, Classes: []store.ClassFacet{}, Dungeons: []string{}}
+	displayLocale := store.NormalizeDisplayLocale(locale)
+	if displayLocale == "" {
+		displayLocale = store.LocaleEnglish
+	}
+	result := store.Facets{Market: market, Classes: []store.ClassFacet{}, Dungeons: []store.DungeonFacet{}}
 	byClass := map[int]map[int]bool{}
 	candidateIDs := map[int64]bool{}
 	add := func(id int64) {
@@ -907,19 +1108,42 @@ func (m *MemStore) Facets(_ context.Context, market string) (store.Facets, error
 		candidateIDs[id] = true
 		add(id)
 	}
-	dungeonSet := map[string]bool{}
+	type dungeonKey struct {
+		id   int64
+		name string
+	}
+	dungeonSet := map[dungeonKey]bool{}
 	for id := range candidateIDs {
 		for _, source := range m.sources[id] {
-			if strings.EqualFold(source.Kind, "loot") && strings.EqualFold(source.Note, "dungeon") &&
-				strings.TrimSpace(source.Zone) != "" {
-				dungeonSet[strings.TrimSpace(source.Zone)] = true
+			if !strings.EqualFold(source.Kind, "loot") || !strings.EqualFold(source.Note, "dungeon") {
+				continue
+			}
+			name := strings.TrimSpace(source.Zone)
+			if source.SourceID > 0 {
+				key := fmt.Sprintf("dungeon|%d|%s", source.SourceID, displayLocale)
+				if localized := strings.TrimSpace(m.sourceNames[key]); localized != "" {
+					name = localized
+				} else if localized := strings.TrimSpace(m.sourceNames[fmt.Sprintf("dungeon|%d|enUS", source.SourceID)]); localized != "" {
+					name = localized
+				}
+				if name != "" {
+					dungeonSet[dungeonKey{id: source.SourceID, name: name}] = true
+				}
+			} else if name != "" {
+				dungeonSet[dungeonKey{id: 0, name: name}] = true
 			}
 		}
 	}
-	for zone := range dungeonSet {
-		result.Dungeons = append(result.Dungeons, zone)
+	for entry := range dungeonSet {
+		result.Dungeons = append(result.Dungeons, store.DungeonFacet{ID: entry.id, Name: entry.name})
 	}
-	sort.Strings(result.Dungeons)
+	sort.Slice(result.Dungeons, func(i, j int) bool {
+		ni, nj := strings.ToLower(result.Dungeons[i].Name), strings.ToLower(result.Dungeons[j].Name)
+		if ni == nj {
+			return result.Dungeons[i].ID < result.Dungeons[j].ID
+		}
+		return ni < nj
+	})
 	classes := make([]int, 0, len(byClass))
 	for classID := range byClass {
 		classes = append(classes, classID)
@@ -1225,7 +1449,12 @@ func (m *MemStore) MissingLocalizedIDs(_ context.Context, locale string, limit i
 		if !hasName && english && len(meta.Names) == 0 && strings.TrimSpace(meta.Name) != "" {
 			hasName = true
 		}
-		if hasName && len(meta.Details) > 0 {
+		hasDetails := len(meta.Details) > 0
+		if !english {
+			loc := meta.Localized[locale]
+			hasDetails = len(loc.Details) > 0
+		}
+		if hasName && hasDetails {
 			continue
 		}
 		ids = append(ids, id)
@@ -1237,6 +1466,76 @@ func (m *MemStore) MissingLocalizedIDs(_ context.Context, locale string, limit i
 	return ids, nil
 }
 
+func (m *MemStore) memCraftCostsLocked(market string, sources []store.ItemSource, locale string) []store.CraftCost {
+	var costs []store.CraftCost
+	now := time.Now()
+	for _, source := range sources {
+		if !strings.EqualFold(source.Kind, "craft") || len(source.Reagents) == 0 {
+			continue
+		}
+		cost := store.CraftCost{
+			RecipeID:   source.SourceID,
+			Profession: source.Name,
+			RecipeName: source.Note,
+			Reagents:   make([]store.CraftReagentCost, 0, len(source.Reagents)),
+		}
+		for _, reagent := range source.Reagents {
+			meta, ok := m.items[reagent.ItemID]
+			name := ""
+			if ok {
+				name = store.DisplayItemName(meta.Name, meta.Names, locale)
+			}
+			if name == "" {
+				name = fmt.Sprintf("Item #%d", reagent.ItemID)
+			}
+			row := store.CraftReagentCost{
+				ItemID:   reagent.ItemID,
+				Name:     name,
+				Quantity: reagent.Quantity,
+			}
+			// Prefer the plain item key, then any variant key, at the lowest price.
+			var price int64
+			var scanned int64
+			var listings int
+			var samples int
+			plainKey := "i:" + strconv.FormatInt(reagent.ItemID, 10)
+			if item, exists := m.markets[market][plainKey]; exists && item.Price > 0 {
+				price = item.Price
+				scanned = item.Scanned
+				listings = int(item.Listings)
+				samples = m.samples[market][plainKey]
+			} else {
+				for priceKey, item := range m.markets[market] {
+					if item.Price <= 0 || store.ItemID(priceKey) != reagent.ItemID {
+						continue
+					}
+					if price == 0 || item.Price < price {
+						price = item.Price
+						scanned = item.Scanned
+						listings = int(item.Listings)
+						samples = m.samples[market][priceKey]
+					}
+				}
+			}
+			if price > 0 {
+				row.PriceKnown = true
+				row.UnitPrice = price
+				row.Total = price * int64(reagent.Quantity)
+				row.Scanned = scanned
+				row.Confidence = store.PriceConfidence(scanned, listings, samples, now)
+				cost.Total += row.Total
+			} else {
+				row.Confidence = "unknown"
+				cost.Missing++
+			}
+			cost.Reagents = append(cost.Reagents, row)
+		}
+		cost.Complete = cost.Missing == 0
+		costs = append(costs, cost)
+	}
+	return costs
+}
+
 func (m *MemStore) ItemDetail(_ context.Context, market, key, locale string) (store.ItemDetail, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1244,15 +1543,21 @@ func (m *MemStore) ItemDetail(_ context.Context, market, key, locale string) (st
 	if !ok {
 		return store.ItemDetail{}, store.ErrNotFound
 	}
+	meta = localizedMemMeta(meta, locale)
 	detail := store.ItemDetail{ItemMeta: meta}
 	detail.Name = store.DisplayItemName(meta.Name, meta.Names, locale)
-	detail.Sources = m.sourcesForLocked(meta.ID)
+	detail.Sources = m.sourcesForLocked(meta.ID, locale)
+	detail.CraftCosts = m.memCraftCostsLocked(market, detail.Sources, locale)
 	if item, ok := m.markets[market][key]; ok {
 		detail.Price = item.Price
 		detail.Quantity = item.Quantity
 		detail.Listings = item.Listings
 		detail.Scanned = item.Scanned
+		detail.Samples = m.samples[market][key]
+		detail.Confidence = store.PriceConfidence(detail.Scanned, int(detail.Listings), detail.Samples, time.Now())
 		detail.OnAuction = true
+	} else {
+		detail.Confidence = "unknown"
 	}
 	return detail, nil
 }

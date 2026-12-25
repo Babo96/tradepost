@@ -397,14 +397,25 @@ Data.lua
 	return nil
 }
 
+// FocusUnit is one under-covered class/subclass the server wants fractured
+// scans to prioritize.
+type FocusUnit struct {
+	ClassID    int
+	SubclassID int
+	Stale      int
+	Fresh      int
+}
+
 // WriteCompanionStatus publishes the companion presence and metadata.
 // `updated` is rewritten on every call. While online it also writes
 // `heartbeat` (same unix seconds) so the addon can detect a stale companion
 // that stopped without a clean shutdown; the service rewrites it every 60 s.
 // Going offline writes online=false and omits heartbeat. The first write
 // happens when the companion starts, then on heartbeat, on a reload request,
-// on shutdown and when the update check discovers a new version.
-func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string, share, active24 int) error {
+// on shutdown and when the update check discovers a new version. When the
+// server reports stale coverage units they are written as compact `focus`
+// entries so fractured scans can prioritize them.
+func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string, share, active24 int, focus ...FocusUnit) error {
 	if err := EnsureCompanionStatus(wow); err != nil {
 		return err
 	}
@@ -427,6 +438,14 @@ func WriteCompanionStatus(wow string, online bool, addonLatest, addonURL string,
 	}
 	if active24 > 0 {
 		fmt.Fprintf(&b, "  active_24h = %d,\n", active24)
+	}
+	if online && len(focus) > 0 {
+		b.WriteString("  focus = {\n")
+		for _, unit := range focus {
+			fmt.Fprintf(&b, "    { class_id = %d, subclass_id = %d, stale = %d, fresh = %d },\n",
+				unit.ClassID, unit.SubclassID, unit.Stale, unit.Fresh)
+		}
+		b.WriteString("  },\n")
 	}
 	b.WriteString("}\n")
 	return WriteAtomic(CompanionStatusPath(wow), []byte(b.String()))

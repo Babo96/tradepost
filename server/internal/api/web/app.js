@@ -187,6 +187,44 @@ function ageText(seconds) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+const CONFIDENCE_LEVELS = new Set(["high", "medium", "low", "stale", "unknown"]);
+
+function confidenceLevel(info, item) {
+  const raw = String(
+    (info && info.confidence) ?? (item && item.confidence) ?? "",
+  ).toLowerCase();
+  return CONFIDENCE_LEVELS.has(raw) ? raw : "";
+}
+
+function confidenceLabel(level) {
+  switch (level) {
+    case "high": return "High confidence";
+    case "medium": return "Medium confidence";
+    case "low": return "Low confidence";
+    case "stale": return "Stale price";
+    case "unknown": return "No price data";
+    default: return "";
+  }
+}
+
+function confidenceTitle(level) {
+  switch (level) {
+    case "high": return "Fresh price supported by multiple listings or recent scans.";
+    case "medium": return "Fresh price with limited listing evidence.";
+    case "low": return "Price is older than 24 hours or based on sparse data.";
+    case "stale": return "Price is older than 7 days.";
+    default: return "No auction house price has been recorded yet.";
+  }
+}
+
+function confidenceBadge(level, className) {
+  if (!level) return null;
+  const badge = el("span", `confidence-badge confidence-${level}${className ? ` ${className}` : ""}`,
+    confidenceLabel(level));
+  badge.title = confidenceTitle(level);
+  return badge;
+}
+
 // Item names are returned already localized to the user's browser locale
 // (falling back to English server-side when no translation exists).
 function userLocale() {
@@ -367,6 +405,57 @@ function sourcesBlock(sources) {
     lines++;
   }
   return lines ? block : null;
+}
+
+function craftCostBlock(costs) {
+  if (!Array.isArray(costs) || !costs.length) return null;
+  const block = el("div", "craft-cost");
+  for (const cost of costs) {
+    if (!cost || !Array.isArray(cost.reagents) || !cost.reagents.length) continue;
+    const entry = el("div", "craft-entry");
+    const head = el("div", "craft-head");
+    head.append(el("span", "craft-title", "Craft cost"));
+    const recipeParts = [
+      cleanSourceText(cost.profession), cleanSourceText(cost.recipe_name),
+    ].filter(Boolean);
+    if (recipeParts.length) {
+      head.append(el("span", "craft-recipe", recipeParts.join(" · ")));
+    }
+    head.append(el("strong", "craft-total-value", money(cost.total || 0)));
+    entry.append(head);
+    const list = el("div", "craft-reagents");
+    for (const reagent of cost.reagents) {
+      const row = el("div", "craft-reagent");
+      const name = el("span", "craft-reagent-name");
+      name.append(el("span", "craft-qty", `${Number(reagent.quantity) || 0} × `));
+      const label = el("span", "item-name", reagent.name || `Item #${reagent.item_id}`);
+      label.dataset.noI18n = "1";
+      name.append(label);
+      row.append(name);
+      if (reagent.price_known && Number(reagent.unit_price) > 0) {
+        const value = el("strong", "craft-line-total", money(reagent.total));
+        value.title = `${money(reagent.unit_price)} each`;
+        row.append(value);
+      } else {
+        row.append(el("span", "craft-missing", "no price"));
+      }
+      list.append(row);
+    }
+    entry.append(list);
+    if (!cost.complete) {
+      const missing = Number(cost.missing) || cost.reagents.length;
+      entry.append(el("div", "craft-note", `missing prices: ${missing}`));
+    }
+    block.append(entry);
+  }
+  return block.children.length ? block : null;
+}
+
+function renderCraftCosts(host, costs) {
+  if (!host) return;
+  host.textContent = "";
+  const block = craftCostBlock(costs);
+  if (block) host.append(block);
 }
 
 function el(tag, className, text) {
@@ -900,6 +989,10 @@ function renderResults() {
     price.title = nonAuction
       ? "Not on AH — not sold on the auction house"
       : "Current lowest auction house price";
+    if (!nonAuction) {
+      const rowConfidence = confidenceBadge(confidenceLevel(null, item), "row-confidence");
+      if (rowConfidence) price.append(rowConfidence);
+    }
     row.append(price);
 
     const vendorSell = document.createElement("td");
@@ -1400,6 +1493,13 @@ function paintCard(detail, fallbackItem) {
       priceGridCell("Listings", listings.toLocaleString()),
       priceGridCell("Scanned", ageText(scanned)),
     );
+    const cardConfidence = confidenceLevel(info, fallbackItem);
+    if (cardConfidence) {
+      grid.append(priceGridCell("Confidence", confidenceLabel(cardConfidence), {
+        className: `confidence-cell confidence-${cardConfidence}`,
+        title: confidenceTitle(cardConfidence),
+      }));
+    }
     card.append(grid);
   } else if (vendorPrice > 0 || vendorBuy > 0) {
     const grid = el("div", "card-price card-price-non-auction");
@@ -1414,6 +1514,9 @@ function paintCard(detail, fallbackItem) {
   } else {
     card.append(el("div", "card-not-auction", "Not sold on the auction house"));
   }
+
+  const craftEl = craftCostBlock(info.craft_costs);
+  if (craftEl) card.append(craftEl);
 
   if (cardState.restoreScroll != null) {
     card.scrollTop = cardState.restoreScroll;
@@ -1484,6 +1587,11 @@ function renderDetailPrices(host, item, info, nonAuction) {
     currentCell("Listings", listings.toLocaleString()),
     currentCell("Scanned", ageText(scanned)),
   );
+  const detailConfidence = confidenceLevel(data, item);
+  if (detailConfidence) {
+    current.append(currentCell(confidenceLabel(detailConfidence), "Confidence",
+      `confidence-cell confidence-${detailConfidence}`, confidenceTitle(detailConfidence)));
+  }
   host.append(current);
 }
 
@@ -1511,10 +1619,11 @@ function renderDetail(item) {
   detail.append(heading, key);
   const priceHost = el("div", "detail-prices");
   const sourcesHost = el("div", "detail-sources");
+  const craftHost = el("div", "detail-craft");
   if (nonAuction) {
     const metaHost = el("div", "detail-meta");
     metaHost.append(el("div", "card-loading", "Loading item details…"));
-    detail.append(priceHost, metaHost, sourcesHost);
+    detail.append(priceHost, metaHost, sourcesHost, craftHost);
     renderDetailPrices(priceHost, item, null, true);
     renderSourcesHost(sourcesHost, item.sources);
     detail.append(variantSection({
@@ -1546,6 +1655,7 @@ function renderDetail(item) {
       }
       renderDetailPrices(priceHost, item, data, true);
       renderSourcesHost(sourcesHost, detailSourcesFor(data, item));
+      renderCraftCosts(craftHost, data.craft_costs);
     }).catch((error) => {
       if (token !== detailRenderToken || !state.selected ||
           state.selected.key !== item.key) return;
@@ -1559,7 +1669,7 @@ function renderDetail(item) {
   detail.append(traitsHost, priceHost);
   renderDetailPrices(priceHost, item, null, false);
   renderSourcesHost(sourcesHost, item.sources);
-  detail.append(sourcesHost);
+  detail.append(sourcesHost, craftHost);
   const currentTraits = traitsFor(item, item);
   const initialTraits = traitsBlock(currentTraits);
   if (initialTraits) traitsHost.append(initialTraits);
@@ -1567,9 +1677,12 @@ function renderDetail(item) {
     if (token !== detailRenderToken || !state.selected ||
         state.selected.key !== item.key) return;
     const block = traitsBlock(traitsFor(info, item));
-    if (!block) return;
-    traitsHost.textContent = "";
-    traitsHost.append(block);
+    if (block) {
+      traitsHost.textContent = "";
+      traitsHost.append(block);
+    }
+    renderSourcesHost(sourcesHost, detailSourcesFor(info, item));
+    renderCraftCosts(craftHost, info.craft_costs);
   }).catch(() => { /* traits are optional; the card shows fetch errors */ });
   detail.append(variantSection({
     item,
@@ -1957,7 +2070,7 @@ function sortDir() {
 const URL_FILTER_KEYS = [
   "q", "quality", "class_id", "subclass_id", "min_ilvl", "max_ilvl",
   "min_req", "max_req", "min_price", "max_price", "in_stock", "has_stats",
-  "on_auction", "dungeon", "stat", "min_stat", "max_stat", "min_bag_slots", "max_bag_slots",
+  "on_auction", "dungeon", "dungeon_id", "stat", "min_stat", "max_stat", "min_bag_slots", "max_bag_slots",
   "restores", "min_mana", "max_mana", "min_health", "max_health", "text",
   "sort", "dir", "page", "market",
 ];
@@ -1997,7 +2110,9 @@ function shareParams() {
 
   if ($("#in-stock").checked) params.set("in_stock", "1");
   if ($("#on-auction").value !== "") params.set("on_auction", $("#on-auction").value);
-  if ($("#dungeon").value) params.set("dungeon", $("#dungeon").value);
+  const dungeonChoice = $("#dungeon").value;
+  if (dungeonChoice.startsWith("id:")) params.set("dungeon_id", dungeonChoice.slice(3));
+  else if (dungeonChoice.startsWith("name:")) params.set("dungeon", dungeonChoice.slice(5));
   if ($("#has-stats").checked) params.set("has_stats", "1");
 
   for (const selector of ["#min-bag-slots", "#max-bag-slots"]) {
@@ -2139,12 +2254,18 @@ function applyShareParams(params) {
   $("#in-stock").checked = truthy(params.get("in_stock"));
   $("#has-stats").checked = truthy(params.get("has_stats"));
   const dungeonSelect = $("#dungeon");
-  const linkedDungeon = (params.get("dungeon") || "").trim();
+  const linkedDungeonID = normalizeNumericID(params.get("dungeon_id"));
+  const linkedDungeonName = (params.get("dungeon") || "").trim();
+  const linkedDungeon = linkedDungeonID && linkedDungeonID !== "0"
+    ? `id:${linkedDungeonID}`
+    : linkedDungeonName ? `name:${linkedDungeonName}` : "";
   if (linkedDungeon) {
     if (![...dungeonSelect.options].some((option) => option.value === linkedDungeon)) {
       const option = document.createElement("option");
       option.value = linkedDungeon;
-      option.textContent = linkedDungeon;
+      option.textContent = linkedDungeon.startsWith("id:")
+        ? `Dungeon #${linkedDungeon.slice(3)}`
+        : linkedDungeon.slice(5);
       dungeonSelect.append(option);
     }
     dungeonSelect.value = linkedDungeon;
@@ -2289,8 +2410,9 @@ function currentParams() {
   if ($("#in-stock").checked) params.in_stock = "1";
   const onAuction = $("#on-auction").value;
   if (onAuction === "1" || onAuction === "0") params.on_auction = onAuction;
-  const dungeon = $("#dungeon").value;
-  if (dungeon) params.dungeon = dungeon;
+  const dungeonChoice = $("#dungeon").value;
+  if (dungeonChoice.startsWith("id:")) params.dungeon_id = dungeonChoice.slice(3);
+  else if (dungeonChoice.startsWith("name:")) params.dungeon = dungeonChoice.slice(5);
   const stats = statsParam();
   if (stats !== "") params.stats = stats;
   if ($("#has-stats").checked) params.has_stats = "1";
@@ -2578,14 +2700,21 @@ async function loadFacets() {
   }
   if (!market) return;
   try {
-    const data = await api("/v1/facets", { market });
+    const data = await api("/v1/facets", { market, locale: userLocale() });
     if (sequence !== facetsSeq || market !== state.market) return;
     const classes = parseFacets(data);
     state.facets = classes;
     state.facetsMarket = classes ? market : "";
-    state.dungeons = Array.isArray(data && data.dungeons)
-      ? data.dungeons.filter((zone) => typeof zone === "string" && zone.trim() !== "")
-      : [];
+    const rawDungeons = Array.isArray(data && data.dungeons) ? data.dungeons : [];
+    state.dungeons = rawDungeons
+      .map((entry) => {
+        if (typeof entry === "string") return { id: 0, name: entry };
+        if (!entry || typeof entry !== "object") return null;
+        const id = Number(entry.id) || 0;
+        const name = String(entry.name || "").trim();
+        return name ? { id, name } : null;
+      })
+      .filter(Boolean);
     state.dungeonsMarket = classes ? market : "";
   } catch (_) {
     if (sequence !== facetsSeq || market !== state.market) return;
@@ -2602,22 +2731,30 @@ function renderDungeonPicker() {
   const select = $("#dungeon");
   if (!select) return;
   const current = select.value;
+  const previousLabels = new Map([...select.options].map((option) => [option.value, option.textContent]));
   const zones = state.dungeonsMarket === state.market ? state.dungeons : [];
-  const unique = [...new Set(zones)];
-  if (current && !unique.includes(current)) unique.unshift(current);
-  unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const byValue = new Map();
+  for (const zone of zones) {
+    const value = zone.id > 0 ? `id:${zone.id}` : `name:${zone.name}`;
+    if (!byValue.has(value)) byValue.set(value, zone.name);
+  }
+  if (current && !byValue.has(current)) {
+    byValue.set(current, previousLabels.get(current) || current);
+  }
+  const entries = [...byValue.entries()].sort((a, b) =>
+    a[1].localeCompare(b[1], undefined, { sensitivity: "base" }));
   select.innerHTML = "";
   const any = document.createElement("option");
   any.value = "";
   any.textContent = "Any";
   select.append(any);
-  for (const zone of unique) {
+  for (const [value, label] of entries) {
     const option = document.createElement("option");
-    option.value = zone;
-    option.textContent = zone;
+    option.value = value;
+    option.textContent = label;
     select.append(option);
   }
-  select.value = unique.includes(current) ? current : "";
+  select.value = byValue.has(current) ? current : "";
 }
 
 function hasFacets() {
@@ -3043,12 +3180,11 @@ function initClassPicker() {
   renderClassPicker();
 }
 
-function resetFilters() {
+function clearFilterControls() {
   document.querySelectorAll("#quality-list input:checked").forEach((input) => {
     input.checked = false;
   });
   $("#query").value = "";
-  closeMenus();
   setClassSelection("", "");
   for (const selector of [
     "#min-ilvl", "#max-ilvl", "#min-req-level", "#max-req-level",
@@ -3066,10 +3202,150 @@ function resetFilters() {
   resetStatRows();
   $("#sort").value = "price";
   setSortDir(DEFAULT_SORT_DIR.price);
+  state.page = 1;
+  updateStatsHint();
+  updateFilterCount();
+}
+
+function resetFilters() {
+  closeMenus();
+  clearFilterControls();
+  renderSavedSearches("");
   clearTimeout(searchTimer);
   clearTimeout(statTimer);
   clearTimeout(tooltipTimer);
   applyFilters();
+}
+
+// ---------- Saved searches (browser-local) ----------
+
+const SAVED_SEARCHES_KEY = "tradepost-saved-searches";
+const MAX_SAVED_SEARCHES = 30;
+const savedSearchState = { items: [] };
+
+function trText(text) {
+  try {
+    if (typeof window.TP_TRANSLATE === "function") {
+      return window.TP_TRANSLATE(text) || text;
+    }
+  } catch (_) { /* fall back to English */ }
+  return text;
+}
+
+function loadSavedSearches() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVED_SEARCHES_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((entry) => entry && typeof entry.name === "string" &&
+        entry.name.trim() && typeof entry.params === "string")
+      .slice(0, MAX_SAVED_SEARCHES)
+      .map((entry) => ({
+        name: entry.name.trim().slice(0, 60),
+        params: entry.params,
+        at: Number(entry.at) || 0,
+      }));
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistSavedSearches() {
+  try {
+    localStorage.setItem(SAVED_SEARCHES_KEY, JSON.stringify(savedSearchState.items));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function savedSearchParams() {
+  const params = shareParams();
+  params.delete("page");
+  return params.toString();
+}
+
+function renderSavedSearches(selected) {
+  const select = $("#saved-search");
+  if (!select) return;
+  const current = selected !== undefined ? selected : select.value;
+  select.textContent = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Load saved search…";
+  select.append(placeholder);
+  for (const entry of savedSearchState.items) {
+    const option = document.createElement("option");
+    option.value = entry.name;
+    option.textContent = entry.name;
+    option.dataset.noI18n = "1";
+    select.append(option);
+  }
+  select.value = savedSearchState.items.some((entry) => entry.name === current) ? current : "";
+  const del = $("#delete-search");
+  if (del) del.hidden = !select.value;
+}
+
+function saveCurrentSearch() {
+  const query = $("#query").value.trim();
+  const suggestion = query
+    ? query.slice(0, 40)
+    : `${state.market || "Search"} ${savedSearchState.items.length + 1}`;
+  const input = window.prompt(trText("Name this search"), suggestion);
+  if (input === null) return;
+  const name = input.trim().slice(0, 60);
+  if (!name) return;
+  const entry = { name, params: savedSearchParams(), at: Date.now() };
+  const index = savedSearchState.items.findIndex((item) => item.name === name);
+  if (index >= 0) {
+    savedSearchState.items[index] = entry;
+  } else {
+    savedSearchState.items.unshift(entry);
+    if (savedSearchState.items.length > MAX_SAVED_SEARCHES) {
+      savedSearchState.items.length = MAX_SAVED_SEARCHES;
+    }
+  }
+  if (!persistSavedSearches()) {
+    window.alert(trText("Could not save the search in this browser."));
+    return;
+  }
+  renderSavedSearches(name);
+}
+
+function deleteSelectedSearch() {
+  const select = $("#saved-search");
+  const name = select ? select.value : "";
+  if (!name) return;
+  if (!window.confirm(trText("Delete this saved search?"))) return;
+  savedSearchState.items = savedSearchState.items.filter((entry) => entry.name !== name);
+  persistSavedSearches();
+  renderSavedSearches("");
+}
+
+async function applySavedSearch(name) {
+  const entry = savedSearchState.items.find((item) => item.name === name);
+  if (!entry) return;
+  let params;
+  try {
+    params = new URLSearchParams(entry.params);
+  } catch (_) {
+    return;
+  }
+  closeMenus();
+  clearFilterControls();
+  hideCard();
+  clearTimeout(searchTimer);
+  clearTimeout(statTimer);
+  clearTimeout(tooltipTimer);
+  applyShareParams(params);
+  if (state.market) localStorage.setItem("tradepost-market", state.market);
+  renderSavedSearches(name);
+  try {
+    await loadMeta();
+    search();
+  } catch (error) {
+    $("#status").textContent = error.message;
+  }
 }
 
 let searchSeq = 0;
@@ -3214,6 +3490,15 @@ $("#has-stats").addEventListener("change", () => {
 });
 $("#filters-reset").addEventListener("click", resetFilters);
 
+$("#saved-search").addEventListener("change", (event) => {
+  const name = event.target.value;
+  const del = $("#delete-search");
+  if (del) del.hidden = !name;
+  if (name) applySavedSearch(name);
+});
+$("#save-search").addEventListener("click", saveCurrentSearch);
+$("#delete-search").addEventListener("click", deleteSelectedSearch);
+
 $("#prev-page").addEventListener("click", () => {
   if (state.page <= 1) return;
   state.page -= 1;
@@ -3293,6 +3578,8 @@ buildQualityFilters();
 initClassPicker();
 addStatRow();
 updateFilterCount();
+savedSearchState.items = loadSavedSearches();
+renderSavedSearches();
 loadLive();
 setInterval(loadLive, 60_000);
 

@@ -68,10 +68,25 @@ end
 -- the central data pack. A unit is a class (or a subclass of a large class);
 -- its weight is the number of price keys it contains, which is also the number
 -- of browse rows it produces. Cached for 30 minutes per market.
+local function scanFocusKey(focus)
+  if type(focus) ~= "table" or #focus == 0 then
+    return ""
+  end
+  local parts = {}
+  for _, entry in ipairs(focus) do
+    parts[#parts + 1] = string.format("%d:%d",
+      tonumber(entry.class_id) or -1, tonumber(entry.subclass_id) or 0)
+  end
+  return table.concat(parts, ",")
+end
+
 function TP:ScanUnits()
   local market = self:MarketKey()
+  local focus = self.companion and self.companion.focus
+  local focusKey = scanFocusKey(focus)
   local cache = self.scanUnitCache
-  if cache and cache.market == market and (time() - (cache.at or 0)) < 1800 then
+  if cache and cache.market == market and cache.focusKey == focusKey
+    and (time() - (cache.at or 0)) < 1800 then
     return cache.units
   end
 
@@ -172,7 +187,52 @@ function TP:ScanUnits()
     end
   end
 
-  self.scanUnitCache = { market = market, at = time(), units = units, total = total }
+  -- Coverage-aware focus: when the server reports under-covered units, scan
+  -- those units instead of the blind rotating slice. Units keep their local
+  -- weights when known; focus-only units fall back to their stale+fresh count.
+  if type(focus) == "table" and #focus > 0 then
+    local byKey = {}
+    for _, unit in ipairs(units) do
+      if unit.key then
+        byKey[unit.key] = unit
+      end
+    end
+    local focused, focusSeen = {}, {}
+    for _, entry in ipairs(focus) do
+      local classID = tonumber(entry.class_id)
+      local subclassID = tonumber(entry.subclass_id) or 0
+      if classID and classID >= 0 and subclassID >= 0 then
+        local key = classID * 1000 + subclassID
+        if not focusSeen[key] then
+          focusSeen[key] = true
+          local unit = byKey[key]
+          if not unit then
+            local filters = { { classID = classID } }
+            if subclassID > 0 then
+              filters[1].subClassID = subclassID
+            end
+            unit = {
+              filters = filters,
+              weight = math.max((tonumber(entry.stale) or 0) + (tonumber(entry.fresh) or 0), 1),
+              key = key,
+            }
+          end
+          focused[#focused + 1] = unit
+        end
+      end
+    end
+    if #focused > 0 then
+      units = focused
+    end
+  end
+
+  self.scanUnitCache = {
+    market = market,
+    at = time(),
+    units = units,
+    total = total,
+    focusKey = focusKey,
+  }
   return units
 end
 
@@ -218,10 +278,16 @@ end
 function TP:ScanShareDetail(share)
   local plan = self:ShardPlan(share)
   local units = plan.classes or 0
+  local detail
   if plan.weight and plan.weight > 0 then
-    return string.format(L["%d unit%s, ~%d keys"], units, units == 1 and "" or "s", plan.weight)
+    detail = string.format(L["%d unit%s, ~%d keys"], units, units == 1 and "" or "s", plan.weight)
+  else
+    detail = string.format(L["%d unit%s"], units, units == 1 and "" or "s")
   end
-  return string.format(L["%d unit%s"], units, units == 1 and "" or "s")
+  if plan.focused then
+    detail = detail .. L[" · coverage-prioritized"]
+  end
+  return detail
 end
 
 -- Returns { share, shard, units, thin, thinShard, bucket, classes, weight }.
@@ -239,6 +305,7 @@ function TP:ShardPlan(share, forcedShard)
     classes = 0,
     weight = 0,
     totalWeight = 0,
+    focused = false,
   }
 
   if share <= 1 then
@@ -263,6 +330,10 @@ function TP:ShardPlan(share, forcedShard)
   end
 
   local units = self:ScanUnits()
+  local focus = self.companion and self.companion.focus
+  if type(focus) == "table" and #focus > 0 then
+    plan.focused = true
+  end
   local totalWeight = 0
   for _, unit in ipairs(units) do
     totalWeight = totalWeight + (unit.weight or 0)
@@ -336,11 +407,14 @@ function TP:StartShardScan(attempt, force)
 
   local plan = self:ShardPlan(share)
   self.scan.attemptId = attempt
+  local extras = plan.thin > 1 and string.format(L[", 1/%d items"], plan.thin) or ""
+  if plan.focused then
+    extras = extras .. L[" · coverage-prioritized"]
+  end
   self:Print(string.format(
     L["shard scan %s (shard %d, %d unit%s, ~%d keys%s)"],
     self:ScanShareLabel(share), plan.shard + 1, plan.classes,
-    plan.classes == 1 and "" or "s", plan.weight or 0,
-    plan.thin > 1 and string.format(L[", 1/%d items"], plan.thin) or ""))
+    plan.classes == 1 and "" or "s", plan.weight or 0, extras))
 
   return self:StartBackupScan(attempt, "shard", {
     mode = "shard",

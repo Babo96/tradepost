@@ -846,6 +846,36 @@ main {
 }
 .filter-actions button { padding: 6px 12px; font-size: 12px; }
 .filter-hint { color: #6b7787; font-size: 11px; }
+.saved-searches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.saved-search-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .9px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.saved-searches select {
+  max-width: 190px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+}
+.saved-searches button { padding: 5px 10px; font-size: 12px; }
+.saved-searches button[hidden] { display: none; }
+@media (max-width: 720px) {
+  .saved-searches { margin-left: 0; width: 100%; }
+  .saved-searches select { flex: 1 1 140px; max-width: none; }
+}
 
 /* ---------- Pager ---------- */
 
@@ -1014,6 +1044,38 @@ main {
   padding-top: 8px;
   border-top: 1px solid #1e2836;
 }
+.craft-cost {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid #1e2836;
+  border-radius: 10px;
+  background: #10161e;
+}
+.craft-entry + .craft-entry { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1e2836; }
+.craft-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.craft-title {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+.craft-recipe { color: var(--muted); font-size: 11px; }
+.craft-total-value { margin-left: auto; color: var(--gold); font-variant-numeric: tabular-nums; }
+.craft-reagents { margin-top: 6px; display: grid; gap: 3px; }
+.craft-reagent { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.craft-reagent-name { min-width: 0; overflow-wrap: anywhere; }
+.craft-qty { color: var(--muted); }
+.craft-line-total { color: var(--text); font-variant-numeric: tabular-nums; }
+.craft-missing { color: #6b7787; font-size: 11px; }
+.craft-note { margin-top: 5px; color: #e2b96a; font-size: 11px; }
+.detail-craft:empty { display: none; }
+.detail-craft { margin-top: 10px; }
 .card-sources-head {
   margin-bottom: 4px;
   color: var(--gold);
@@ -1270,6 +1332,33 @@ tr.row.active { background: #1e2b3a; box-shadow: inset 3px 0 var(--gold); }
 .price-dash { color: #566273; font-weight: 500; }
 .price.vendor-sell { color: #7fd6a4; }
 .price.vendor-buy { color: #8db9ea; }
+.confidence-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: .2px;
+  color: #9fb0c4;
+  white-space: nowrap;
+  opacity: .9;
+}
+.price .confidence-badge { display: block; margin-left: auto; width: fit-content; }
+.confidence-badge.confidence-high { color: #7fd6a4; }
+.confidence-badge.confidence-medium { color: #8db9ea; }
+.confidence-badge.confidence-low { color: #e2b96a; }
+.confidence-badge.confidence-stale { color: #e08a7a; }
+.confidence-badge.confidence-unknown { color: #6b7787; }
+.card-price .confidence-cell strong { font-size: 12px; }
+.detail .current .confidence-cell strong { font-size: 13px; color: inherit; }
+.detail .current .confidence-high strong { color: #7fd6a4; }
+.detail .current .confidence-medium strong { color: #8db9ea; }
+.detail .current .confidence-low strong { color: #e2b96a; }
+.detail .current .confidence-stale strong { color: #e08a7a; }
+.detail .current .confidence-unknown strong { color: #6b7787; }
 .qty, .age { color: var(--muted); white-space: nowrap; }
 tr.row.non-auction .qty,
 tr.row.non-auction .age { color: #566273; }

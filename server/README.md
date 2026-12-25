@@ -34,7 +34,7 @@ session cookie.
 | `POST` | `/v1/enroll` | create a client ID + bearer token |
 | `POST` | `/v1/ingest` | gzip scan/metadata upload (bearer), returns `202` |
 | `GET` | `/v1/meta` | markets, versions, item counts, last scan |
-| `GET` | `/v1/share` | suggested scan share from active scanners in 24 h |
+| `GET` | `/v1/share` | suggested scan share plus stale-coverage focus units |
 | `GET` | `/v1/snapshot/{market}` | compact market snapshot |
 | `GET` | `/v1/snapshot/{market}/data-addon.zip` | full `TradePost_Data` zip |
 | `GET` | `/v1/items` | filtered, paged item search |
@@ -120,20 +120,33 @@ wins; older scans do not overwrite it. Cleanup runs periodically.
 `items` stores name, the per-locale `names` JSON map, quality, class, subclass,
 icon, item level, required level, bind type, inventory type, equip location,
 armor, damage, delay, vendor price, max stack, unique flag, set id, JSON
-`stats`, JSON `details`, and `details_version`/`details_updated`. Read
-endpoints accept `locale` and display item names in that locale, falling back
-to English per item; `q` search matches all stored localized names.
+`stats`, JSON `details`, and `details_version`/`details_updated`. Non-English
+uploads keep tooltip details/traits in `item_localizations` (English stays
+canonical in `items`), and canonical source labels are stored per locale in
+`source_names`. Read endpoints accept `locale` and display item names, tooltip
+details/traits and source labels in that locale, falling back to English per
+item; `q` search matches all stored localized names, and `text`/trait filters
+use the requested locale's details/traits with English fallback. Search and
+detail responses include `samples` and `confidence` (`high|medium|low|stale|unknown`)
+derived from price freshness and listings/samples. `item_sources` stores source
+hints (`kind`, `name`, `zone`, `note`, price, canonical `source_id`, and JSONB
+`reagents` `[{item_id, quantity}]` for crafts; validation requires positive
+reagent IDs, quantities 1–10000, max 12, duplicates summed).
 
 - `GET /v1/items` joins the latest prices to metadata and supports all filters
   above.
-- `GET /v1/item/detail` returns metadata plus latest price/quantity/listings.
+- `GET /v1/item/detail` returns metadata plus latest price/quantity/listings,
+  samples/confidence, localized sources, and `craft_costs` for craft sources
+  that carry reagents (priced on the requested market).
 - `GET /v1/items/missing-localized?locale=deDE&limit=20000` requires the
   companion bearer token and returns item IDs without a name in that locale or
   without detail metadata; the companion embeds this list in
   `TradePost_Data.meta_ids` for admin in-game backfill.
-- `dungeon=<zone>` on `/v1/items` keeps items with a `loot` source marked
-  `note:"dungeon"` in that dungeon/raid zone; `/v1/facets` lists those zones
-  under `dungeons` for the website picker.
+- `dungeon_id=<id>` on `/v1/items` keeps items with a `loot` source marked
+  `note:"dungeon"` whose canonical `source_id` matches; `dungeon=<zone>` keeps
+  the legacy name-based filter. `/v1/facets` lists canonical `{id,name}` entries
+  under `dungeons` (localized via `source_names`, `id:0` for legacy rows) for
+  the website picker.
 - `GET /v1/items/missing-details?market=...&limit=500&force=0` returns item IDs
   that still need details, including rows that only contain the client's
   "Retrieving item information" placeholder; `force=1` returns every known item
@@ -187,7 +200,8 @@ gofmt -l .
 ```
 
 The API tests use an in-memory store and cover ingest/worker processing,
-history resolutions, metadata/detail/missing-details, filters/paging/stats,
+history resolutions, metadata/detail/missing-details, localized details/source
+names, price confidence, craft costs, facets/dungeon IDs, filters/paging/stats,
 login, sessions and watchlists.
 
 ## Deployment

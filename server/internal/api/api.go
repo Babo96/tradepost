@@ -35,6 +35,7 @@ var (
 
 const (
 	maxBodyBytes       = 16 << 20
+	maxCraftReagents   = 12
 	maxDecompressed    = 64 << 20
 	maxScansPerRequest = 10
 	maxItemsPerScan    = 100000
@@ -224,7 +225,7 @@ func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
 		if !sourceKinds[kind] || name == "" {
 			return nil, false
 		}
-		if source.Price < 0 {
+		if source.Price < 0 || source.SourceID < 0 {
 			return nil, false
 		}
 		if len(kind) > 24 || len(name) > 120 || len(zone) > 120 || len(note) > 160 {
@@ -233,20 +234,48 @@ func normalizeSources(raw []store.ItemSource) ([]store.ItemSource, bool) {
 		if hasControl(kind) || hasControl(name) || hasControl(zone) || hasControl(note) {
 			return nil, false
 		}
+		if len(source.Reagents) > maxCraftReagents {
+			return nil, false
+		}
+		reagents := make([]store.CraftReagent, 0, len(source.Reagents))
+		seenReagents := make(map[int64]int, len(source.Reagents))
+		for _, reagent := range source.Reagents {
+			if reagent.ItemID <= 0 || reagent.Quantity <= 0 || reagent.Quantity > 10000 {
+				return nil, false
+			}
+			if idx, ok := seenReagents[reagent.ItemID]; ok {
+				total := reagents[idx].Quantity + reagent.Quantity
+				if total > 10000 {
+					return nil, false
+				}
+				reagents[idx].Quantity = total
+				continue
+			}
+			seenReagents[reagent.ItemID] = len(reagents)
+			reagents = append(reagents, store.CraftReagent{ItemID: reagent.ItemID, Quantity: reagent.Quantity})
+		}
 		key := sourceKey{kind, name, zone, note}
 		if idx, ok := seen[key]; ok {
 			if source.Price != 0 {
 				result[idx].Price = source.Price
 			}
+			if result[idx].SourceID == 0 && source.SourceID > 0 {
+				result[idx].SourceID = source.SourceID
+			}
+			if len(result[idx].Reagents) == 0 && len(reagents) > 0 {
+				result[idx].Reagents = reagents
+			}
 			continue
 		}
 		seen[key] = len(result)
 		result = append(result, store.ItemSource{
-			Kind:  kind,
-			Name:  name,
-			Zone:  zone,
-			Note:  note,
-			Price: source.Price,
+			Kind:     kind,
+			Name:     name,
+			Zone:     zone,
+			Note:     note,
+			Price:    source.Price,
+			SourceID: source.SourceID,
+			Reagents: reagents,
 		})
 	}
 	return result, true
@@ -603,11 +632,14 @@ var shareSteps = []int{1, 2, 5, 10, 20, 50, 100, 1000}
 const shareDivisor = 20
 
 type shareResponse struct {
-	Market      string `json:"market"`
-	Share       int    `json:"share"`
-	Active24h   int    `json:"active_24h"`
-	Divisor     int    `json:"divisor"`
-	GeneratedAt int64  `json:"generated_at"`
+	Market      string               `json:"market"`
+	Share       int                  `json:"share"`
+	Active24h   int                  `json:"active_24h"`
+	Divisor     int                  `json:"divisor"`
+	GeneratedAt int64                `json:"generated_at"`
+	FreshHours  int                  `json:"fresh_hours"`
+	Totals      store.CoverageTotals `json:"totals"`
+	Focus       []store.CoverageUnit `json:"focus"`
 }
 
 func suggestShare(active int) int {
@@ -623,13 +655,62 @@ func suggestShare(active int) int {
 	return shareSteps[len(shareSteps)-1]
 }
 
+const shareFocusLimit = 64
+
+// shareFocusUnits picks the under-covered units a fractured scan should
+// prioritize: units with stale keys, most stale first, then least fresh.
+func shareFocusUnits(units []store.CoverageUnit) []store.CoverageUnit {
+	focus := make([]store.CoverageUnit, 0, len(units))
+	for _, unit := range units {
+		if unit.Stale > 0 {
+			focus = append(focus, unit)
+		}
+	}
+	sort.Slice(focus, func(i, j int) bool {
+		if focus[i].Stale != focus[j].Stale {
+			return focus[i].Stale > focus[j].Stale
+		}
+		if focus[i].Fresh != focus[j].Fresh {
+			return focus[i].Fresh < focus[j].Fresh
+		}
+		if focus[i].ClassID != focus[j].ClassID {
+			return focus[i].ClassID < focus[j].ClassID
+		}
+		return focus[i].SubclassID < focus[j].SubclassID
+	})
+	if len(focus) > shareFocusLimit {
+		focus = focus[:shareFocusLimit]
+	}
+	return focus
+}
+
 func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
-	market := r.URL.Query().Get("market")
+	query := r.URL.Query()
+	market := query.Get("market")
 	if !marketRE.MatchString(market) {
 		writeError(w, http.StatusBadRequest, "invalid market")
 		return
 	}
+	hours := 24
+	if raw := query.Get("hours"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid hours")
+			return
+		}
+		hours = value
+	}
+	if hours < 1 {
+		hours = 1
+	} else if hours > 168 {
+		hours = 168
+	}
 	active, err := s.store.ActiveScanners(r.Context(), market, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "share failed")
+		return
+	}
+	coverage, err := s.store.Coverage(r.Context(), market, hours)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "share failed")
 		return
@@ -640,6 +721,9 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 		Active24h:   active,
 		Divisor:     shareDivisor,
 		GeneratedAt: time.Now().Unix(),
+		FreshHours:  hours,
+		Totals:      coverage.Totals,
+		Focus:       shareFocusUnits(coverage.Units),
 	})
 }
 
@@ -794,6 +878,15 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid dungeon")
 		return
 	}
+	var dungeonID *int64
+	if raw := strings.TrimSpace(query.Get("dungeon_id")); raw != "" {
+		value, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || value <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid dungeon id")
+			return
+		}
+		dungeonID = &value
+	}
 
 	var onAuction *bool
 	if raw := strings.ToLower(strings.TrimSpace(query.Get("on_auction"))); raw != "" {
@@ -830,6 +923,7 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 		HasStats:      query.Get("has_stats") == "1",
 		Text:          text,
 		Dungeon:       dungeon,
+		DungeonID:     dungeonID,
 		Sort:          query.Get("sort"),
 		Dir:           direction,
 		Page:          parsePositive(query.Get("page"), 1),
@@ -862,7 +956,7 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid market")
 		return
 	}
-	facets, err := s.store.Facets(r.Context(), market)
+	facets, err := s.store.Facets(r.Context(), market, requestLocale(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "facets failed")
 		return

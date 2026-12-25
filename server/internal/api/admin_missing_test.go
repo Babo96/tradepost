@@ -74,7 +74,7 @@ func TestDungeonLootFilter(t *testing.T) {
 	ctx := context.Background()
 	if err := st.UpsertItems(ctx, []store.ItemMeta{
 		{ID: 10, Name: "Dungeon Drop", Locale: "enUS", Quality: 1, Sources: []store.ItemSource{
-			{Kind: "loot", Name: "Boss", Zone: "Deadmines", Note: "dungeon"},
+			{Kind: "loot", Name: "Boss", Zone: "Deadmines", Note: "dungeon", SourceID: 36},
 		}},
 		{ID: 11, Name: "World Drop", Locale: "enUS", Quality: 1, Sources: []store.ItemSource{
 			{Kind: "loot", Name: "Wolf", Zone: "Elwynn Forest"},
@@ -112,11 +112,14 @@ func TestDungeonLootFilter(t *testing.T) {
 		return page.Items
 	}
 
-	items := get("dungeon=Deadmines")
+	items := get("dungeon_id=36")
 	if len(items) != 1 || items[0].ItemID != 10 {
-		t.Fatalf("dungeon=Deadmines = %+v", items)
+		t.Fatalf("dungeon_id=36 = %+v", items)
 	}
-	if none := get("dungeon=Scarlet+Monastery"); len(none) != 0 {
+	if legacy := get("dungeon=Deadmines"); len(legacy) != 1 {
+		t.Fatalf("dungeon=Deadmines = %+v", legacy)
+	}
+	if none := get("dungeon_id=999"); len(none) != 0 {
 		t.Fatalf("unexpected dungeon match: %+v", none)
 	}
 	if all := get(""); len(all) != 3 {
@@ -133,7 +136,7 @@ func TestDungeonLootFilter(t *testing.T) {
 	if err := json.Unmarshal(facetsRec.Body.Bytes(), &facets); err != nil {
 		t.Fatal(err)
 	}
-	if len(facets.Dungeons) != 1 || facets.Dungeons[0] != "Deadmines" {
+	if len(facets.Dungeons) != 1 || facets.Dungeons[0].ID != 36 || facets.Dungeons[0].Name != "Deadmines" {
 		t.Fatalf("unexpected dungeon facets: %+v", facets.Dungeons)
 	}
 }

@@ -90,43 +90,84 @@ type Snapshot struct {
 
 // ItemMeta is client-known item information. It is keyed by item ID, not by
 // price key, so equipment variants share one name/icon.
+// ItemLocalization is one locale's tooltip/traits metadata for an item.
+// English details remain on ItemMeta.Details as the fallback.
+type ItemLocalization struct {
+	Details        json.RawMessage
+	Traits         json.RawMessage
+	DetailsVersion int
+	DetailsUpdated int64
+}
+
 type ItemMeta struct {
-	ID             int64             `json:"id"`
-	Name           string            `json:"name"`
-	Names          map[string]string `json:"-"`
-	Locale         string            `json:"-"`
-	Quality        int               `json:"quality"`
-	ClassID        int               `json:"class_id"`
-	SubclassID     int               `json:"subclass_id"`
-	Icon           int64             `json:"icon"`
-	ItemLevel      *int              `json:"item_level,omitempty"`
-	RequiredLevel  *int              `json:"required_level,omitempty"`
-	BindType       *int              `json:"bind_type,omitempty"`
-	InventoryType  *int              `json:"inventory_type,omitempty"`
-	EquipLoc       *string           `json:"equip_loc,omitempty"`
-	Armor          *int              `json:"armor,omitempty"`
-	DamageMin      *int              `json:"damage_min,omitempty"`
-	DamageMax      *int              `json:"damage_max,omitempty"`
-	Delay          *int              `json:"delay,omitempty"`
-	VendorPrice    *int64            `json:"vendor_price,omitempty"`
-	MaxStack       *int              `json:"max_stack,omitempty"`
-	UniqueItem     *bool             `json:"unique_item,omitempty"`
-	SetID          *int              `json:"set_id,omitempty"`
-	Stats          json.RawMessage   `json:"stats,omitempty"`
-	Traits         json.RawMessage   `json:"traits,omitempty"`
-	Details        json.RawMessage   `json:"details,omitempty"`
-	DetailsVersion int               `json:"details_version,omitempty"`
-	DetailsUpdated int64             `json:"details_updated,omitempty"`
-	Sources        []ItemSource      `json:"sources,omitempty"`
+	ID             int64                       `json:"id"`
+	Name           string                      `json:"name"`
+	Names          map[string]string           `json:"-"`
+	Locale         string                      `json:"-"`
+	Quality        int                         `json:"quality"`
+	ClassID        int                         `json:"class_id"`
+	SubclassID     int                         `json:"subclass_id"`
+	Icon           int64                       `json:"icon"`
+	ItemLevel      *int                        `json:"item_level,omitempty"`
+	RequiredLevel  *int                        `json:"required_level,omitempty"`
+	BindType       *int                        `json:"bind_type,omitempty"`
+	InventoryType  *int                        `json:"inventory_type,omitempty"`
+	EquipLoc       *string                     `json:"equip_loc,omitempty"`
+	Armor          *int                        `json:"armor,omitempty"`
+	DamageMin      *int                        `json:"damage_min,omitempty"`
+	DamageMax      *int                        `json:"damage_max,omitempty"`
+	Delay          *int                        `json:"delay,omitempty"`
+	VendorPrice    *int64                      `json:"vendor_price,omitempty"`
+	MaxStack       *int                        `json:"max_stack,omitempty"`
+	UniqueItem     *bool                       `json:"unique_item,omitempty"`
+	SetID          *int                        `json:"set_id,omitempty"`
+	Stats          json.RawMessage             `json:"stats,omitempty"`
+	Traits         json.RawMessage             `json:"traits,omitempty"`
+	Details        json.RawMessage             `json:"details,omitempty"`
+	DetailsVersion int                         `json:"details_version,omitempty"`
+	DetailsUpdated int64                       `json:"details_updated,omitempty"`
+	Sources        []ItemSource                `json:"sources,omitempty"`
+	Localized      map[string]ItemLocalization `json:"-"`
 }
 
 // ItemSource is one place an item can be obtained outside the auction house.
+// CraftReagent is one required material for a craft source.
+type CraftReagent struct {
+	ItemID   int64 `json:"item_id"`
+	Quantity int   `json:"quantity"`
+}
+
 type ItemSource struct {
-	Kind  string `json:"kind"`
-	Name  string `json:"name,omitempty"`
-	Zone  string `json:"zone,omitempty"`
-	Note  string `json:"note,omitempty"`
-	Price int64  `json:"price,omitempty"`
+	Kind     string         `json:"kind"`
+	Name     string         `json:"name,omitempty"`
+	Zone     string         `json:"zone,omitempty"`
+	Note     string         `json:"note,omitempty"`
+	Price    int64          `json:"price,omitempty"`
+	SourceID int64          `json:"source_id,omitempty"`
+	Reagents []CraftReagent `json:"reagents,omitempty"`
+}
+
+// CraftReagentCost is one reagent priced on the requested market.
+type CraftReagentCost struct {
+	ItemID     int64  `json:"item_id"`
+	Name       string `json:"name"`
+	Quantity   int    `json:"quantity"`
+	UnitPrice  int64  `json:"unit_price,omitempty"`
+	Total      int64  `json:"total,omitempty"`
+	Scanned    int64  `json:"scanned,omitempty"`
+	Confidence string `json:"confidence,omitempty"`
+	PriceKnown bool   `json:"price_known"`
+}
+
+// CraftCost is the reagent cost of one recipe for an item on a market.
+type CraftCost struct {
+	RecipeID   int64              `json:"recipe_id,omitempty"`
+	Profession string             `json:"profession,omitempty"`
+	RecipeName string             `json:"recipe_name,omitempty"`
+	Reagents   []CraftReagentCost `json:"reagents"`
+	Total      int64              `json:"total"`
+	Complete   bool               `json:"complete"`
+	Missing    int                `json:"missing,omitempty"`
 }
 
 // StatFilter constrains the numeric value of a single item stat.
@@ -157,6 +198,7 @@ type SearchQuery struct {
 	HasStats      bool
 	Text          string
 	Dungeon       string
+	DungeonID     *int64
 	Sort          string
 	Dir           string
 	Page          int
@@ -178,6 +220,8 @@ type SearchResult struct {
 	Quantity      int64           `json:"quantity"`
 	Listings      int32           `json:"listings"`
 	Scanned       int64           `json:"scanned"`
+	Samples       int             `json:"samples,omitempty"`
+	Confidence    string          `json:"confidence,omitempty"`
 	ItemLevel     *int            `json:"item_level,omitempty"`
 	RequiredLevel *int            `json:"required_level,omitempty"`
 	BindType      *int            `json:"bind_type,omitempty"`
@@ -200,11 +244,14 @@ type SearchResult struct {
 // ItemDetail is item metadata plus its latest price on one market.
 type ItemDetail struct {
 	ItemMeta
-	Price     int64 `json:"price"`
-	Quantity  int64 `json:"quantity"`
-	Listings  int32 `json:"listings"`
-	Scanned   int64 `json:"scanned"`
-	OnAuction bool  `json:"on_auction"`
+	Price      int64       `json:"price"`
+	Quantity   int64       `json:"quantity"`
+	Listings   int32       `json:"listings"`
+	Scanned    int64       `json:"scanned"`
+	Samples    int         `json:"samples,omitempty"`
+	Confidence string      `json:"confidence,omitempty"`
+	OnAuction  bool        `json:"on_auction"`
+	CraftCosts []CraftCost `json:"craft_costs,omitempty"`
 }
 
 // HistoryPoint is one hourly min/max bucket.
@@ -502,7 +549,7 @@ type Store interface {
 	Markets(ctx context.Context) ([]string, error)
 	UpsertItems(ctx context.Context, items []ItemMeta) error
 	SearchItems(ctx context.Context, market string, query SearchQuery) (SearchPage, error)
-	Facets(ctx context.Context, market string) (Facets, error)
+	Facets(ctx context.Context, market, locale string) (Facets, error)
 	MissingItemDetails(ctx context.Context, market string, force bool, limit int) ([]int64, error)
 	MissingLocalizedIDs(ctx context.Context, locale string, limit int) ([]int64, error)
 	ItemDetail(ctx context.Context, market, key, locale string) (ItemDetail, error)

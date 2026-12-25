@@ -28,13 +28,21 @@ type Scan struct {
 	Hash      string
 }
 
+// Reagent is one required craft material (item ID and quantity).
+type Reagent struct {
+	ItemID   int64 `json:"item_id"`
+	Quantity int   `json:"quantity"`
+}
+
 // Source is one compact "where to get it" hint discovered during normal play.
 type Source struct {
-	Kind  string `json:"kind"`
-	Name  string `json:"name,omitempty"`
-	Zone  string `json:"zone,omitempty"`
-	Note  string `json:"note,omitempty"`
-	Price int64  `json:"price,omitempty"`
+	Kind     string    `json:"kind"`
+	Name     string    `json:"name,omitempty"`
+	Zone     string    `json:"zone,omitempty"`
+	Note     string    `json:"note,omitempty"`
+	Price    int64     `json:"price,omitempty"`
+	SourceID int64     `json:"source_id,omitempty"`
+	Reagents []Reagent `json:"reagents,omitempty"`
 }
 
 // Meta is the client-side item cache uploaded separately from price scans.
@@ -200,6 +208,20 @@ func attachSources(items []Meta, sources map[int64][]Source) {
 	}
 }
 
+func sameSource(a, b Source) bool {
+	if a.Kind != b.Kind || a.Name != b.Name || a.Zone != b.Zone ||
+		a.Note != b.Note || a.Price != b.Price || a.SourceID != b.SourceID ||
+		len(a.Reagents) != len(b.Reagents) {
+		return false
+	}
+	for i := range a.Reagents {
+		if a.Reagents[i] != b.Reagents[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func loadSources(L *lua.LState) map[int64][]Source {
 	table, ok := L.GetGlobal("TRADEPOST_ITEM_SOURCES").(*lua.LTable)
 	if !ok {
@@ -247,11 +269,14 @@ func loadSources(L *lua.LState) map[int64][]Source {
 			if a.Note != b.Note {
 				return a.Note < b.Note
 			}
-			return a.Price < b.Price
+			if a.Price != b.Price {
+				return a.Price < b.Price
+			}
+			return a.SourceID < b.SourceID
 		})
 		deduped := sources[:0]
 		for _, source := range sources {
-			if len(deduped) > 0 && deduped[len(deduped)-1] == source {
+			if len(deduped) > 0 && sameSource(deduped[len(deduped)-1], source) {
 				continue
 			}
 			deduped = append(deduped, source)
@@ -264,8 +289,41 @@ func loadSources(L *lua.LState) map[int64][]Source {
 	return result
 }
 
+func parseReagents(raw string) []Reagent {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var result []Reagent
+	seen := map[int64]int{}
+	for _, part := range strings.Split(raw, ",") {
+		pair := strings.SplitN(strings.TrimSpace(part), ":", 2)
+		if len(pair) != 2 {
+			continue
+		}
+		itemID, err := strconv.ParseInt(strings.TrimSpace(pair[0]), 10, 64)
+		if err != nil || itemID <= 0 {
+			continue
+		}
+		quantity, err := strconv.Atoi(strings.TrimSpace(pair[1]))
+		if err != nil || quantity <= 0 || quantity > 10000 {
+			continue
+		}
+		if idx, ok := seen[itemID]; ok {
+			result[idx].Quantity = min(10000, result[idx].Quantity+quantity)
+			continue
+		}
+		if len(result) >= 12 {
+			break
+		}
+		seen[itemID] = len(result)
+		result = append(result, Reagent{ItemID: itemID, Quantity: quantity})
+	}
+	return result
+}
+
 func parseSource(record string) (Source, bool) {
-	parts := strings.SplitN(record, "\t", 5)
+	parts := strings.SplitN(record, "\t", 7)
 	kind := strings.ToLower(strings.TrimSpace(parts[0]))
 	switch kind {
 	case "vendor", "quest", "craft", "loot", "other":
@@ -286,6 +344,14 @@ func parseSource(record string) (Source, bool) {
 		if price, err := strconv.ParseInt(strings.TrimSpace(parts[4]), 10, 64); err == nil && price > 0 {
 			source.Price = price
 		}
+	}
+	if len(parts) > 5 {
+		if sourceID, err := strconv.ParseInt(strings.TrimSpace(parts[5]), 10, 64); err == nil && sourceID > 0 {
+			source.SourceID = sourceID
+		}
+	}
+	if len(parts) > 6 {
+		source.Reagents = parseReagents(parts[6])
 	}
 	return source, true
 }

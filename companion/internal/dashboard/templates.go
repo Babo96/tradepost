@@ -105,6 +105,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     <div class="label">Coverage</div>
     <div class="value" id="coverage">–</div>
     <div class="muted" id="coverageMeta"></div>
+    <div class="muted" id="coverageFocus"></div>
   </section>
 
   <section class="card section">
@@ -237,18 +238,26 @@ function renderAlerts(alerts) {
     list.appendChild(item);
   }
 }
-function renderCoverage(coverage, market) {
+function renderCoverage(coverage, market, focus) {
   const value = document.getElementById('coverage');
   const meta = document.getElementById('coverageMeta');
+  const focusEl = document.getElementById('coverageFocus');
+  focusEl.textContent = '';
   if (!coverage || !coverage.totals) {
     value.textContent = 'Not available' + (market ? ' for ' + market : '');
     meta.textContent = '';
-    return;
+  } else {
+    const totals = coverage.totals;
+    value.textContent = (totals.items || 0) + ' items · ' + (totals.offers || 0) + ' offers';
+    meta.textContent = (totals.fresh || 0) + ' fresh · ' + (totals.stale || 0) + ' stale · fresh window ' +
+      (coverage.fresh_hours || 24) + ' h' + (coverage.market ? ' · ' + coverage.market : '');
   }
-  const totals = coverage.totals;
-  value.textContent = (totals.items || 0) + ' items · ' + (totals.offers || 0) + ' offers';
-  meta.textContent = (totals.fresh || 0) + ' fresh · ' + (totals.stale || 0) + ' stale · fresh window ' +
-    (coverage.fresh_hours || 24) + ' h' + (coverage.market ? ' · ' + coverage.market : '');
+  if (Array.isArray(focus) && focus.length) {
+    const top = focus.slice(0, 4).map((unit) =>
+      'class ' + unit.class_id + '/' + unit.subclass_id + ' (' + (unit.stale || 0) + ' stale)');
+    focusEl.textContent = 'Scan priority: ' + top.join(' · ') +
+      (focus.length > top.length ? ' · +' + (focus.length - top.length) + ' more' : '');
+  }
 }
 async function postUpdate(path) {
   const res = await fetch(path, {
@@ -296,7 +305,7 @@ async function refresh() {
   }
   renderScans(s.recent_scans);
   renderAlerts(s.alerts);
-  renderCoverage(s.coverage, s.market || c.market);
+  renderCoverage(s.coverage, s.market || c.market, s.share_focus);
   renderUpdate(data.update);
   if (data.setup_required) {
     location.href = '/setup';

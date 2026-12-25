@@ -1701,7 +1701,29 @@
     "Market coverage": "Marktabdeckung",
     "Dungeon loot": "Dungeon-Beute",
     "Dungeon / raid": "Dungeon / Raid",
-    "Where to get it": "Woher bekommt man es"
+    "Where to get it": "Woher bekommt man es",
+    "Confidence": "Vertrauen",
+    "High confidence": "Hohe Zuverlässigkeit",
+    "Medium confidence": "Mittlere Zuverlässigkeit",
+    "Low confidence": "Geringe Zuverlässigkeit",
+    "Stale price": "Veralteter Preis",
+    "No price data": "Keine Preisdaten",
+    "Fresh price supported by multiple listings or recent scans.": "Aktueller Preis, gestützt auf mehrere Angebote oder aktuelle Scans.",
+    "Fresh price with limited listing evidence.": "Aktueller Preis mit begrenzter Angebotslage.",
+    "Price is older than 24 hours or based on sparse data.": "Preis ist älter als 24 Stunden oder basiert auf dünner Datenlage.",
+    "Price is older than 7 days.": "Preis ist älter als 7 Tage.",
+    "No auction house price has been recorded yet.": "Es wurde noch kein Auktionshauspreis erfasst.",
+    "Craft cost": "Handwerkskosten",
+    "Reagents": "Zutaten",
+    "missing prices: %d": "fehlende Preise: %d",
+    "Unit price": "Stückpreis",
+    "Saved searches": "Gespeicherte Suchen",
+    "Load saved search…": "Gespeicherte Suche laden…",
+    "Save current": "Aktuelle speichern",
+    "Delete": "Löschen",
+    "Name this search": "Namen für diese Suche",
+    "Delete this saved search?": "Diese gespeicherte Suche löschen?",
+    "Could not save the search in this browser.": "Die Suche konnte in diesem Browser nicht gespeichert werden."
   });
   addDict("zh", {
     "Type": "输入",
@@ -1709,7 +1731,29 @@
     "Market coverage": "市场覆盖情况",
     "Dungeon loot": "地下城掉落",
     "Dungeon / raid": "地下城 / 团队副本",
-    "Where to get it": "获取途径"
+    "Where to get it": "获取途径",
+    "Confidence": "可信度",
+    "High confidence": "高可信度",
+    "Medium confidence": "中等可信度",
+    "Low confidence": "低可信度",
+    "Stale price": "价格过时",
+    "No price data": "暂无价格数据",
+    "Fresh price supported by multiple listings or recent scans.": "价格新鲜，并有多个挂单或近期扫描支持。",
+    "Fresh price with limited listing evidence.": "价格新鲜，但挂单依据有限。",
+    "Price is older than 24 hours or based on sparse data.": "价格超过 24 小时或数据稀疏。",
+    "Price is older than 7 days.": "价格已超过 7 天。",
+    "No auction house price has been recorded yet.": "尚未记录拍卖行价格。",
+    "Craft cost": "制作成本",
+    "Reagents": "材料",
+    "missing prices: %d": "缺少价格: %d",
+    "Unit price": "单价",
+    "Saved searches": "已保存的搜索",
+    "Load saved search…": "加载已保存的搜索…",
+    "Save current": "保存当前",
+    "Delete": "删除",
+    "Name this search": "为此搜索命名",
+    "Delete this saved search?": "删除此已保存的搜索？",
+    "Could not save the search in this browser.": "无法在此浏览器中保存该搜索。"
   });
 
   const LOCALES = [
@@ -2039,6 +2083,10 @@
   };
   addRule("de", /^Market coverage$/, () => "Marktabdeckung");
   addRule("zh", /^Market coverage$/, () => "市场覆盖情况");
+  addRule("de", /^missing prices: (\d+)$/, (m, n) => `fehlende Preise: ${n}`);
+  addRule("zh", /^missing prices: (\d+)$/, (m, n) => `缺少价格: ${n}`);
+  addRule("de", /^(.+) each$/, (m, price) => `${price} pro Stück`);
+  addRule("zh", /^(.+) each$/, (m, price) => `${price} / 个`);
   addRule("de", /^ilvl (\d+) · (.+)$/, (m, n, rest) => `Gegenstandsstufe ${n} · ${rest}`);
   addRule("zh", /^ilvl (\d+) · (.+)$/, (m, n, rest) => `物品等级 ${n} · ${rest}`);
   addRule("de", /^ilvl (\d+)$/, (m, n) => `Gegenstandsstufe ${n}`);

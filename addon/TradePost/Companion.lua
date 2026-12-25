@@ -2,9 +2,14 @@ local ADDON, TP = ...
 
 -- The companion installs a tiny TradePost_Companion status addon containing:
 --   TRADEPOST_COMPANION = { online = true/false, updated = <unix time>,
---                           heartbeat = <unix time>, version = "0.5.7",
---                           addon_latest = "0.5.7", addon_url = "...",
---                           share = 20, active_24h = 412 }
+--                           heartbeat = <unix time>, version = "0.6.0",
+--                           addon_latest = "0.6.0", addon_url = "...",
+--                           share = 20, active_24h = 412,
+--                           focus = { { class_id = 4, subclass_id = 1,
+--                                       stale = 12, fresh = 30 }, ... } }
+--
+-- `focus` lists under-covered class/subclass units reported by the server so
+-- fractured scans can prioritize stale coverage instead of rotating blindly.
 --
 -- Online semantics: online=true means the companion is running. While running
 -- it rewrites `heartbeat` every 60 s and `updated` on every write; a heartbeat
@@ -57,6 +62,53 @@ local function isAddonLoaded(name)
   return false
 end
 
+local function normalizeFocus(raw)
+  if type(raw) ~= "table" then
+    return nil
+  end
+  local result = {}
+  for _, entry in ipairs(raw) do
+    if type(entry) == "table" then
+      local classID = tonumber(entry.class_id)
+      local subclassID = tonumber(entry.subclass_id) or 0
+      if classID and classID >= 0 and classID <= 255
+        and subclassID >= 0 and subclassID <= 255 then
+        result[#result + 1] = {
+          class_id = math.floor(classID),
+          subclass_id = math.floor(subclassID),
+          stale = math.max(0, math.floor(tonumber(entry.stale) or 0)),
+          fresh = math.max(0, math.floor(tonumber(entry.fresh) or 0)),
+        }
+        if #result >= 64 then
+          break
+        end
+      end
+    end
+  end
+  if #result == 0 then
+    return nil
+  end
+  return result
+end
+
+local function focusSignature(raw)
+  if type(raw) ~= "table" then
+    return ""
+  end
+  local parts = {}
+  for _, entry in ipairs(raw) do
+    if type(entry) == "table" then
+      parts[#parts + 1] = table.concat({
+        tostring(entry.class_id),
+        tostring(entry.subclass_id),
+        tostring(entry.stale),
+        tostring(entry.fresh),
+      }, ":")
+    end
+  end
+  return table.concat(parts, ",")
+end
+
 local function statusSignature(status)
   if type(status) ~= "table" then
     return nil
@@ -69,6 +121,7 @@ local function statusSignature(status)
     tostring(status.addon_url),
     tostring(status.share),
     tostring(status.active_24h),
+    focusSignature(status.focus),
   }, "|")
 end
 
@@ -142,6 +195,7 @@ function TP:LoadCompanionSnapshot()
     addon_url = present and status.addon_url or nil,
     share = present and tonumber(status.share) or nil,
     active24 = present and tonumber(status.active_24h) or nil,
+    focus = present and normalizeFocus(status.focus) or nil,
     addonLoaded = isAddonLoaded("TradePost_Companion"),
   }
   return self.companion
@@ -251,6 +305,7 @@ function TP:LoadCompanionWithRing()
     addon_url = present and status.addon_url or nil,
     share = present and tonumber(status.share) or nil,
     active24 = present and tonumber(status.active_24h) or nil,
+    focus = present and normalizeFocus(status.focus) or nil,
     addonLoaded = isAddonLoaded("TradePost_Companion"),
   }
   return self.companion
@@ -395,6 +450,9 @@ function TP:CompanionDiagnostic()
   end
   if c.active24 then
     self:Print(string.format(tr("companion active 24h: %s"), tostring(c.active24)))
+  end
+  if c.focus and #c.focus > 0 then
+    self:Print(string.format(tr("companion stale units: %d"), #c.focus))
   end
 end
 

@@ -34,32 +34,33 @@ const (
 )
 
 type Status struct {
-	Running        bool          `json:"running"`
-	LastSync       int64         `json:"last_sync"`
-	LastUpload     int64         `json:"last_upload"`
-	LastDownload   int64         `json:"last_download"`
-	Market         string        `json:"market"`
-	Version        int64         `json:"version"`
-	Items          int           `json:"items"`
-	Accepted       int           `json:"accepted"`
-	Rejected       int           `json:"rejected"`
-	Meta           int           `json:"meta"`
-	Watch          int           `json:"watch"`
-	LoginCode      string        `json:"login_code,omitempty"`
-	LoginCharacter string        `json:"login_character,omitempty"`
-	LoginExpires   int64         `json:"login_expires,omitempty"`
-	Character      string        `json:"character,omitempty"`
-	RingSlot       string        `json:"ring_slot"`
-	Error          string        `json:"error"`
-	Account        string        `json:"account"`
-	SavedVariables string        `json:"saved_variables"`
-	Share          int           `json:"share"`
-	Active24       int           `json:"active_24h"`
-	LocalItems     int           `json:"local_items"`
-	LocalLastScan  int64         `json:"local_last_scan"`
-	RecentScans    []ScanRecord  `json:"recent_scans"`
-	Alerts         []api.Alert   `json:"alerts"`
-	Coverage       *api.Coverage `json:"coverage,omitempty"`
+	Running        bool               `json:"running"`
+	LastSync       int64              `json:"last_sync"`
+	LastUpload     int64              `json:"last_upload"`
+	LastDownload   int64              `json:"last_download"`
+	Market         string             `json:"market"`
+	Version        int64              `json:"version"`
+	Items          int                `json:"items"`
+	Accepted       int                `json:"accepted"`
+	Rejected       int                `json:"rejected"`
+	Meta           int                `json:"meta"`
+	Watch          int                `json:"watch"`
+	LoginCode      string             `json:"login_code,omitempty"`
+	LoginCharacter string             `json:"login_character,omitempty"`
+	LoginExpires   int64              `json:"login_expires,omitempty"`
+	Character      string             `json:"character,omitempty"`
+	RingSlot       string             `json:"ring_slot"`
+	Error          string             `json:"error"`
+	Account        string             `json:"account"`
+	SavedVariables string             `json:"saved_variables"`
+	Share          int                `json:"share"`
+	Active24       int                `json:"active_24h"`
+	ShareFocus     []api.CoverageUnit `json:"share_focus,omitempty"`
+	LocalItems     int                `json:"local_items"`
+	LocalLastScan  int64              `json:"local_last_scan"`
+	RecentScans    []ScanRecord       `json:"recent_scans"`
+	Alerts         []api.Alert        `json:"alerts"`
+	Coverage       *api.Coverage      `json:"coverage,omitempty"`
 }
 
 type Service struct {
@@ -87,6 +88,7 @@ type Service struct {
 	addonURL          string
 	share             int
 	active24          int
+	shareFocus        []api.CoverageUnit
 	online            bool
 	dataAddonAt       time.Time
 	lastMetaRequestAt int64
@@ -229,12 +231,16 @@ func (s *Service) sync(ctx context.Context) error {
 		if suggestion, err := s.client.Share(ctx, shareMarket); err != nil {
 			log.Printf("share suggestion: %v", err)
 		} else {
+			focus := append([]api.CoverageUnit(nil), suggestion.Focus...)
 			s.mu.Lock()
-			changed := suggestion.Share != s.share || suggestion.Active24h != s.active24
+			changed := suggestion.Share != s.share || suggestion.Active24h != s.active24 ||
+				!sameCoverageUnits(focus, s.shareFocus)
 			s.share = suggestion.Share
 			s.active24 = suggestion.Active24h
+			s.shareFocus = focus
 			s.status.Share = suggestion.Share
 			s.status.Active24 = suggestion.Active24h
+			s.status.ShareFocus = append([]api.CoverageUnit(nil), focus...)
 			s.mu.Unlock()
 			if changed {
 				s.publishOnline()
@@ -577,6 +583,36 @@ func (s *Service) buildRingPayload(snapshot *api.Snapshot, window int64) addon.R
 	}
 }
 
+func sameCoverageUnits(a, b []api.CoverageUnit) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ClassID != b[i].ClassID || a[i].SubclassID != b[i].SubclassID ||
+			a[i].Stale != b[i].Stale || a[i].Fresh != b[i].Fresh ||
+			a[i].Offers != b[i].Offers || a[i].Items != b[i].Items {
+			return false
+		}
+	}
+	return true
+}
+
+func focusForStatus(units []api.CoverageUnit) []wow.FocusUnit {
+	if len(units) == 0 {
+		return nil
+	}
+	focus := make([]wow.FocusUnit, 0, len(units))
+	for _, unit := range units {
+		focus = append(focus, wow.FocusUnit{
+			ClassID:    unit.ClassID,
+			SubclassID: unit.SubclassID,
+			Stale:      unit.Stale,
+			Fresh:      unit.Fresh,
+		})
+	}
+	return focus
+}
+
 // applyRingRequest forces a full ring snapshot when the addon reports that it
 // missed a base (for example after a fresh login). The request travels through
 // SavedVariables, so it can take one flush to arrive.
@@ -591,8 +627,9 @@ func (s *Service) SetOnline(online bool) {
 	s.online = online
 	latest, addonURL := s.addonLatest, s.addonURL
 	share, active := s.share, s.active24
+	focus := focusForStatus(s.shareFocus)
 	s.mu.Unlock()
-	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL, share, active); err != nil {
+	if err := wow.WriteCompanionStatus(s.cfg.WowDir, online, latest, addonURL, share, active, focus...); err != nil {
 		log.Printf("companion status: %v", err)
 	}
 	s.publishRingHeartbeat(!online)
@@ -611,8 +648,9 @@ func (s *Service) publishOnline() {
 	}
 	latest, addonURL := s.addonLatest, s.addonURL
 	share, active := s.share, s.active24
+	focus := focusForStatus(s.shareFocus)
 	s.mu.Unlock()
-	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active); err != nil {
+	if err := wow.WriteCompanionStatus(s.cfg.WowDir, true, latest, addonURL, share, active, focus...); err != nil {
 		log.Printf("companion status: %v", err)
 	}
 }
@@ -903,13 +941,21 @@ func ingestMetaFrom(item export.Meta) api.IngestMeta {
 	if len(item.Sources) > 0 {
 		meta.Sources = make([]api.ItemSource, 0, len(item.Sources))
 		for _, source := range item.Sources {
-			meta.Sources = append(meta.Sources, api.ItemSource{
-				Kind:  source.Kind,
-				Name:  source.Name,
-				Zone:  source.Zone,
-				Note:  source.Note,
-				Price: source.Price,
-			})
+			apiSource := api.ItemSource{
+				Kind:     source.Kind,
+				Name:     source.Name,
+				Zone:     source.Zone,
+				Note:     source.Note,
+				Price:    source.Price,
+				SourceID: source.SourceID,
+			}
+			for _, reagent := range source.Reagents {
+				apiSource.Reagents = append(apiSource.Reagents, api.CraftReagent{
+					ItemID:   reagent.ItemID,
+					Quantity: reagent.Quantity,
+				})
+			}
+			meta.Sources = append(meta.Sources, apiSource)
 		}
 	}
 	return meta

@@ -1,6 +1,6 @@
 # Companion ↔ game protocol
 
-Current as of TradePost **v0.5.7**. This document describes how the addon and
+Current as of TradePost **v0.6.0**. This document describes how the addon and
 the local companion exchange data. It is the technical counterpart to the
 player-facing [README](../README.md) and [architecture](architecture.md).
 
@@ -36,9 +36,9 @@ so scans, batches and requests eventually reach the companion without
 | `TRADEPOST_EXPORT.companionRequest` | one-time reload request: "refresh the status flag" |
 | `TRADEPOST_EXPORT.ringRequest` | `{ market, at }`: force a full ring snapshot |
 | `TRADEPOST_EXPORT.metaRequest` | `{ locale, at }`: ask the companion to refresh the missing-localized item list in `TradePost_Data.meta_ids` |
-| `TRADEPOST_EXPORT.locale` | client `GetLocale()` (e.g. `enUS`, `deDE`, `zhCN`, `koKR`) used to store item names under the sender's locale |
+| `TRADEPOST_EXPORT.locale` | client `GetLocale()` (e.g. `enUS`, `deDE`, `zhCN`, `koKR`) used to store item names, tooltips/details and source names under the sender's locale |
 | `TRADEPOST_ITEMS` | compact item cache: `"name\ticon\tclass\tsubclass\tquality\tvendor_sell"` (6 fields; old 5-field entries accepted with vendor sell 0); names are in the client locale |
-| `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote\tprice"` entries (vendor/quest/craft/loot/other; vendor price in copper; loot inside party/raid instances uses `note = "dungeon"`; max 8 per item; old 4-field entries accepted) |
+| `TRADEPOST_ITEM_SOURCES` | compact per-item source hints: `"kind\tname\tzone\tnote\tprice\tsource_id\treagents"` entries (vendor/quest/craft/loot/other; vendor price in copper; optional canonical positive ID: instance ID for dungeon loot (`note = "dungeon"`), NPC ID for vendors/loot, quest ID for quests, recipe ID for crafts; optional craft reagents `itemID:qty,itemID:qty`; max 8 per item, max 12 reagents; old 4-, 5- and 6-field entries accepted) |
 | `TRADEPOST_ITEM_DETAILS` | full tooltip lines + stats: admin backfill for all items, and automatically collected for observed non-auction source items |
 | `TRADEPOST_META_BATCH` | current 500-item metadata batch |
 | `TRADEPOST_AUTH` | login-code request (`seq`, `character`, `market`) |
@@ -52,8 +52,12 @@ merchant observations include the NPC's gold buy price (extended-cost/currency
 purchases omit it), each observed item gets basic metadata including its vendor
 sell price cached in `TRADEPOST_ITEMS`, and observed non-auction items also get
 full metadata (tooltip lines/stats/ilvl/bind/etc.) in `TRADEPOST_ITEM_DETAILS`
-via the normal `MetaCollect` parser (batched asynchronously). The companion
-attaches the source list to the item/details metadata in `POST /v1/ingest`.
+via the normal `MetaCollect` parser (batched asynchronously). Craft sources also
+record their required item reagents and quantities from
+`C_TradeSkillUI.GetRecipeSchematic` / `GetRecipeInfo` (or the legacy
+`GetTradeSkillReagent*` / `GetCraftReagent*` APIs), stored as the seventh source
+field. The companion attaches the source list (including canonical source IDs
+and craft reagents) to the item/details metadata in `POST /v1/ingest`.
 
 ## Companion → game
 
@@ -66,10 +70,21 @@ TRADEPOST_COMPANION = {
   online = true,
   updated = 1795163048,
   heartbeat = 1795163048,
-  addon_latest = "0.5.7",
-  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.5.7",
+  addon_latest = "0.6.0",
+  addon_url = "https://github.com/Babo96/tradepost/releases/tag/v0.6.0",
+  share = 20,
+  active_24h = 412,
+  focus = {
+    { class_id = 4, subclass_id = 1, stale = 12, fresh = 30 },
+  },
 }
 ```
+
+- `share` and `active_24h` echo `/v1/share`. `focus` lists under-covered
+  class/subclass units returned by `/v1/share` (most stale first); fractured
+  scans prioritize these units instead of rotating blindly through all classes,
+  and `/tradepost` notes when a scan is coverage-prioritized. Older companions
+  omit `focus` and keep the rotating slice.
 
 - `online = true` is written when the companion starts.
 - While running, `updated` and a `heartbeat` timestamp are refreshed every 60
@@ -248,7 +263,7 @@ gzip JSON:
   "scans": [{
     "market": "eu:pve:horde",
     "scanned_at": 1795162000,
-    "client_version": "0.5.7",
+    "client_version": "0.6.0",
     "items": [{"k": "i:2589", "p": 125, "q": 20, "n": 3}]
   }],
   "items": [{"id": 2589, "name": "Linen Cloth", "quality": 1,
@@ -277,12 +292,16 @@ uploads).
   `prices_latest`.
 - Duplicate `(client, checksum)` scans are rejected.
 - Optional metadata is upserted synchronously; `details` increments
-  `details_version`. `sources` are validated (kind in `vendor|quest|craft|loot|other`,
-  non-empty name, max 16 entries, length limits, non-negative `price` in copper)
-  and stored additively in `item_sources`; omitting `sources` leaves existing
-  source hints untouched, and a zero price does not overwrite a known non-zero
-  price for the same vendor source. `vendor_price` is the gold a vendor pays
-  the player for the item.
+  `details_version`. Non-English uploads store details/traits in the
+  per-locale `item_localizations` table and never overwrite the canonical
+  English `items.details`, which is the fallback for every locale. `sources`
+  are validated (kind in `vendor|quest|craft|loot|other`, non-empty name, max
+  16 entries, length limits, non-negative `price` in copper, optional
+  non-negative `source_id`) and stored additively in `item_sources`; source
+  names for canonical IDs are stored per locale in `source_names`. Omitting
+  `sources` leaves existing source hints untouched, and a zero price does not
+  overwrite a known non-zero price for the same vendor source. `vendor_price`
+  is the gold a vendor pays the player for the item.
 
 ## Limits and recovery
 

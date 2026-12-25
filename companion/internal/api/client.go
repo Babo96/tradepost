@@ -39,12 +39,19 @@ type IngestItem struct {
 	Listings int32  `json:"n"`
 }
 
+type CraftReagent struct {
+	ItemID   int64 `json:"item_id"`
+	Quantity int   `json:"quantity"`
+}
+
 type ItemSource struct {
-	Kind  string `json:"kind"`
-	Name  string `json:"name,omitempty"`
-	Zone  string `json:"zone,omitempty"`
-	Note  string `json:"note,omitempty"`
-	Price int64  `json:"price,omitempty"`
+	Kind     string         `json:"kind"`
+	Name     string         `json:"name,omitempty"`
+	Zone     string         `json:"zone,omitempty"`
+	Note     string         `json:"note,omitempty"`
+	Price    int64          `json:"price,omitempty"`
+	SourceID int64          `json:"source_id,omitempty"`
+	Reagents []CraftReagent `json:"reagents,omitempty"`
 }
 
 type IngestMeta struct {
@@ -311,10 +318,13 @@ func (c *Client) Meta(ctx context.Context) ([]MarketMeta, error) {
 }
 
 type ShareSuggestion struct {
-	Market    string `json:"market"`
-	Share     int    `json:"share"`
-	Active24h int    `json:"active_24h"`
-	Divisor   int    `json:"divisor"`
+	Market     string         `json:"market"`
+	Share      int            `json:"share"`
+	Active24h  int            `json:"active_24h"`
+	Divisor    int            `json:"divisor"`
+	FreshHours int            `json:"fresh_hours"`
+	Totals     CoverageTotals `json:"totals"`
+	Focus      []CoverageUnit `json:"focus"`
 }
 
 // Share fetches the server's suggested fractured-scan share for a market.

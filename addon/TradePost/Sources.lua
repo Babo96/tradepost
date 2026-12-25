@@ -3,9 +3,11 @@ local ADDON, TP = ...
 -- Passive discovery of non-auction item sources during normal play.
 --
 -- Every source hint is stored compactly as one tab-separated record per item:
---   TRADEPOST_ITEM_SOURCES[itemID] = { "kind\tname\tzone\tnote\tprice", ... }
--- (max 8 records per item, price = vendor buy price in copper; old 4-field
--- records are read as price 0). Basic item metadata is cached in TRADEPOST_ITEMS
+--   TRADEPOST_ITEM_SOURCES[itemID] = { "kind\tname\tzone\tnote\tprice\tsource_id\treagents", ... }
+-- (max 8 records per item; price = vendor buy price in copper; optional
+-- source_id = canonical instance/NPC/quest/recipe ID; optional reagents =
+-- "itemID:qty,itemID:qty" for craft sources; old 4/5-field records are read as
+-- price 0 / no ID). Basic item metadata is cached in TRADEPOST_ITEMS
 -- via TP:CacheItemMeta so the companion can upload the item together with its
 -- "where to get it" sources. Observed non-auction items also get full metadata
 -- collected in TRADEPOST_ITEM_DETAILS. Nothing here scans auctions or inventory.
@@ -19,6 +21,7 @@ local MAX_QUEST_ITEMS = 100
 local MAX_CRAFT_LEGACY = 500
 local MAX_LOOT_ITEMS = 100
 local MAX_RECIPE_BATCH = 300
+local MAX_REAGENTS = 12
 local FLUSH_DELAY = 5
 local QUEST_REQUEST_COOLDOWN = 300
 
@@ -79,7 +82,7 @@ end
 local function splitRecord(encoded)
   local fields = {}
   local start = 1
-  for _ = 1, 4 do
+  while true do
     local pos = encoded:find("\t", start, true)
     if not pos then
       break
@@ -103,6 +106,19 @@ local function sourceKey(encoded)
   return table.concat({
     fields[1], fields[2], fields[3], fields[4], priceString(price),
   }, "\t")
+end
+
+-- Richer records (canonical source ID / craft reagents) upgrade the same
+-- source key in place instead of creating a duplicate hint.
+local function recordRichness(fields)
+  local score = #fields
+  if fields[6] and fields[6] ~= "" then
+    score = score + 10
+  end
+  if fields[7] and fields[7] ~= "" then
+    score = score + 10
+  end
+  return score
 end
 
 local function clean(value, maxLen)
@@ -166,9 +182,9 @@ do
     local itemID = validID(id)
     if itemID and type(list) == "table" then
       local map = {}
-      for _, encoded in ipairs(list) do
+      for index, encoded in ipairs(list) do
         if type(encoded) == "string" then
-          map[sourceKey(encoded)] = true
+          map[sourceKey(encoded)] = index
         end
       end
       seen[itemID] = map
@@ -521,7 +537,40 @@ local function queueMetaDetail(itemID)
   scheduleMetaBatch()
 end
 
-local function observe(target, kind, name, zone, note, price)
+local function positiveID(value)
+  local id = tonumber(value)
+  if id and id > 0 and id == math.floor(id) then
+    return id
+  end
+  return nil
+end
+
+local function unitNPCID(unit)
+  if type(UnitGUID) ~= "function" then
+    return nil
+  end
+  local ok, guid = pcall(UnitGUID, unit)
+  if not ok or type(guid) ~= "string" then
+    return nil
+  end
+  local id = guid:match("^Creature%-[^-]+%-[^-]+%-[^-]+%-[^-]+%-(%d+)%-")
+  return positiveID(id)
+end
+
+local function currentInstanceID()
+  if type(GetInstanceInfo) ~= "function" then
+    return nil
+  end
+  local ok, id = pcall(function()
+    return select(8, GetInstanceInfo())
+  end)
+  if ok then
+    return positiveID(id)
+  end
+  return nil
+end
+
+local function observe(target, kind, name, zone, note, price, sourceID, reagents)
   local itemID = resolveItemID(target)
   if not itemID then
     return false
@@ -531,13 +580,29 @@ local function observe(target, kind, name, zone, note, price)
   if not ALLOWED_KINDS[rawKind] then
     rawKind = "other"
   end
-  local encoded = table.concat({
+  local fields = {
     rawKind,
     clean(name, 120),
     clean(zone, 120),
     clean(note, 160),
     priceString(price),
-  }, "\t")
+  }
+  local sid = positiveID(sourceID)
+  local reagentText = ""
+  if type(reagents) == "string" then
+    reagentText = reagents:gsub("[^%d:,]", "")
+    if #reagentText > 240 then
+      reagentText = reagentText:sub(1, 240)
+    end
+    reagentText = reagentText:gsub("^[%s,]+", ""):gsub("[%s,]+$", "")
+  end
+  if sid or reagentText ~= "" then
+    fields[#fields + 1] = sid and tostring(sid) or ""
+    if reagentText ~= "" then
+      fields[#fields + 1] = reagentText
+    end
+  end
+  local encoded = table.concat(fields, "\t")
   local key = sourceKey(encoded)
 
   local list = TRADEPOST_ITEM_SOURCES[itemID]
@@ -548,18 +613,26 @@ local function observe(target, kind, name, zone, note, price)
   local itemSeen = seen[itemID]
   if not itemSeen then
     itemSeen = {}
-    for _, existing in ipairs(list) do
+    for index, existing in ipairs(list) do
       if type(existing) == "string" then
-        itemSeen[sourceKey(existing)] = true
+        itemSeen[sourceKey(existing)] = index
       end
     end
     seen[itemID] = itemSeen
   end
 
   local changed = false
-  if not itemSeen[key] and #list < MAX_SOURCES then
+  local existingIndex = itemSeen[key]
+  if existingIndex then
+    local existing = list[existingIndex]
+    if type(existing) == "string" and existing ~= encoded
+      and recordRichness(splitRecord(encoded)) > recordRichness(splitRecord(existing)) then
+      list[existingIndex] = encoded
+      changed = true
+    end
+  elseif #list < MAX_SOURCES then
     list[#list + 1] = encoded
-    itemSeen[key] = true
+    itemSeen[key] = #list
     changed = true
   end
 
@@ -685,13 +758,20 @@ local function scanMerchant()
       end
     end
     if target then
-      observe(target, "vendor", vendor, zone, "", merchantBuyPrice(i))
+      observe(target, "vendor", vendor, zone, "", merchantBuyPrice(i), unitNPCID("npc"))
     end
   end
 end
 
 local function scanQuestFrame()
   local title = "Quest"
+  local questID
+  if type(GetQuestID) == "function" then
+    local ok, value = pcall(GetQuestID)
+    if ok then
+      questID = positiveID(value)
+    end
+  end
   if type(GetTitleText) == "function" then
     local ok, value = pcall(GetTitleText)
     if ok and type(value) == "string" and value ~= "" then
@@ -708,7 +788,7 @@ local function scanQuestFrame()
     for i = 1, count do
       local okLink, link = pcall(GetQuestItemLink, "reward", i)
       if okLink and type(link) == "string" and link ~= "" then
-        observe(link, "quest", title, "", "reward")
+        observe(link, "quest", title, "", "reward", nil, questID)
       end
     end
   end
@@ -722,7 +802,7 @@ local function scanQuestFrame()
     for i = 1, count do
       local okLink, link = pcall(GetQuestItemLink, "choice", i)
       if okLink and type(link) == "string" and link ~= "" then
-        observe(link, "quest", title, "", "choice")
+        observe(link, "quest", title, "", "choice", nil, questID)
       end
     end
   end
@@ -874,7 +954,7 @@ local function scanQuestData(questID)
         if okInfo then
           local itemID = questInfoItemID(a, b, c, d, e, f)
           if itemID then
-            observe(itemID, "quest", title, "", "reward")
+            observe(itemID, "quest", title, "", "reward", nil, id)
           end
         end
       end
@@ -899,7 +979,7 @@ local function scanQuestData(questID)
         if okInfo then
           local itemID = questInfoItemID(a, b, c, d, e, f)
           if itemID then
-            observe(itemID, "quest", title, "", "choice")
+            observe(itemID, "quest", title, "", "choice", nil, id)
           end
         end
       end
@@ -1195,13 +1275,163 @@ local function resolveRecipe(recipeID, fallbackMap)
   return itemID, recipeName
 end
 
+local function reagentBag()
+  return { map = {}, order = {} }
+end
+
+local function addReagent(bag, itemID, quantity)
+  itemID = positiveID(itemID)
+  quantity = math.floor(tonumber(quantity) or 0)
+  if not itemID or quantity <= 0 or quantity > 10000 then
+    return false
+  end
+  if bag.map[itemID] then
+    bag.map[itemID] = math.min(10000, bag.map[itemID] + quantity)
+    return true
+  end
+  if #bag.order >= MAX_REAGENTS then
+    return false
+  end
+  bag.map[itemID] = quantity
+  bag.order[#bag.order + 1] = itemID
+  return true
+end
+
+local function reagentString(bag)
+  if type(bag) ~= "table" or #bag.order == 0 then
+    return nil
+  end
+  local parts = {}
+  for _, itemID in ipairs(bag.order) do
+    parts[#parts + 1] = tostring(itemID) .. ":" .. tostring(bag.map[itemID])
+  end
+  return table.concat(parts, ",")
+end
+
+local function reagentEntryID(entry)
+  if type(entry) == "table" then
+    local direct = recipeIDFromValue(entry, {
+      "itemID", "itemId", "itemid", "item_id", "id",
+      "hyperlink", "itemLink", "link",
+    }, 0)
+    if direct then
+      return direct
+    end
+    for _, nested in ipairs({ entry.reagent, entry.item, entry.reagentInfo }) do
+      if type(nested) == "table" then
+        local id = recipeIDFromValue(nested, {
+          "itemID", "itemId", "itemid", "item_id", "id",
+          "hyperlink", "itemLink", "link",
+        }, 0)
+        if id then
+          return id
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function reagentEntryQuantity(entry)
+  if type(entry) ~= "table" then
+    return 1
+  end
+  local quantity = entry.quantityRequired or entry.quantity or entry.minQuantity
+    or entry.reagentCount or entry.count or entry.amount
+  if type(quantity) == "table" then
+    quantity = quantity.min or quantity.max
+  end
+  if type(entry.reagent) == "table" then
+    quantity = quantity or entry.reagent.quantityRequired or entry.reagent.quantity
+  end
+  quantity = tonumber(quantity)
+  if not quantity or quantity <= 0 then
+    quantity = 1
+  end
+  return quantity
+end
+
+local function addReagentEntries(bag, list)
+  if type(list) ~= "table" then
+    return
+  end
+  for _, entry in ipairs(list) do
+    local id = reagentEntryID(entry)
+    if id then
+      addReagent(bag, id, reagentEntryQuantity(entry))
+    end
+  end
+end
+
+-- Recipe reagents from the modern profession API (reagentSlotSchematics).
+local function schematicReagents(recipeID)
+  local ui = C_TradeSkillUI
+  if not ui or type(ui.GetRecipeSchematic) ~= "function" then
+    return nil
+  end
+  local ok, first, second = pcall(ui.GetRecipeSchematic, recipeID, false)
+  if not ok then
+    return nil
+  end
+  local bag = reagentBag()
+  for _, schematic in ipairs({ first, second }) do
+    if type(schematic) == "table" then
+      addReagentEntries(bag, schematic.reagentSlotSchematics)
+      addReagentEntries(bag, schematic.reagents)
+    end
+  end
+  return reagentString(bag)
+end
+
+local function recipeInfoReagents(recipeID)
+  local ui = C_TradeSkillUI
+  if not ui or type(ui.GetRecipeInfo) ~= "function" then
+    return nil
+  end
+  local ok, info = pcall(ui.GetRecipeInfo, recipeID)
+  if not ok or type(info) ~= "table" then
+    return nil
+  end
+  local bag = reagentBag()
+  addReagentEntries(bag, info.reagents or info.reagentsRequired)
+  return reagentString(bag)
+end
+
+local function legacyReagents(index, numFn, linkFn, infoFn)
+  if type(numFn) ~= "function" or type(linkFn) ~= "function" then
+    return nil
+  end
+  local okCount, count = pcall(numFn, index)
+  count = okCount and tonumber(count) or 0
+  if count <= 0 then
+    return nil
+  end
+  local bag = reagentBag()
+  for r = 1, math.min(count, MAX_REAGENTS) do
+    local okLink, link = pcall(linkFn, index, r)
+    local itemID = okLink and itemIDFromLink(link) or nil
+    if itemID then
+      local quantity = 1
+      if type(infoFn) == "function" then
+        local okInfo, _, _, required = pcall(infoFn, index, r)
+        if okInfo and tonumber(required) and tonumber(required) > 0 then
+          quantity = tonumber(required)
+        end
+      end
+      addReagent(bag, itemID, quantity)
+    end
+  end
+  return reagentString(bag)
+end
+
 local function processRecipeBatch(list, startIndex, profName, fallbackMap)
   local last = math.min(#list, startIndex + MAX_RECIPE_BATCH - 1)
   for i = startIndex, last do
     local recipeID = list[i]
     local itemID, recipeName = resolveRecipe(recipeID, fallbackMap)
     if itemID then
-      observe(itemID, "craft", profName, "", recipeName or "")
+      local reagents = schematicReagents(recipeID) or recipeInfoReagents(recipeID)
+      observe(itemID, "craft", profName, "", recipeName or "", nil, recipeID, reagents)
     end
   end
   if last < #list then
@@ -1231,7 +1461,8 @@ local function scanCraft()
         if type(GetTradeSkillItemLink) == "function" then
           local okLink, link = pcall(GetTradeSkillItemLink, i)
           if okLink and type(link) == "string" and link ~= "" then
-            observe(link, "craft", profName, "", skillName)
+            observe(link, "craft", profName, "", skillName, nil, nil,
+              legacyReagents(i, GetTradeSkillNumReagents, GetTradeSkillReagentItemLink, GetTradeSkillReagentInfo))
           end
         end
       end
@@ -1254,7 +1485,8 @@ local function scanCraft()
             recipeName = name
           end
         end
-        observe(link, "craft", profName, "", recipeName)
+        observe(link, "craft", profName, "", recipeName, nil, nil,
+          legacyReagents(i, GetCraftNumReagents, GetCraftReagentItemLink, GetCraftReagentInfo))
       end
     end
   end
@@ -1303,24 +1535,29 @@ local function scanLoot()
     local ok, value = pcall(IsInInstance)
     inside = ok and value and true or false
   end
+  local sourceID
   if type(GetInstanceInfo) == "function" then
-    local ok, name, instanceType = pcall(GetInstanceInfo)
+    local ok, name, instanceType, _, _, _, _, _, instanceID = pcall(GetInstanceInfo)
     if ok and type(name) == "string" and name ~= "" then
       if instanceType == "party" or instanceType == "raid"
         or (inside and (instanceType == nil or instanceType == "")) then
         zone = clean(name, 120) or zone
         note = "dungeon"
+        sourceID = positiveID(instanceID)
       end
     end
   end
   if not source or source == "" then
     source = "Loot"
   end
+  if not sourceID then
+    sourceID = unitNPCID("target") or currentInstanceID()
+  end
 
   for i = 1, count do
     local okLink, link = pcall(GetLootSlotLink, i)
     if okLink and type(link) == "string" and link ~= "" then
-      observe(link, "loot", source, zone, note)
+      observe(link, "loot", source, zone, note, nil, sourceID)
     end
   end
 end

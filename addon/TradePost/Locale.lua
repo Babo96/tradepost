@@ -289,6 +289,7 @@ local de = {
   ["companion addon url: %s"] = "Companion-Addon-URL: %s",
   ["companion share: %s"] = "Companion-Scan-Anteil: %s",
   ["companion active 24h: %s"] = "Companion aktive Spieler 24h: %s",
+  ["companion stale units: %d"] = "Companion veraltete Einheiten: %d",
   ["companion warning on"] = "Companion-Warnung an",
   ["companion warning off"] = "Companion-Warnung aus",
   ["companion warning: %s"] = "Companion-Warnung: %s",
@@ -484,6 +485,7 @@ local de = {
   ["shard scan %s (shard %d, %d unit%s, ~%d keys%s)"] =
     "Shard-Scan %s (Shard %d, %d Einheit%s, ~%d Keys%s)",
   [", 1/%d items"] = ", 1/%d Gegenstände",
+  [" · coverage-prioritized"] = " · abdeckungsoptimiert",
 
   -- Browse scan -------------------------------------------------------
   ["TradePost background scan — %s"] = "TradePost-Hintergrundscan — %s",
@@ -914,6 +916,7 @@ local zh = {
   ["companion addon url: %s"] = "伴侣程序插件 URL: %s",
   ["companion share: %s"] = "伴侣程序份额: %s",
   ["companion active 24h: %s"] = "伴侣程序 24 小时活跃: %s",
+  ["companion stale units: %d"] = "伴侣程序过期单元: %d",
   ["companion warning on"] = "伴侣程序警告开启",
   ["companion warning off"] = "伴侣程序警告关闭",
   ["companion warning: %s"] = "伴侣程序警告: %s",
@@ -1108,6 +1111,7 @@ local zh = {
   ["shard scan %s (shard %d, %d unit%s, ~%d keys%s)"] =
     "分片扫描 %s（分片 %d，%d 个单元%s，约 %d 个键%s）",
   [", 1/%d items"] = "，1/%d 件物品",
+  [" · coverage-prioritized"] = " · 按覆盖优先",
 
   -- Browse scan -------------------------------------------------------
   ["TradePost background scan — %s"] = "TradePost 后台扫描 — %s",

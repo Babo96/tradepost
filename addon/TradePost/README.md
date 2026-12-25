@@ -282,7 +282,10 @@ the addon passively records **where non-auction items come from** while you
 play: merchant stock (vendor + zone + gold **vendor buy price**), quest
 reward/choice items (quest title), profession recipe outputs (profession +
 recipe), and looted items (target/zone), stored compactly in
-`TRADEPOST_ITEM_SOURCES` (5 fields incl. price, max 8 hints per item). Observed
+`TRADEPOST_ITEM_SOURCES` (7 fields incl. price, an optional canonical source
+ID: instance ID for dungeon/raid loot, NPC ID for vendors, quest ID, or recipe
+ID, and optional craft reagents `itemID:qty,...`; max 8 hints and 12 reagents
+per item). Observed
 non-auction items also get full metadata (item level, bind/slot, stats, tooltip
 lines, vendor sell price) cached in `TRADEPOST_ITEM_DETAILS` through an
 asynchronous batched queue. These hints and metadata are uploaded by the
@@ -316,8 +319,20 @@ companion. Existing `meta_ids` can be queued directly with `/tradepost meta
 missing` after `/reload`.
 
 Loot observed inside a party/raid dungeon or raid instance is recorded with
-`note = "dungeon"` and the instance name as zone, enabling the website's
-**Dungeon / raid** picker (specific dungeon/raid filter).
+`note = "dungeon"`, the instance name as zone and its canonical instance ID,
+enabling the website's localized **Dungeon / raid** picker (canonical
+instance-ID filter, with legacy name-only entries kept for older uploads).
+Recipe reagents are collected from `C_TradeSkillUI.GetRecipeSchematic` /
+`GetRecipeInfo` (or legacy `GetTradeSkillReagent*` / `GetCraftReagent*`) and
+uploaded with craft sources so the website can show a craft cost. Tooltip
+details are uploaded in the client's locale alongside `TRADEPOST_EXPORT.locale`;
+the server keeps localized details per locale while English stays the canonical
+fallback.
+
+When the server reports stale coverage units, the companion writes compact
+`focus` entries into `TRADEPOST_COMPANION`; fractured scans prioritize those
+class/subclass units instead of the blind rotating slice (`/tradepost` shows
+`coverage-prioritized`).
 
 ## Data addon
 

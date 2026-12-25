@@ -41,11 +41,13 @@ the website: `quality`, `class_id`, `subclass_id`, `inventory_type`,
 `0`/`false` = not on AH only), `stats=KEY[:MIN[:MAX]],...`, `has_stats=1`,
 `trait=KEY[:MIN[:MAX]],...`, `min_bag_slots`, `max_bag_slots`,
 `restores=mana|health` (comma list allowed), `min_mana`, `max_mana`,
-`min_health`, `max_health`, `text` (max 100 chars), `dungeon` (zone name; items
-with a `kind:"loot"`, `note:"dungeon"` source in that dungeon/raid), `sort`,
-`dir`, `page`, `limit` (max 200), and `locale` (WoW locale like `deDE` or
-browser tag like `de-DE`; item names fall back to English per item). `q`
-matches the English name and every stored localized name.
+`min_health`, `max_health`, `text` (max 100 chars), `dungeon_id` (canonical
+instance ID; items with a `kind:"loot"`, `note:"dungeon"` source whose
+`source_id` matches), `dungeon` (legacy zone name; items with a marked
+dungeon/raid source in that zone), `sort`, `dir`, `page`, `limit` (max 200),
+and `locale` (WoW locale like `deDE` or browser tag like `de-DE`; item names and
+tooltips fall back to English per item). `q` matches the English name and every
+stored localized name.
 
 `trait` filters are numeric and ANDed across segments, with the same
 `KEY`, `KEY:MIN`, `KEY::MAX`, `KEY:MIN:MAX` syntax as `stats`. Trait keys are
@@ -61,15 +63,23 @@ ranges or `restores` values return `400`.
 
 Results include `on_auction` (boolean), `vendor_price` (int64 copper; vendor
 sell price / what a vendor pays, optional), optional `traits` (same object as
-item metadata) and optional `sources` entries
-(`kind`, `name`, `zone`, `note`, optional `price` in copper — vendor buy price
-for `kind:"vendor"`; loot observed inside party/raid instances sets
-`note:"dungeon"`). Non-auction items that have source hints are returned
+item metadata), `samples` (accepted scan updates for the price key) and
+`confidence` (`high`, `medium`, `low`, `stale`, `unknown`; see below), and
+optional `sources` entries (`kind`, `name`, `zone`, `note`, optional `price` in
+copper — vendor buy price for `kind:"vendor"`; optional `source_id` — the
+canonical instance/NPC/quest/recipe ID; optional `reagents` for `craft` sources
+— `[{item_id, quantity}]`; loot observed inside party/raid instances sets
+`note:"dungeon"`). Source labels (`zone` for dungeon loot) are
+returned localized to the requested `locale`, falling back to English. Duplicate
+sources that only differ by localized labels are collapsed server-side.
+Non-auction items that have source hints are returned
 with `on_auction=false`, `price/quantity/listings/scanned = 0` and a synthetic
 key `i:<id>`; they are omitted by `min_price`/`max_price` and `in_stock=1`
 filters and sort after auction items for price/scanned sorts. `/v1/item/detail`
 returns the same `on_auction`, `sources`, `vendor_price` and full item metadata
-(stats/traits/details/etc.) for source-only items as well.
+(stats/traits/details/etc.) for source-only items as well. When a `craft`
+source carries `reagents`, `/v1/item/detail` also returns `craft_costs` priced
+for the requested `market` and `locale` (see below).
 
 ### Localized item names
 
@@ -87,16 +97,29 @@ for the item. `q` substring search matches the English base name and every
 stored localized name, regardless of the request locale. Website requests pass
 the browser locale.
 
+Tooltip details and derived traits are localized too. English remains the
+canonical `items.details` / `items.traits` / `items.details_text`; uploads from
+other client locales store their tooltip in `item_localizations(item_id,
+locale, ...)` and never overwrite the English slot. `/v1/item/detail` returns
+the requested locale's details/traits when present and falls back to English.
+`text` and trait filters evaluate the requested locale's details/traits with
+English fallback. `/v1/items/missing-localized` checks both the locale's name
+and its localized details. Uploads with a canonical source ID also populate
+`source_names` so dungeon/raid facets and item sources can show localized
+names (for example `Todesminen` for `deDE`).
+
 Existing data is migrated at startup: legacy CJK names are moved into
-`names.zhCN`, and canonical `items.name` values that only duplicate a
-non-English localization are cleared so non-English names cannot masquerade as
-English.
+`names.zhCN`, legacy CJK tooltips are moved into `item_localizations` for
+`zhCN` (clearing the canonical English slot so it can be backfilled), and
+canonical `items.name` values that only duplicate a non-English localization
+are cleared so non-English names cannot masquerade as English.
 
 ### Fetching missing localized metadata (admin)
 
 `GET /v1/items/missing-localized?locale=deDE&limit=20000` (companion bearer
 token) returns `{locale,items:[ids],count}`: item IDs that have no name under
-that locale yet, or that still lack detail metadata (`details IS NULL`).
+that locale yet, or that still lack detail metadata for that locale (English
+rows use `items.details`; other locales use `item_localizations.details`).
 Legacy English rows with `names = {}` and a non-empty base name count as
 English. Companion `0.5.4+` fetches this list for its client locale while
 writing `TradePost_Data`; the data addon carries `meta_ids`, and the addon
@@ -125,21 +148,86 @@ is omitted and tooltip `details` are present, the server derives `bag_slots`
 Existing rows without traits are backfilled the same way at startup, and
 existing non-empty traits are not overwritten by later metadata without traits.
 
-`GET /v1/facets?market=eu:pve:horde` lists the class/subclass filter options
-that actually have items in that market (priced keys in `prices_latest` plus
-metadata-only sourced items), so clients can hide obsolete classes and
-subclasses with no items. It also lists dungeon/raid zone names that have
-marked dungeon loot sources in the market:
+`GET /v1/facets?market=eu:pve:horde&locale=deDE` lists the class/subclass
+filter options that actually have items in that market (priced keys in
+`prices_latest` plus metadata-only sourced items), so clients can hide obsolete
+classes and subclasses with no items. It also lists dungeon/raid entries with
+canonical source IDs and localized names that have marked dungeon loot sources
+in the market:
 
 ```json
 {"market":"eu:pve:horde","classes":[
   {"class_id":2,"subclasses":[0,1,7,8,15]},
   {"class_id":4,"subclasses":[1,2,4]}
-],"dungeons":["Deadmines","Scarlet Monastery"]}
+],"dungeons":[
+  {"id":36,"name":"Deadmines"},
+  {"id":0,"name":"Scarlet Monastery"}
+]}
 ```
 
 Classes and subclasses are sorted ascending; classes/subclasses without any
-displayable item are omitted.
+displayable item are omitted. Dungeon `name` follows the requested `locale`
+using `source_names` (English fallback, then any available uploaded name, then
+the raw zone). `id` is the canonical instance ID; `id: 0` marks legacy marked
+loot rows captured before instance IDs, which clients filter by name via
+`dungeon=<name>`. Clients should send `dungeon_id=<id>` for canonical entries
+and `dungeon=<name>` for legacy entries.
+
+### Price confidence
+
+Every search result and item detail with an auction price carries `samples`
+(accepted scan updates for the price key in `prices_latest`) and `confidence`,
+computed from the scan age and supporting evidence:
+
+| Value | Meaning |
+| --- | --- |
+| `high` | scanned within 24 hours and at least 3 listings or 3 samples |
+| `medium` | scanned within 24 hours with at least 1 listing or sample |
+| `low` | scanned 24 hours to 7 days ago, or fresh but with no listing/sample evidence |
+| `stale` | scanned more than 7 days ago |
+| `unknown` | no auction house price (for example metadata-only sourced items) |
+
+The website shows the confidence as a badge next to AH prices and in hover
+cards/detail panes.
+
+### Craft costs
+
+`/v1/item/detail` also returns `craft_costs` for each `craft` source carrying
+reagents:
+
+```json
+{"craft_costs":[{
+  "recipe_id":321,"profession":"Tailoring","recipe_name":"Linen Robe",
+  "reagents":[
+    {"item_id":2589,"name":"Linen Cloth","quantity":3,"unit_price":1200,
+     "total":3600,"scanned":1796420000,"confidence":"high","price_known":true}
+  ],
+  "total":3600,"complete":true
+}]}
+```
+
+Reagent names are localized to the requested `locale` with English fallback;
+prices come from the requested `market` (`i:<id>` preferred, otherwise the
+lowest priced key for that item). If a reagent has no price, `price_known` is
+false, `missing` counts it, `complete` is false and `total` covers only known
+reagents.
+
+### Share suggestions
+
+`GET /v1/share?market=eu:pve:horde` (optional `hours` 1–168, default 24)
+returns the suggested fractured-scan share plus coverage-aware focus:
+
+```json
+{"market":"eu:pve:horde","share":20,"active_24h":400,
+ "divisor":20,"generated_at":1796420000,"fresh_hours":24,
+ "totals":{"items":12409,"offers":12345,"fresh":10000,"stale":2409},
+ "focus":[{"class_id":4,"subclass_id":1,"items":1200,"offers":1500,
+           "fresh":0,"stale":1500,"last_scan":1796330000}]}
+```
+
+`focus` lists up to 64 units with stale keys, most stale first, then least
+fresh. Companions forward it to the addon's status addon so fractured scans
+prioritize under-covered units instead of an arbitrary rotating slice.
 
 ### Rate limits
 
@@ -306,7 +394,7 @@ anything else is `401`.
 ```json
 [
   {"market": "eu:pve:horde", "client_id": "abc", "scanned_at": 1796420000,
-   "items": 12000, "client_version": "0.5.7"}
+   "items": 12000, "client_version": "0.6.0"}
 ]
 ```
 

@@ -429,7 +429,7 @@ TRADEPOST_ITEM_SOURCES = {
 		{Kind: "vendor", Name: "Mia Greymane", Zone: "Elwynn Forest", Price: 1250},
 	}
 	for i := range want {
-		if cloth.Sources[i] != want[i] {
+		if !sameSource(cloth.Sources[i], want[i]) {
 			t.Fatalf("source %d = %+v, want %+v", i, cloth.Sources[i], want[i])
 		}
 	}
@@ -585,8 +585,24 @@ TRADEPOST_ITEM_SOURCES = {
 		{Kind: "vendor", Name: "V", Zone: "Z", Price: 1250},
 	}
 	for i := range want {
-		if sources[i] != want[i] {
+		if !sameSource(sources[i], want[i]) {
 			t.Fatalf("source %d = %+v, want %+v", i, sources[i], want[i])
 		}
+	}
+}
+
+func TestCraftSourceReagentsParsing(t *testing.T) {
+	source, ok := parseSource("craft\tTailoring\t\tBolts of Linen\t0\t321\t2589:2,2996:1,2589:1,bad:1,0:2")
+	if !ok {
+		t.Fatal("parseSource rejected craft record")
+	}
+	if source.SourceID != 321 || len(source.Reagents) != 2 ||
+		source.Reagents[0] != (Reagent{ItemID: 2589, Quantity: 3}) ||
+		source.Reagents[1] != (Reagent{ItemID: 2996, Quantity: 1}) {
+		t.Fatalf("unexpected craft source: %+v", source)
+	}
+	legacy, ok := parseSource("vendor\tMia\tElwynn\t\t1250")
+	if !ok || legacy.SourceID != 0 || len(legacy.Reagents) != 0 || legacy.Price != 1250 {
+		t.Fatalf("unexpected legacy source: %+v", legacy)
 	}
 }

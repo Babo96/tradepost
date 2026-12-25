@@ -86,16 +86,16 @@ func TestSearchWhereTraitsAndText(t *testing.T) {
 	}
 	where, args := searchWhere("eu:pve:horde", q)
 	for _, want := range []string{
-		"i.traits ? $2",
-		"jsonb_typeof(i.traits->$2) = 'number'",
-		"(i.traits->>$2)::numeric >= $3",
-		"i.details_text ILIKE '%' || $4 || '%'",
+		"i.traits)) ? $3",
+		"i.traits))->$3) = 'number'",
+		"i.traits))->>$3)::numeric >= $4",
+		"COALESCE(NULLIF(il.details_text, ''), i.details_text) ILIKE '%' || $5 || '%'",
 	} {
 		if !strings.Contains(where, want) {
 			t.Fatalf("where %q missing %q", where, want)
 		}
 	}
-	if len(args) != 4 || args[1] != "mana_restore" || args[2] != 600.0 || args[3] != "mana" {
+	if len(args) != 5 || args[2] != "mana_restore" || args[3] != 600.0 || args[4] != "mana" {
 		t.Fatalf("unexpected args: %#v", args)
 	}
 }

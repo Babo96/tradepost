@@ -223,6 +223,14 @@
 
           <div class="filter-actions">
             <button type="button" id="filters-reset" class="ghost">Reset filters</button>
+            <div class="saved-searches">
+              <label class="saved-search-label" for="saved-search">Saved searches</label>
+              <select id="saved-search" aria-label="Saved searches">
+                <option value="">Load saved search…</option>
+              </select>
+              <button type="button" id="save-search" class="ghost">Save current</button>
+              <button type="button" id="delete-search" class="ghost" hidden>Delete</button>
+            </div>
             <span class="filter-hint">Filters apply to search results and carry across pages.</span>
           </div>
         </div>

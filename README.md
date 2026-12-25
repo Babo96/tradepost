@@ -57,11 +57,12 @@ pooled together.
 - **Multi-character support** — Horde/Alliance, PvE/PvP/RP and alts are
   detected automatically.
 - **English, German and Simplified Chinese** interface with English fallback.
-- **Localized item names** — the website shows item names in your browser's
-  language across WoW locales (contributed by players' clients), falling back
-  to English; a header selector overrides the browser language. The site UI
-  speaks English, German and Simplified Chinese, and can filter for loot in a
-  specific dungeon or raid.
+- **Localized item names, tooltips and sources** — the website shows item
+  names, tooltips and dungeon/source labels in your browser's language across
+  WoW locales (contributed by players' clients), falling back to English; a
+  header selector overrides the browser language. The site UI speaks English,
+  German and Simplified Chinese, and can filter for loot in a specific
+  dungeon or raid using canonical instance IDs.
 
 **On the website** ([tradepost.b4b0.de](https://tradepost.b4b0.de/))
 
@@ -69,7 +70,13 @@ pooled together.
   stock, stat and **item property** filters (bag slots, food/drink that
   restores mana or health, tooltip text).
 - See **AH buy**, **Vendor sell** and **Vendor buy** prices, plus full item
-  tooltips, stats, vendor and source hints.
+  tooltips, stats, vendor and source hints. AH prices carry confidence badges
+  (`High` / `Medium` / `Low` / `Stale` / `No price data`) based on freshness,
+  listings and accepted scans.
+- Crafted items with known reagents show a **Craft cost** breakdown priced on
+  the selected market.
+- Save searches in your browser (query, market, filters and sort) and restore
+  them from the **Saved searches** picker.
 - Price history, market comparison, watchlist sync and live contributor count.
 - A read-only admin console for operators.
 

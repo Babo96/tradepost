@@ -108,13 +108,21 @@ A cleanup loop removes expired buckets. A newer `scanned_at` replaces
 `prices_latest`; older scans do not overwrite a newer price. Duplicate
 `(client, checksum)` scans are rejected.
 
-`items` holds optional metadata: name, quality, class, subclass, icon, item
-level, required level, bind type, inventory type, equip location, armor, damage,
-delay, vendor price, max stack, unique flag, set id, JSON `stats`, and JSON
-`details` (the rendered tooltip lines). `details_version` and `details_updated`
-track the metadata backfill. `item_sources` stores additive "where to get it"
-hints per item (`kind`, `name`, `zone`, `note`; kinds `vendor`, `quest`, `craft`,
-`loot`, `other`).
+`items` holds optional metadata: name, the per-locale `names` map, quality,
+class, subclass, icon, item level, required level, bind type, inventory type,
+equip location, armor, damage, delay, vendor price, max stack, unique flag, set
+id, JSON `stats`, and JSON `details` (the rendered tooltip lines, canonical
+English). `details_version` and `details_updated` track the metadata backfill.
+`item_localizations` stores per-locale tooltips/traits (non-English uploads),
+and `source_names` stores localized labels for canonical source IDs.
+`item_sources` stores additive "where to get it" hints per item (`kind`,
+`name`, `zone`, `note`, optional canonical `source_id`, optional `reagents`
+JSONB for crafts; kinds `vendor`, `quest`, `craft`, `loot`, `other`). Search
+and detail expose price `samples` and `confidence`
+(`high|medium|low|stale|unknown`) based on freshness and listings/samples;
+item detail also computes `craft_costs` from stored craft reagents and current
+market prices. `/v1/share` includes stale-coverage focus units so fractured
+scans prioritize under-covered classes/subclasses.
 
 The client-side price DB and item cache are stored as compact per-entry strings
 (`prices[key] = "p,q,n,t"`, `items[id] = "name\ticon\tclass\tsubclass\tquality"`).
@@ -212,7 +220,8 @@ scanning or requests:
 
 Observed items are cached in `TRADEPOST_ITEMS` for basic metadata (including
 vendor sell price) and their source hints in compact `TRADEPOST_ITEM_SOURCES`
-records (5 fields including price; max 8 per item). Observed non-auction items
+records (7 fields including price, optional canonical source ID and craft
+reagents; max 8 per item). Observed non-auction items
 also get full metadata automatically: a small asynchronous queue calls the
 existing `MetaCollect` parser and stores results in `TRADEPOST_ITEM_DETAILS`
 (batched max 4 items per tick, pending retries on item-load events), so their

@@ -70,8 +70,17 @@ func TestShareEndpoint(t *testing.T) {
 		return body
 	}
 
+	if rec := httptest.NewRecorder(); func() bool {
+		req := httptest.NewRequest(http.MethodGet, "/v1/share?market=eu:pve:horde&hours=nope", nil)
+		srv.ServeHTTP(rec, req)
+		return rec.Code == http.StatusBadRequest
+	}() != true {
+		t.Fatalf("invalid hours status %d", rec.Code)
+	}
+
 	empty := read()
-	if empty.Share != 1 || empty.Active24h != 0 || empty.Divisor != shareDivisor {
+	if empty.Share != 1 || empty.Active24h != 0 || empty.Divisor != shareDivisor ||
+		empty.FreshHours != 24 || len(empty.Focus) != 0 {
 		t.Fatalf("empty market = %+v", empty)
 	}
 
@@ -116,5 +125,44 @@ func TestShareEndpoint(t *testing.T) {
 	}
 	if body.Share != 2 {
 		t.Fatalf("share = %d, want 2", body.Share)
+	}
+}
+
+func TestShareFocusPrioritizesStaleCoverage(t *testing.T) {
+	srv, st := newTestServer(t)
+	seedCoverage(t, st)
+
+	read := func(path string) shareResponse {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status %d: %s", path, rec.Code, rec.Body.String())
+		}
+		var body shareResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+
+	body := read("/v1/share?market=eu:pve:horde")
+	if body.FreshHours != 24 || body.Totals.Items != 2 || body.Totals.Offers != 3 ||
+		body.Totals.Fresh != 2 || body.Totals.Stale != 1 {
+		t.Fatalf("unexpected totals: %+v", body)
+	}
+	if len(body.Focus) != 1 || body.Focus[0].ClassID != 4 || body.Focus[0].SubclassID != 2 ||
+		body.Focus[0].Stale != 1 {
+		t.Fatalf("unexpected focus: %+v", body.Focus)
+	}
+
+	// With a 1 hour window every unit is stale; the unit with more stale keys
+	// comes first.
+	narrow := read("/v1/share?market=eu:pve:horde&hours=1")
+	if narrow.FreshHours != 1 || narrow.Totals.Stale != 3 || len(narrow.Focus) != 2 {
+		t.Fatalf("narrow focus: %+v", narrow)
+	}
+	if narrow.Focus[0].SubclassID != 1 || narrow.Focus[0].Stale != 2 {
+		t.Fatalf("unexpected narrow order: %+v", narrow.Focus)
 	}
 }

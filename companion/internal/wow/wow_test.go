@@ -201,7 +201,8 @@ func TestCompanionStatus(t *testing.T) {
 	if err := os.MkdirAll(AddonsDir(wowDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteCompanionStatus(wowDir, true, "0.5.7", "https://github.com/Babo96/tradepost/releases/tag/v0.5.7", 20, 400); err != nil {
+	if err := WriteCompanionStatus(wowDir, true, "0.6.0", "https://github.com/Babo96/tradepost/releases/tag/v0.6.0", 20, 400,
+		FocusUnit{ClassID: 4, SubclassID: 1, Stale: 12, Fresh: 30}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(CompanionStatusPath(wowDir))
@@ -211,9 +212,11 @@ func TestCompanionStatus(t *testing.T) {
 	if !strings.Contains(string(data), "online = true") ||
 		!strings.Contains(string(data), "heartbeat =") ||
 		!strings.Contains(string(data), "updated =") ||
-		!strings.Contains(string(data), `addon_latest = "0.5.7"`) ||
+		!strings.Contains(string(data), `addon_latest = "0.6.0"`) ||
 		!strings.Contains(string(data), "share = 20") ||
-		!strings.Contains(string(data), "active_24h = 400") {
+		!strings.Contains(string(data), "active_24h = 400") ||
+		!strings.Contains(string(data), "focus = {") ||
+		!strings.Contains(string(data), "{ class_id = 4, subclass_id = 1, stale = 12, fresh = 30 }") {
 		t.Fatalf("status did not publish online/heartbeat/latest:\n%s", data)
 	}
 	toc, err := os.ReadFile(filepath.Join(AddonsDir(wowDir), CompanionStatusAddon, CompanionStatusAddon+".toc"))
@@ -247,7 +250,8 @@ func TestCompanionStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "online = false") ||
-		strings.Contains(string(data), "heartbeat") {
-		t.Fatalf("offline status should publish online=false without heartbeat:\n%s", data)
+		strings.Contains(string(data), "heartbeat") ||
+		strings.Contains(string(data), "focus") {
+		t.Fatalf("offline status should publish online=false without heartbeat/focus:\n%s", data)
 	}
 }
