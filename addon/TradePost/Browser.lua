@@ -33,7 +33,7 @@ local NORMAL_QUALITY_MENU_WIDTH = 190
 local SUBCLASS_MENU_WIDTH = 190
 local NORMAL_SUBCLASS_MENU_WIDTH = 230
 local MENU_TRANSPARENT = { 0, 0, 0, 0 }
-local SUBMENU_HIDE_DELAY = 0.15
+local SUBMENU_HIDE_DELAY = 0.5
 
 -- Browser typography modes. "normal" matches the text size of the normal
 -- Auction House window for the standalone browser and the TradePost Auction
@@ -1650,7 +1650,7 @@ function TP:CreateBrowser()
     self:FilterBrowser()
   end
 
-  showSubmenuFor = function(classID)
+  showSubmenuFor = function(classID, anchorRow)
     updateMenuLevels()
     cancelHideTimer()
     submenuGeneration = submenuGeneration + 1
@@ -1705,8 +1705,17 @@ function TP:CreateBrowser()
     local viewHeight = browser.layoutHeight or BROWSER_HEIGHT
     local minBottom = -(viewHeight - 8)
     local offsetY = 0
-    if menuTopY - height < minBottom then
-      offsetY = minBottom - (menuTopY - height)
+    -- Align the flyout with the hovered class row so moving right into it
+    -- does not require crossing empty space above the submenu.
+    if anchorRow and classMenu.GetTop and anchorRow.GetTop then
+      local menuTop = classMenu:GetTop()
+      local rowTop = anchorRow:GetTop()
+      if type(menuTop) == "number" and type(rowTop) == "number" then
+        offsetY = rowTop - menuTop
+      end
+    end
+    if menuTopY + offsetY - height < minBottom then
+      offsetY = offsetY + (minBottom - (menuTopY + offsetY - height))
     end
     local viewWidth = browser.layoutWidth or BROWSER_WIDTH
     local classMenuX = browser.classButtonX or 166
@@ -1750,7 +1759,7 @@ function TP:CreateBrowser()
         hoveredClassRow = row
         row:SetHovered(true)
         if item.hasSubmenu then
-          showSubmenuFor(item.value)
+          showSubmenuFor(item.value, row)
         else
           hideSubmenu()
         end

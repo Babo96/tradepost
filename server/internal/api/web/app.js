@@ -2457,12 +2457,14 @@ function buildQualityFilters() {
 // flyout beside it. On touch, tapping a class with subclasses selects it and
 // leaves the flyout open so a subclass can be tapped next.
 
-const CLASS_SUBMENU_DELAY = 150;
+const CLASS_SUBMENU_DELAY = 500;
 const classPicker = {
   open: "",        // "" | "class"
   flyoutClass: "",
   hideTimer: 0,
   pointer: "",     // last pointer type seen inside the picker
+  lastTouchAt: 0,
+  flyoutPinned: false, // touch: keep subclass flyout until next choice/outside tap
 };
 let facetsSeq = 0;
 
@@ -2792,6 +2794,7 @@ function syncSubmenuAria(classID) {
 
 function hideSubmenu() {
   cancelHideTimer();
+  classPicker.flyoutPinned = false;
   const submenu = $("#class-submenu");
   if (!submenu || submenu.hidden) return;
   submenu.hidden = true;
@@ -2803,8 +2806,8 @@ function hideSubmenu() {
 function scheduleHideSubmenu() {
   if ($("#class-submenu").hidden) return;
   // Touch has no hover-out: keep the flyout open until the next tap/selection
-  // instead of letting the synthetic mouseleave hide it.
-  if (classPicker.pointer === "touch") return;
+  // instead of letting synthetic mouse events hide it after a tap.
+  if (classPicker.pointer === "touch" || classPicker.flyoutPinned) return;
   cancelHideTimer();
   classPicker.hideTimer = setTimeout(() => {
     classPicker.hideTimer = 0;
@@ -2830,11 +2833,19 @@ function positionSubmenu() {
       ? mr.left - pr.left - sw - gap
       : Math.max(margin - pr.left, window.innerWidth - margin - pr.left - sw);
   }
-  let top = mr.top - pr.top;
-  const overflowBottom = mr.top + sh - (window.innerHeight - margin);
-  if (overflowBottom > 0) top -= Math.min(overflowBottom, Math.max(0, top));
-  if (mr.top + top + sh > window.innerHeight - margin) {
-    top = window.innerHeight - margin - mr.top - sh;
+  const row = classPicker.flyoutClass !== ""
+    ? menu.querySelector(`.picker-row[data-class-id="${classPicker.flyoutClass}"]`)
+    : null;
+  const rowRect = row ? row.getBoundingClientRect() : null;
+  let top = rowRect ? rowRect.top - pr.top : mr.top - pr.top;
+  let absoluteTop = pr.top + top;
+  const overflowBottom = absoluteTop + sh - (window.innerHeight - margin);
+  if (overflowBottom > 0) {
+    top -= Math.min(overflowBottom, Math.max(0, top + pr.top - margin));
+    absoluteTop = pr.top + top;
+  }
+  if (absoluteTop + sh > window.innerHeight - margin) {
+    top = window.innerHeight - margin - pr.top - sh;
   }
   top = Math.max(margin - pr.top, top);
   submenu.style.left = `${Math.round(left)}px`;
@@ -2906,6 +2917,7 @@ function focusPickerButton(selector) {
 
 function isTouchActivation(event) {
   if (event && event.pointerType === "touch") return true;
+  if (classPicker.lastTouchAt && Date.now() - classPicker.lastTouchAt < 800) return true;
   if (event && event.detail === 0) return false;
   return classPicker.pointer === "touch";
 }
@@ -2920,6 +2932,7 @@ function chooseClass(classID, event) {
     applyFilters();
     hideSubmenu();
     showSubmenuFor(classID);
+    classPicker.flyoutPinned = true;
     positionSubmenu();
     focusPickerButton("#class-button");
     return;
@@ -3001,6 +3014,7 @@ function initClassPicker() {
 
   document.addEventListener("pointerdown", (event) => {
     classPicker.pointer = event.pointerType || "mouse";
+    if (event.pointerType === "touch") classPicker.lastTouchAt = Date.now();
   }, true);
   document.addEventListener("pointermove", (event) => {
     if (event.pointerType === "mouse") classPicker.pointer = "mouse";
